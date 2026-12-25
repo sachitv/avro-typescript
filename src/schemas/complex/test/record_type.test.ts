@@ -249,7 +249,7 @@ describe("RecordType", () => {
       // Invalid record without errorHook should return false
       assert(!type.check({ id: "not a number", name: "Ann" }));
 
-      // Invalid record with errorHook should return true (error handled)
+      // The hook reports the error; the record is still invalid.
       const errors: Array<{ path: string[]; value: unknown; schema: Type }> =
         [];
       const result = type.check(
@@ -258,11 +258,35 @@ describe("RecordType", () => {
           errors.push({ path, value, schema });
         },
       );
-      assert(result); // should return true when errorHook handles errors
+      assert(!result);
       assertEquals(errors.length, 1);
       assertEquals(errors[0].path, ["id"]);
       assertEquals(errors[0].value, "not a number");
       assert(errors[0].schema instanceof IntType); // schema is the field's type
+    });
+
+    it("reports every invalid field, nested ones included", () => {
+      const inner = createRecord({
+        name: "example.Inner",
+        fields: [{ name: "n", type: new IntType() }],
+      });
+      const type = createRecord({
+        name: "example.Outer",
+        fields: [
+          { name: "missing", type: new IntType() },
+          { name: "id", type: new IntType() },
+          { name: "ok", type: new IntType() },
+          { name: "inner", type: inner },
+        ],
+      });
+
+      const paths: string[][] = [];
+      const errorHook = (path: string[]) => {
+        paths.push(path);
+      };
+      const value = { id: "x", ok: 1, inner: { n: "y" } };
+      assertEquals(type.isValid(value, { errorHook }), false);
+      assertEquals(paths, [["missing"], ["id"], ["inner", "n"]]);
     });
 
     it("rejects non-record values in check", () => {

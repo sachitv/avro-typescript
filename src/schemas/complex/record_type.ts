@@ -216,7 +216,8 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   }
 
   /**
-   * Checks if the given value conforms to this record type.
+   * Checks if the given value conforms to this record type. With an error hook
+   * every invalid field is reported; without one, checking stops at the first.
    * @param value The value to check.
    * @param errorHook Optional error hook for validation errors.
    * @param path The current path in the schema for error reporting.
@@ -237,13 +238,17 @@ export class RecordType extends NamedType<Record<string, unknown>> {
 
     const record = value as Record<string, unknown>;
 
+    let isValid = true;
     for (const field of this.#fields) {
       if (!this.#checkField(field, record, errorHook, path)) {
-        return false;
+        if (!errorHook) {
+          return false;
+        }
+        isValid = false;
       }
     }
 
-    return true;
+    return isValid;
   }
 
   /**
@@ -780,7 +785,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     if (errorHook) {
       path.pop();
     }
-    return valid || (errorHook !== undefined);
+    return valid;
   }
 
   #cloneField(
