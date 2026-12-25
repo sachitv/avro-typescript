@@ -264,12 +264,16 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
         break;
       }
       if (rawCount < 0n) {
+        tap.claimItems?.(
+          bigIntToSafeNumber(-rawCount, "Map block length"),
+        );
         const blockSize = tap.readLong();
         const size = bigIntToSafeNumber(blockSize, "Map block size");
         tap.skipFixed(size);
         continue;
       }
       const count = bigIntToSafeNumber(rawCount, "Map block length");
+      tap.claimItems?.(count);
       for (let i = 0; i < count; i++) {
         tap.skipString();
         this.#valuesType.skipSync(tap);

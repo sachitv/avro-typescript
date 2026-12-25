@@ -1,0 +1,404 @@
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { describe, it } from "@std/testing/bdd";
+import { AvroReader } from "../../avro_reader.ts";
+import { SyncAvroReader } from "../../avro_reader_sync.ts";
+import {
+  AvroFileParser,
+  type AvroFileParserOptions,
+} from "../avro_file_parser.ts";
+import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
+import {
+  avroString,
+  headerBytes,
+  SYNC,
+  varint,
+} from "../container/test/container_fixtures.ts";
+
+type ParserOptions = Pick<
+  AvroFileParserOptions,
+  "maxItemsPerRecord" | "readerSchema"
+>;
+
+const NULL_ARRAY = { type: "array", items: "null" } as const;
+const NULL_MAP = { type: "map", values: "null" } as const;
+
+/** A container file with `schema` and one block holding the given records. */
+function fileBytes(schema: unknown, recordPayloads: number[][]): Uint8Array {
+  const header = headerBytes([["avro.schema", JSON.stringify(schema)]]);
+  const data = recordPayloads.flat();
+  const block = [
+    ...varint(recordPayloads.length),
+    ...varint(data.length),
+    ...data,
+    ...SYNC,
+  ];
+  return Uint8Array.from([...header, ...block]);
+}
+
+/** Bytes for blocks of `counts` nulls in one array, then its terminator. */
+function nullArrayBytes(...counts: number[]): number[] {
+  return [...counts.flatMap((count) => varint(count)), 0];
+}
+
+function nulls(count: number): null[] {
+  return Array<null>(count).fill(null);
+}
+
+async function collectAsync(
+  bytes: Uint8Array,
+  options?: ParserOptions,
+): Promise<unknown[]> {
+  const records: unknown[] = [];
+  for await (
+    const record of new AvroFileParser(bytes, options).iterRecords()
+  ) {
+    records.push(record);
+  }
+  return records;
+}
+
+function collectSync(
+  bytes: Uint8Array,
+  options?: ParserOptions,
+): unknown[] {
+  return Array.from(new SyncAvroFileParser(bytes, options).iterRecords());
+}
+
+/** Checks that both parsers read `expected`, and agree with each other. */
+async function assertBothRead(
+  bytes: Uint8Array,
+  options: ParserOptions | undefined,
+  expected: unknown[],
+): Promise<void> {
+  const records = await collectAsync(bytes, options);
+  assertEquals(collectSync(bytes, options), records);
+  assertEquals(records, expected);
+}
+
+/**
+ * Checks that both parsers yield the records in `before`, then refuse the next
+ * one for having more than `limit` items.
+ */
+async function assertBothRefuse(
+  bytes: Uint8Array,
+  options: ParserOptions,
+  limit: number,
+  before: unknown[] = [],
+): Promise<void> {
+  const message =
+    `Record has more than maxItemsPerRecord (${limit}) array items and map entries`;
+  const records = new AvroFileParser(bytes, options).iterRecords();
+  const syncRecords = new SyncAvroFileParser(bytes, options).iterRecords();
+  for (const value of before) {
+    assertEquals(await records.next(), { done: false, value });
+    assertEquals(syncRecords.next(), { done: false, value });
+  }
+  await assertRejects(() => records.next(), RangeError, message);
+  assertThrows(() => syncRecords.next(), RangeError, message);
+}
+
+describe("maxItemsPerRecord", () => {
+  it("refuses an array of nulls claiming 2**25 items", async () => {
+    const bytes = fileBytes(NULL_ARRAY, [nullArrayBytes(2 ** 25)]);
+    await assertBothRefuse(bytes, { maxItemsPerRecord: 1000 }, 1000);
+  });
+
+  it("accepts exactly the limit and refuses one more", async () => {
+    await assertBothRead(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(3)]),
+      { maxItemsPerRecord: 3 },
+      [nulls(3)],
+    );
+    await assertBothRefuse(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(4)]),
+      { maxItemsPerRecord: 3 },
+      3,
+    );
+  });
+
+  it("adds the count up over several blocks of one array", async () => {
+    await assertBothRead(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(2, 2)]),
+      { maxItemsPerRecord: 4 },
+      [nulls(4)],
+    );
+    await assertBothRefuse(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(2, 2)]),
+      { maxItemsPerRecord: 3 },
+      3,
+    );
+  });
+
+  it("adds the count up over two arrays in one record", async () => {
+    const schema = {
+      type: "record",
+      name: "TwoArrays",
+      fields: [
+        { name: "a", type: { type: "array", items: "null" } },
+        { name: "b", type: { type: "array", items: "null" } },
+      ],
+    };
+    const payload = [...nullArrayBytes(2), ...nullArrayBytes(2)];
+    await assertBothRead(fileBytes(schema, [payload]), {
+      maxItemsPerRecord: 4,
+    }, [{ a: nulls(2), b: nulls(2) }]);
+    await assertBothRefuse(fileBytes(schema, [payload]), {
+      maxItemsPerRecord: 3,
+    }, 3);
+  });
+
+  it("adds the count up over nested arrays", async () => {
+    const schema = {
+      type: "array",
+      items: { type: "array", items: "null" },
+    };
+    const payload = [
+      ...varint(2),
+      ...nullArrayBytes(3),
+      ...nullArrayBytes(3),
+      0,
+    ];
+    await assertBothRead(fileBytes(schema, [payload]), {
+      maxItemsPerRecord: 8,
+    }, [[nulls(3), nulls(3)]]);
+    await assertBothRefuse(fileBytes(schema, [payload]), {
+      maxItemsPerRecord: 7,
+    }, 7);
+  });
+
+  it("counts map entries", async () => {
+    const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
+    const payload = [...varint(3), ...entries, 0];
+    const expected = [
+      new Map<string, null>([
+        ["a", null],
+        ["b", null],
+        ["c", null],
+      ]),
+    ];
+    await assertBothRead(fileBytes(NULL_MAP, [payload]), {
+      maxItemsPerRecord: 3,
+    }, expected);
+    await assertBothRefuse(fileBytes(NULL_MAP, [payload]), {
+      maxItemsPerRecord: 2,
+    }, 2);
+  });
+
+  it("starts the count again for each record", async () => {
+    const bytes = fileBytes(NULL_ARRAY, [
+      nullArrayBytes(3),
+      nullArrayBytes(3),
+    ]);
+    await assertBothRead(bytes, { maxItemsPerRecord: 3 }, [
+      nulls(3),
+      nulls(3),
+    ]);
+    const overSecond = fileBytes(NULL_ARRAY, [
+      nullArrayBytes(3),
+      nullArrayBytes(4),
+    ]);
+    await assertBothRefuse(overSecond, { maxItemsPerRecord: 3 }, 3, [
+      nulls(3),
+    ]);
+  });
+
+  it("imposes no limit when the option is not given", async () => {
+    await assertBothRead(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(10)]),
+      undefined,
+      [nulls(10)],
+    );
+  });
+
+  it("counts negative, size-prefixed block counts", async () => {
+    const arrayPayload = [...varint(-4), ...varint(0), 0];
+    await assertBothRead(fileBytes(NULL_ARRAY, [arrayPayload]), {
+      maxItemsPerRecord: 4,
+    }, [nulls(4)]);
+    await assertBothRefuse(fileBytes(NULL_ARRAY, [arrayPayload]), {
+      maxItemsPerRecord: 3,
+    }, 3);
+
+    const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
+    const mapPayload = [
+      ...varint(-3),
+      ...varint(entries.length),
+      ...entries,
+      0,
+    ];
+    const expected = [
+      new Map<string, null>([
+        ["a", null],
+        ["b", null],
+        ["c", null],
+      ]),
+    ];
+    await assertBothRead(fileBytes(NULL_MAP, [mapPayload]), {
+      maxItemsPerRecord: 3,
+    }, expected);
+    await assertBothRefuse(fileBytes(NULL_MAP, [mapPayload]), {
+      maxItemsPerRecord: 2,
+    }, 2);
+  });
+
+  it("refuses a dropped field holding a huge null array", async () => {
+    const writerSchema = {
+      type: "record",
+      name: "DropArray",
+      fields: [
+        { name: "items", type: { type: "array", items: "null" } },
+        { name: "keep", type: "int" },
+      ],
+    };
+    const readerSchema = {
+      type: "record",
+      name: "DropArray",
+      fields: [{ name: "keep", type: "int" }],
+    };
+    await assertBothRead(
+      fileBytes(writerSchema, [[...nullArrayBytes(3), ...varint(7)]]),
+      { readerSchema, maxItemsPerRecord: 3 },
+      [{ keep: 7 }],
+    );
+    await assertBothRefuse(
+      fileBytes(writerSchema, [
+        [...nullArrayBytes(2 ** 25), ...varint(7)],
+      ]),
+      { readerSchema, maxItemsPerRecord: 1000 },
+      1000,
+    );
+  });
+
+  it("refuses a dropped field holding a size-prefixed null array", async () => {
+    const writerSchema = {
+      type: "record",
+      name: "DropSizedArray",
+      fields: [
+        { name: "items", type: { type: "array", items: "null" } },
+        { name: "keep", type: "int" },
+      ],
+    };
+    const readerSchema = {
+      type: "record",
+      name: "DropSizedArray",
+      fields: [{ name: "keep", type: "int" }],
+    };
+    const payload = [...varint(-3), ...varint(0), 0, ...varint(7)];
+    await assertBothRead(fileBytes(writerSchema, [payload]), {
+      readerSchema,
+      maxItemsPerRecord: 3,
+    }, [{ keep: 7 }]);
+    await assertBothRefuse(fileBytes(writerSchema, [payload]), {
+      readerSchema,
+      maxItemsPerRecord: 2,
+    }, 2);
+  });
+
+  it("counts a dropped map field, plain and size-prefixed", async () => {
+    const writerSchema = {
+      type: "record",
+      name: "DropMap",
+      fields: [
+        { name: "entries", type: { type: "map", values: "null" } },
+        { name: "keep", type: "int" },
+      ],
+    };
+    const readerSchema = {
+      type: "record",
+      name: "DropMap",
+      fields: [{ name: "keep", type: "int" }],
+    };
+    const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
+    const plain = [...varint(3), ...entries, 0, ...varint(7)];
+    await assertBothRead(fileBytes(writerSchema, [plain]), {
+      readerSchema,
+      maxItemsPerRecord: 3,
+    }, [{ keep: 7 }]);
+    await assertBothRefuse(fileBytes(writerSchema, [plain]), {
+      readerSchema,
+      maxItemsPerRecord: 2,
+    }, 2);
+
+    const sized = [
+      ...varint(-3),
+      ...varint(entries.length),
+      ...entries,
+      0,
+      ...varint(7),
+    ];
+    await assertBothRead(fileBytes(writerSchema, [sized]), {
+      readerSchema,
+      maxItemsPerRecord: 3,
+    }, [{ keep: 7 }]);
+    await assertBothRefuse(fileBytes(writerSchema, [sized]), {
+      readerSchema,
+      maxItemsPerRecord: 2,
+    }, 2);
+  });
+
+  it("refuses limits that are not positive safe integers", () => {
+    for (const value of [0, -1, 1.5, NaN]) {
+      const message =
+        `maxItemsPerRecord must be a positive safe integer, got ${value}`;
+      const bytes = new Uint8Array();
+      assertThrows(
+        () => new AvroFileParser(bytes, { maxItemsPerRecord: value }),
+        RangeError,
+        message,
+      );
+      assertThrows(
+        () => new SyncAvroFileParser(bytes, { maxItemsPerRecord: value }),
+        RangeError,
+        message,
+      );
+    }
+  });
+
+  it("applies the limit through AvroReader.fromBuffer and SyncAvroReader.fromBuffer", async () => {
+    const message =
+      "Record has more than maxItemsPerRecord (3) array items and map entries";
+    const over = fileBytes(NULL_ARRAY, [nullArrayBytes(4)]);
+    await assertRejects(
+      async () => {
+        const records: unknown[] = [];
+        for await (
+          const record of AvroReader.fromBuffer(over, {
+            maxItemsPerRecord: 3,
+          }).iterRecords()
+        ) {
+          records.push(record);
+        }
+        return records;
+      },
+      RangeError,
+      message,
+    );
+    assertThrows(
+      () =>
+        Array.from(
+          SyncAvroReader.fromBuffer(over, { maxItemsPerRecord: 3 })
+            .iterRecords(),
+        ),
+      RangeError,
+      message,
+    );
+
+    const within = fileBytes(NULL_ARRAY, [nullArrayBytes(3)]);
+    const asyncRecords: unknown[] = [];
+    for await (
+      const record of AvroReader.fromBuffer(within, {
+        maxItemsPerRecord: 3,
+      }).iterRecords()
+    ) {
+      asyncRecords.push(record);
+    }
+    assertEquals(asyncRecords, [nulls(3)]);
+    assertEquals(
+      Array.from(
+        SyncAvroReader.fromBuffer(within, { maxItemsPerRecord: 3 })
+          .iterRecords(),
+      ),
+      [nulls(3)],
+    );
+  });
+});

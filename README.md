@@ -171,6 +171,13 @@ await reader.close();
 - `maxHeaderBytes`: largest header to accept, in bytes (default: 16 MiB).
 - `maxBlockBytes`: largest block to accept, in bytes of (possibly compressed)
   data (default: 64 MiB).
+- `maxItemsPerRecord`: most array items and map entries to read in one record,
+  counted over all its arrays and maps, nested ones included. Must be a positive
+  safe integer (no limit by default). Useful for untrusted files because items
+  such as nulls take no space in the file. Fields that `readerSchema` drops
+  count too, except items nested in a dropped block that is stored with its byte
+  size, which is skipped whole. Iterating to a record over the limit throws a
+  `RangeError`.
 - `closeHook`: run cleanup once the reader is closed.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.
 

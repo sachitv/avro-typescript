@@ -265,6 +265,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
         break;
       }
       let count = bigIntToSafeNumber(rawCount, "Array block length");
+      tap.claimItems?.(Math.abs(count));
       if (count < 0) {
         count = -count;
         const blockSize = bigIntToSafeNumber(

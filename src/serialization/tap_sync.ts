@@ -62,6 +62,13 @@ export interface SyncReadableTapLike {
    * when the value is outside the safe integer range.
    */
   readLength(context: string): number;
+  /**
+   * Called with each array or map block's item count before the items are
+   * read.
+   * @param count The block's item count.
+   * @throws RangeError when the record's item limit is exceeded.
+   */
+  claimItems?(count: number): void;
   /** Skips a zig-zag encoded 32-bit integer. */
   skipInt(): void;
   /** Skips a zig-zag encoded 64-bit integer. */

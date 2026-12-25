@@ -71,6 +71,8 @@ function throwOutOfBounds(offset: number, size: number, length: number): never {
 export class DirectSyncReadableTap implements SyncReadableTapLike {
   readonly #buf: Uint8Array;
   #pos: number;
+  #maxItems: number | undefined;
+  #itemsLeft = 0;
   // Created lazily: only float/double reads need it, and constructing a
   // DataView is a measurable cost when a tap is created per decode call.
   #dataView: DataView | null = null;
@@ -83,6 +85,32 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   constructor(buf: Uint8Array, pos = 0) {
     this.#buf = buf;
     this.#pos = pos;
+  }
+
+  /**
+   * Starts a new per-record item count with the given limit.
+   * @param max The most array items and map entries to read in one record.
+   */
+  limitItems(max: number): void {
+    this.#itemsLeft = max;
+    this.#maxItems = max;
+  }
+
+  /**
+   * Claims one array or map block's items against the record's limit.
+   * @param count The block's item count.
+   * @throws RangeError when the record's item limit is exceeded.
+   */
+  claimItems(count: number): void {
+    if (this.#maxItems === undefined) {
+      return;
+    }
+    if (count > this.#itemsLeft) {
+      throw new RangeError(
+        `Record has more than maxItemsPerRecord (${this.#maxItems}) array items and map entries`,
+      );
+    }
+    this.#itemsLeft -= count;
   }
 
   /** Advances past `size` bytes, which must exist, returning their offset. */

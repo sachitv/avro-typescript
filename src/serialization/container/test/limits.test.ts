@@ -1,19 +1,19 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { InvalidBlockError } from "../errors.ts";
-import { assertBlockWithinLimit, checkByteLimit } from "../limits.ts";
+import { assertBlockWithinLimit, checkLimit } from "../limits.ts";
 
-describe("checkByteLimit", () => {
+describe("checkLimit", () => {
   it("returns a positive safe integer", () => {
     for (const limit of [1, 4096, Number.MAX_SAFE_INTEGER]) {
-      assertEquals(checkByteLimit("maxBlockBytes", limit), limit);
+      assertEquals(checkLimit("maxBlockBytes", limit), limit);
     }
   });
 
   it("refuses anything else", () => {
     for (const limit of [0, -1, 1.5, NaN, Infinity, 2 ** 53]) {
       assertThrows(
-        () => checkByteLimit("maxBlockBytes", limit),
+        () => checkLimit("maxBlockBytes", limit),
         RangeError,
         `maxBlockBytes must be a positive safe integer, got ${limit}`,
       );
