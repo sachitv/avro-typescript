@@ -70,10 +70,7 @@ describe("array allocation", () => {
       const resolver = type.createResolver(arrayOf(items));
 
       assertEquals(type.readSync(new SyncReadableTap(bytes.buffer)), []);
-      // Repeated because V8 coverage can miss a single run of this path.
-      for (let i = 0; i < 3; i++) {
-        assertEquals(type.readSync(new DirectSyncReadableTap(bytes)), []);
-      }
+      assertEquals(type.readSync(new DirectSyncReadableTap(bytes)), []);
       assertEquals(resolver.readSync(new SyncReadableTap(bytes.buffer)), []);
     });
 
@@ -86,7 +83,11 @@ describe("array allocation", () => {
         ]),
         0,
       ]);
-      const expected = Array.from({ length: 14001 }, () => value);
+      // The counts cross the 4096-slot cap.
+      const expected = Array.from(
+        { length: counts.reduce((sum, count) => sum + count, 0) },
+        () => value,
+      );
       const resolver = type.createResolver(arrayOf(items));
 
       const open = () => new SyncReadableTap(bytes.buffer);
@@ -106,7 +107,18 @@ describe("array allocation", () => {
           );
         });
         assert(lengths.every((length) => length <= 4096), `${lengths}`);
+        assert(lengths.includes(4096), `${lengths}`);
       }
+    });
+
+    it(`reserves at most 4096 slots in the direct tap for ${name} items`, () => {
+      const items = Array.from({ length: 5000 }, () => item).flat();
+      const tap = new DirectSyncReadableTap(
+        Uint8Array.from([...long(5000), ...items, 0]),
+      );
+      const lengths = allocatedLengths(() => type.readSync(tap));
+      assert(lengths.every((length) => length <= 4096), `${lengths}`);
+      assert(lengths.includes(4096), `${lengths}`);
     });
 
     it(`rejects more ${name} items than an array can hold`, () => {
