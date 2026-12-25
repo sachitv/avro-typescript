@@ -344,9 +344,9 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     }
 
     const itemsType = this.#itemsType;
-    // Allocate the first (and almost always only) block up front: growing an
-    // empty array via `.length =` measured about 45 ns of overhead per small
-    // array, which dominated nested-array reads.
+    // Reserve slots, up to a cap, for the first (and almost always only) block:
+    // growing an empty array via `.length =` measured about 45 ns of overhead
+    // per small array, which dominated nested-array reads.
     let count = readBlockCountSync(tap, "Array block length");
     const result: T[] = allocateItems(count);
     let startIdx = 0;
