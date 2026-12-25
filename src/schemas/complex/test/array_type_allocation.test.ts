@@ -131,7 +131,7 @@ describe("array allocation", () => {
     });
   }
 
-  it("reserves at most 4096 slots for each later block", () => {
+  it("reserves slots in step with the items already read", () => {
     const reserved: number[] = [];
     class RecordingTap extends DirectSyncReadableTap {
       override readIntArrayInto(result: number[], start: number, n: number) {
@@ -139,11 +139,14 @@ describe("array allocation", () => {
         super.readIntArrayInto(result, start, n);
       }
     }
-    const block = [...long(5000), ...Array<number>(5000).fill(0)];
-    const tap = new RecordingTap(Uint8Array.from([...block, ...block, 0]));
+    const block = (n: number) => [...long(n), ...Array<number>(n).fill(0)];
+    const tap = new RecordingTap(
+      Uint8Array.from([...block(30_000), ...block(5), ...block(100_000), 0]),
+    );
 
-    assertEquals(arrayOf("int").readSync(tap), Array(10000).fill(0));
-    assertEquals(reserved, [4096, 4096]);
+    assertEquals(arrayOf("int").readSync(tap), Array(130_005).fill(0));
+    // Three times what came before, or what is left of the block.
+    assertEquals(reserved, [4096, 12_288, 13_616, 5, 90_015, 9_985]);
   });
 
   it("rejects blocks that add up to more than an array can hold", () => {
