@@ -10,11 +10,8 @@ import { HEADER_TYPE } from "../../avro_constants.ts";
 import { SyncReadableTap } from "../../tap_sync.ts";
 import { InvalidHeaderError, InvalidMagicError } from "../errors.ts";
 import { isNeedMore } from "../need_more.ts";
-import {
-  type ContainerHeader,
-  DEFAULT_MAX_HEADER_BYTES,
-  parseHeader,
-} from "../parse_header.ts";
+import { DEFAULT_MAX_HEADER_BYTES } from "../limits.ts";
+import { type ContainerHeader, parseHeader } from "../parse_header.ts";
 import {
   avroString,
   FIXTURE_FILES,

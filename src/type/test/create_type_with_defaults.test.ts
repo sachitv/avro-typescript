@@ -4,7 +4,6 @@ import { describe, it } from "@std/testing/bdd";
 import { createType } from "../create_type.ts";
 import { AvroWriter } from "../../avro_writer.ts";
 import { AvroReader } from "../../avro_reader.ts";
-import { InMemoryReadableBuffer } from "../../serialization/buffers/in_memory_buffer.ts";
 
 const FULL_SCHEMA = {
   type: "record",
@@ -111,10 +110,9 @@ describe("createType with defaults", () => {
     }
 
     // Read with full schema (which has defaults)
-    const reader = AvroReader.fromBuffer(
-      new InMemoryReadableBuffer(avroData.buffer),
-      { readerSchema: FULL_SCHEMA },
-    );
+    const reader = AvroReader.fromBuffer(avroData, {
+      readerSchema: FULL_SCHEMA,
+    });
 
     const records = [];
     for await (const record of reader.iterRecords()) {

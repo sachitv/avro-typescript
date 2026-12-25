@@ -1,4 +1,3 @@
-import type { ISyncReadable } from "./serialization/buffers/buffer_sync.ts";
 import {
   SyncAvroFileParser,
   type SyncAvroFileParserOptions,
@@ -7,9 +6,9 @@ import type { ParsedAvroHeader } from "./serialization/avro_file_parser.ts";
 import type {
   SyncDecoderRegistry,
 } from "./serialization/decoders/decoder_sync.ts";
-import {
-  SyncStreamReadableBufferAdapter,
-} from "./serialization/streams/stream_readable_buffer_adapter_sync.ts";
+import type { ContainerLimits } from "./serialization/container/limits.ts";
+import { viewBytes } from "./serialization/internal/chunk_sources.ts";
+import { syncChunksFromBytes } from "./serialization/internal/chunk_sources_sync.ts";
 import type {
   ISyncStreamReadableBuffer,
 } from "./serialization/streams/streams_sync.ts";
@@ -17,7 +16,7 @@ import type {
 /**
  * Options shared by all SyncAvroReader factories.
  */
-export interface SyncReaderSchemaOptions {
+export interface SyncReaderSchemaOptions extends ContainerLimits {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: SyncAvroFileParserOptions["readerSchema"];
   /** Custom codec decoders. Cannot include "null" as it is built-in. */
@@ -29,7 +28,10 @@ export interface SyncReaderSchemaOptions {
 /**
  * Options accepted by {@link SyncAvroReader.fromBuffer}.
  */
-export type SyncFromBufferOptions = SyncReaderSchemaOptions;
+export interface SyncFromBufferOptions extends SyncReaderSchemaOptions {
+  /** How many bytes to take from the input at a time. Defaults to all of them. */
+  chunkSize?: number;
+}
 
 /**
  * Options accepted by {@link SyncAvroReader.fromStream}.
@@ -52,7 +54,6 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   #parser: SyncAvroFileParser;
   #records: IterableIterator<unknown>;
   #closeHook?: () => void;
-  #closed = false;
 
   constructor(parser: SyncAvroFileParser, closeHook?: () => void) {
     this.#parser = parser;
@@ -69,19 +70,16 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   }
 
   public close(): void {
-    if (this.#closed) {
+    const hook = this.#closeHook;
+    this.#closeHook = undefined;
+    if (!hook) {
       return;
     }
-
-    if (this.#closeHook) {
-      try {
-        this.#closeHook();
-      } catch {
-        // Ignore close hook errors to keep shutdown best-effort.
-      }
-      this.#closeHook = undefined;
+    try {
+      hook();
+    } catch {
+      // Ignore close hook errors to keep shutdown best-effort.
     }
-    this.#closed = true;
   }
 }
 
@@ -90,38 +88,38 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
  */
 export class SyncAvroReader {
   /**
-   * Creates a reader from any synchronous readable buffer.
+   * Creates a reader over bytes in memory. They are read in place, so they must
+   * not change until reading is done.
    */
   public static fromBuffer(
-    buffer: ISyncReadable,
+    bytes: ArrayBuffer | Uint8Array,
     options?: SyncFromBufferOptions,
   ): SyncAvroReaderInstance {
-    const parser = new SyncAvroFileParser(buffer, {
-      readerSchema: options?.readerSchema,
-      decoders: options?.decoders,
-    });
-    return new SyncAvroReaderInstanceImpl(parser, options?.closeHook);
+    return new SyncAvroReaderInstanceImpl(
+      new SyncAvroFileParser(
+        syncChunksFromBytes(viewBytes(bytes), options?.chunkSize),
+        options,
+      ),
+      options?.closeHook?.bind(options),
+    );
   }
 
   /**
-   * Creates a reader from a synchronous stream buffer by adapting it to ISyncReadable.
+   * Creates a reader from a synchronous stream buffer. The stream is read
+   * forward and only the current block is kept, plus the rest of the chunk it
+   * ends in. Closing the reader closes the stream, before `closeHook` runs.
    */
   public static fromStream(
     stream: ISyncStreamReadableBuffer,
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
-    const adapter = new SyncStreamReadableBufferAdapter(stream);
-    const combinedCloseHook = options?.closeHook
-      ? () => {
-        adapter.close();
-        options.closeHook?.();
-      }
-      : () => adapter.close();
-
-    return SyncAvroReader.fromBuffer(adapter, {
-      readerSchema: options?.readerSchema,
-      decoders: options?.decoders,
-      closeHook: combinedCloseHook,
-    });
+    const closeHook = options?.closeHook?.bind(options);
+    return new SyncAvroReaderInstanceImpl(
+      new SyncAvroFileParser(stream, options),
+      () => {
+        stream.close();
+        closeHook?.();
+      },
+    );
   }
 }

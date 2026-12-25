@@ -3,7 +3,6 @@ import { describe, it } from "@std/testing/bdd";
 import { AvroWriter } from "../avro_writer.ts";
 import { AvroReader } from "../avro_reader.ts";
 import {
-  InMemoryReadableBuffer,
   InMemoryWritableBuffer,
 } from "../serialization/buffers/in_memory_buffer.ts";
 import { concatUint8Arrays } from "../internal/collections/array_utils.ts";
@@ -28,9 +27,7 @@ const SAMPLE_RECORDS = [
 async function readAllRecords(
   buffer: ArrayBuffer | ArrayBufferLike,
 ): Promise<unknown[]> {
-  const reader = AvroReader.fromBuffer(
-    new InMemoryReadableBuffer(buffer as ArrayBuffer),
-  );
+  const reader = AvroReader.fromBuffer(buffer as ArrayBuffer);
   const records: unknown[] = [];
   for await (const record of reader.iterRecords()) {
     records.push(record);

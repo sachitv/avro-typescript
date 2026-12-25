@@ -6,7 +6,6 @@ import { createInMemoryTransportPair } from "../in_memory.ts";
 import type { BinaryDuplexLike } from "../transport_helpers.ts";
 import type { StatelessListener } from "../../../message_endpoint/listener.ts";
 import { AvroFileParser } from "../../../../serialization/avro_file_parser.ts";
-import { InMemoryReadableBuffer } from "../../../../serialization/buffers/in_memory_buffer.ts";
 
 let protocolDefinition: ProtocolDefinition;
 
@@ -22,11 +21,7 @@ async function loadProtocolDefinition() {
 async function readInteropDatum(path: string): Promise<unknown> {
   const url = new URL(path, import.meta.url);
   const bytes = await Deno.readFile(url);
-  const arrayBuffer = bytes.buffer.slice(
-    bytes.byteOffset,
-    bytes.byteOffset + bytes.byteLength,
-  );
-  const parser = new AvroFileParser(new InMemoryReadableBuffer(arrayBuffer));
+  const parser = new AvroFileParser(bytes);
   for await (const record of parser.iterRecords()) {
     return record;
   }

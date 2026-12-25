@@ -18,12 +18,15 @@
 import {
   checkMagic,
   failHeader,
+  type MetadataProgress,
   parseSchema,
   readMetadata,
   readSyncMarker,
+  startMetadata,
 } from "./internal/header_sections.ts";
 import { MAGIC_BYTES } from "../avro_constants.ts";
 import { resolveCodecName } from "./codec.ts";
+import { checkByteLimit, DEFAULT_MAX_HEADER_BYTES } from "./limits.ts";
 import { isNeedMore, type NeedMore } from "./need_more.ts";
 
 /** The parsed header of an Avro object container file. */
@@ -49,10 +52,21 @@ export interface ParseHeaderOptions {
    * {@link DEFAULT_MAX_HEADER_BYTES}.
    */
   maxHeaderBytes?: number;
+  /**
+   * Lets repeated calls for one file continue where the last one stopped,
+   * instead of parsing the metadata again from the start. Create one with
+   * {@link startHeader} and pass it to every call.
+   */
+  progress?: HeaderProgress;
 }
 
-/** Default header size limit: 16 MiB. */
-export const DEFAULT_MAX_HEADER_BYTES = 16 * 1024 * 1024;
+/** What {@link parseHeader} has already read of one file's header. */
+export type HeaderProgress = MetadataProgress;
+
+/** Creates the progress of a header that has not been read yet. */
+export function startHeader(): HeaderProgress {
+  return startMetadata(MAGIC_BYTES.length);
+}
 
 /**
  * Parses an object container file header from the start of `bytes`.
@@ -98,7 +112,10 @@ export function parseHeader(
     return withinLimit(magic, bytes.length, maxHeaderBytes);
   }
 
-  const metadata = readMetadata(bytes, MAGIC_BYTES.length);
+  const metadata = readMetadata(
+    bytes,
+    options?.progress ?? startHeader(),
+  );
   if (isNeedMore(metadata)) {
     return withinLimit(metadata, bytes.length, maxHeaderBytes);
   }
@@ -120,13 +137,10 @@ export function parseHeader(
 
 /** Reads and validates `maxHeaderBytes`, applying the default. */
 function resolveMaxHeaderBytes(options?: ParseHeaderOptions): number {
-  const maxHeaderBytes = options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES;
-  if (!Number.isSafeInteger(maxHeaderBytes) || maxHeaderBytes <= 0) {
-    throw new RangeError(
-      `maxHeaderBytes must be a positive safe integer, got ${maxHeaderBytes}`,
-    );
-  }
-  return maxHeaderBytes;
+  return checkByteLimit(
+    "maxHeaderBytes",
+    options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES,
+  );
 }
 
 /** Throws when a header of `needed` bytes would exceed the limit. */

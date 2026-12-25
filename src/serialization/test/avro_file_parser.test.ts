@@ -5,20 +5,20 @@ import {
   BLOCK_TYPE,
   HEADER_TYPE,
 } from "../avro_file_parser.ts";
+import { InMemoryWritableBuffer } from "../buffers/in_memory_buffer.ts";
 import {
-  InMemoryReadableBuffer,
-  InMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer.ts";
-import { ReadBufferError } from "../buffers/buffer_error.ts";
+  InvalidHeaderError,
+  InvalidMagicError,
+  SyncMismatchError,
+  TruncatedFileError,
+  UnsupportedCodecError,
+} from "../container/errors.ts";
 import { WritableTap } from "../tap.ts";
 import { createType } from "../../type/create_type.ts";
 import type { ParsedAvroHeader } from "../avro_file_parser.ts";
 import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
 import { SyncAvroFileWriter } from "../avro_file_writer_sync.ts";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer_sync.ts";
+import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 
 /**
  * Expected weather records from the weather.avro test file.
@@ -50,14 +50,6 @@ const EXPECTED_WEATHER_STATION_TEMP_RECORDS = EXPECTED_WEATHER_RECORDS.map(
  */
 async function loadWeatherAvroFile(): Promise<Uint8Array> {
   return await Deno.readFile("test-data/weather.avro");
-}
-
-/**
- * Create an InMemoryReadableBuffer from the weather.avro file.
- */
-async function createWeatherAvroBuffer(): Promise<InMemoryReadableBuffer> {
-  const fileData = await loadWeatherAvroFile();
-  return new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
 }
 
 /**
@@ -104,7 +96,7 @@ function assertWeatherStationTempRecords(records: unknown[]): void {
 
 describe("AvroFileParser", () => {
   it("should parse header from weather.avro file", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer);
 
     const header = await parser.getHeader();
@@ -112,7 +104,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should iterate records from weather.avro file", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer);
 
     const records = [];
@@ -123,7 +115,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should iterate records with a reader schema", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: WEATHER_READER_SCHEMA,
     });
@@ -136,7 +128,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should iterate records with a reader schema as JSON string", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: JSON.stringify(WEATHER_READER_SCHEMA),
     });
@@ -149,7 +141,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should iterate records with null reader schema", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: null,
     });
@@ -162,7 +154,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should iterate records with reader schema as Type instance", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const readerType = createType(WEATHER_READER_SCHEMA);
     const parser = new AvroFileParser(buffer, {
       readerSchema: readerType,
@@ -176,7 +168,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should use cached reader type and resolver on subsequent iterRecords calls", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: WEATHER_READER_SCHEMA,
     });
@@ -194,7 +186,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should use cached reader type when reader schema is a Type instance", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const readerType = createType(WEATHER_READER_SCHEMA);
     const parser = new AvroFileParser(buffer, {
       readerSchema: readerType,
@@ -213,7 +205,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should throw error for incompatible reader schema", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: "string",
     });
@@ -230,7 +222,7 @@ describe("AvroFileParser", () => {
   });
 
   it("should throw error for bytes reader schema on record data", async () => {
-    const buffer = await createWeatherAvroBuffer();
+    const buffer = await loadWeatherAvroFile();
     const parser = new AvroFileParser(buffer, {
       readerSchema: "bytes",
     });
@@ -254,14 +246,13 @@ it("should reject invalid magic bytes", async () => {
   fileData[1] = 0;
   fileData[2] = 0;
   fileData[3] = 0;
-  const buffer = new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
-  const parser = new AvroFileParser(buffer);
+  const parser = new AvroFileParser(fileData);
 
   await assertRejects(
     async () => {
       await parser.getHeader();
     },
-    Error,
+    InvalidMagicError,
     "Invalid AVRO file: incorrect magic bytes",
   );
 });
@@ -277,20 +268,19 @@ it("should reject missing avro.schema in meta", async () => {
   headerData.set(magic, 0);
   headerData.set(emptyMeta, magic.length);
   headerData.set(dummySync, magic.length + emptyMeta.length);
-  const buffer = new InMemoryReadableBuffer(headerData.buffer as ArrayBuffer);
-  const parser = new AvroFileParser(buffer);
+  const parser = new AvroFileParser(headerData);
 
   await assertRejects(
     async () => {
       await parser.getHeader();
     },
-    Error,
+    InvalidHeaderError,
     "AVRO schema not found in metadata",
   );
 });
 
 it("should cache header on multiple calls", async () => {
-  const buffer = await createWeatherAvroBuffer();
+  const buffer = await loadWeatherAvroFile();
   const parser = new AvroFileParser(buffer);
 
   const header1 = await parser.getHeader();
@@ -314,26 +304,8 @@ async function loadWeatherZstdAvroFile(): Promise<Uint8Array> {
   return await Deno.readFile("test-data/weather-zstd.avro");
 }
 
-/**
- * Create an InMemoryReadableBuffer from the weather-deflate.avro file.
- */
-async function createWeatherDeflateAvroBuffer(): Promise<
-  InMemoryReadableBuffer
-> {
-  const fileData = await loadWeatherDeflateAvroFile();
-  return new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
-}
-
-/**
- * Create an InMemoryReadableBuffer from the weather-zstd.avro file.
- */
-async function createWeatherZstdAvroBuffer(): Promise<InMemoryReadableBuffer> {
-  const fileData = await loadWeatherZstdAvroFile();
-  return new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
-}
-
 it("should parse header from weather-deflate.avro file", async () => {
-  const buffer = await createWeatherDeflateAvroBuffer();
+  const buffer = await loadWeatherDeflateAvroFile();
   const parser = new AvroFileParser(buffer);
 
   const header = await parser.getHeader();
@@ -349,7 +321,7 @@ it("should parse header from weather-deflate.avro file", async () => {
 });
 
 it("should iterate records from weather-deflate.avro file", async () => {
-  const buffer = await createWeatherDeflateAvroBuffer();
+  const buffer = await loadWeatherDeflateAvroFile();
   const parser = new AvroFileParser(buffer);
 
   const records = [];
@@ -367,20 +339,20 @@ it("should iterate records from weather-deflate.avro file", async () => {
 });
 
 it("should reject unsupported zstd codec", async () => {
-  const buffer = await createWeatherZstdAvroBuffer();
+  const buffer = await loadWeatherZstdAvroFile();
   const parser = new AvroFileParser(buffer);
 
   await assertRejects(
     async () => {
       await parser.getHeader();
     },
-    Error,
+    UnsupportedCodecError,
     "Unsupported codec: zstandard",
   );
 });
 
 it("should use custom decoders for zstandard codec", async () => {
-  const buffer = await createWeatherZstdAvroBuffer();
+  const buffer = await loadWeatherZstdAvroFile();
   const customDecoders = {
     "zstandard": { decode: (data: Uint8Array) => Promise.resolve(data) }, // Mock decoder
   };
@@ -406,10 +378,7 @@ it("should throw error for truncated file in iterRecords", async () => {
   const fullData = await loadWeatherAvroFile();
   // Truncate the file after the header (use enough bytes for header but not full file)
   const truncatedData = fullData.slice(0, 300);
-  const arrayBuffer = new ArrayBuffer(truncatedData.length);
-  new Uint8Array(arrayBuffer).set(truncatedData);
-  const buffer = new InMemoryReadableBuffer(arrayBuffer);
-  const parser = new AvroFileParser(buffer);
+  const parser = new AvroFileParser(truncatedData);
 
   // Should be able to get header
   const header = await parser.getHeader();
@@ -422,12 +391,12 @@ it("should throw error for truncated file in iterRecords", async () => {
         // Should not reach here
       }
     },
-    ReadBufferError,
+    TruncatedFileError,
   );
 });
 
 it("should reject custom decoders that override built-in decoders", async () => {
-  const buffer = await createWeatherAvroBuffer();
+  const buffer = await loadWeatherAvroFile();
   const customDecoders = {
     "null": { decode: () => Promise.resolve(new Uint8Array()) }, // Trying to override built-in
   };
@@ -443,9 +412,7 @@ it("should reject custom decoders that override built-in decoders", async () => 
  * Helper function to create a test buffer with boolean data.
  * @param includeEmptyCodec If true, sets avro.codec to empty Uint8Array; if false, omits avro.codec
  */
-async function createTestBuffer(
-  codec?: string,
-): Promise<InMemoryReadableBuffer> {
+async function createTestBuffer(codec?: string): Promise<ArrayBuffer> {
   const arrayBuffer = new ArrayBuffer(1024);
   const writableBuffer = new InMemoryWritableBuffer(arrayBuffer);
   const writeTap = new WritableTap(writableBuffer);
@@ -485,15 +452,13 @@ async function createTestBuffer(
   };
   await BLOCK_TYPE.write(writeTap, block);
 
-  return new InMemoryReadableBuffer(
-    arrayBuffer.slice(0, writeTap.getPos()),
-  );
+  return arrayBuffer.slice(0, writeTap.getPos());
 }
 
 /**
  * Helper function to create a test buffer with zero records.
  */
-async function createTestBufferZeroRecords(): Promise<InMemoryReadableBuffer> {
+async function createTestBufferZeroRecords(): Promise<ArrayBuffer> {
   const arrayBuffer = new ArrayBuffer(1024);
   const writableBuffer = new InMemoryWritableBuffer(arrayBuffer);
   const writeTap = new WritableTap(writableBuffer);
@@ -523,15 +488,13 @@ async function createTestBufferZeroRecords(): Promise<InMemoryReadableBuffer> {
   };
   await BLOCK_TYPE.write(writeTap, block);
 
-  return new InMemoryReadableBuffer(
-    arrayBuffer.slice(0, writeTap.getPos()),
-  );
+  return arrayBuffer.slice(0, writeTap.getPos());
 }
 
 /**
  * Helper function to create a test buffer with multiple blocks.
  */
-async function createTestBufferMultiBlock(): Promise<InMemoryReadableBuffer> {
+async function createTestBufferMultiBlock(): Promise<ArrayBuffer> {
   const arrayBuffer = new ArrayBuffer(2048);
   const writableBuffer = new InMemoryWritableBuffer(arrayBuffer);
   const writeTap = new WritableTap(writableBuffer);
@@ -582,9 +545,7 @@ async function createTestBufferMultiBlock(): Promise<InMemoryReadableBuffer> {
   };
   await BLOCK_TYPE.write(writeTap, block2);
 
-  return new InMemoryReadableBuffer(
-    arrayBuffer.slice(0, writeTap.getPos()),
-  );
+  return arrayBuffer.slice(0, writeTap.getPos());
 }
 
 it("should handle empty avro.codec in meta", async () => {
@@ -649,8 +610,7 @@ it("should handle missing avro.codec in meta", async () => {
 
 it("should throw error for garbage data appended to valid buffer", async () => {
   const buffer = await createTestBuffer();
-  const length = await buffer.length();
-  const originalData = await buffer.read(0, length);
+  const originalData = new Uint8Array(buffer);
 
   // Append fixed garbage string
   const garbage = new TextEncoder().encode("this is some random garbage");
@@ -659,8 +619,7 @@ it("should throw error for garbage data appended to valid buffer", async () => {
   extendedArray.set(originalData, 0);
   extendedArray.set(garbage, originalData.length);
 
-  const extendedBuffer = new InMemoryReadableBuffer(extendedArray.buffer);
-  const parser = new AvroFileParser(extendedBuffer);
+  const parser = new AvroFileParser(extendedArray);
 
   // Should be able to get header
   const header = await parser.getHeader();
@@ -729,16 +688,15 @@ it("should throw error for invalid JSON in avro.schema", async () => {
   };
   await HEADER_TYPE.write(writeTap, header);
 
-  const buffer = new InMemoryReadableBuffer(
-    arrayBuffer.slice(0, writeTap.getPos() + 1),
-  );
-  const parser = new AvroFileParser(buffer);
+  const bytes = arrayBuffer.slice(0, writeTap.getPos() + 1);
+  const parser = new AvroFileParser(bytes);
 
   await assertRejects(
     async () => {
       await parser.getHeader();
     },
-    Error,
+    InvalidHeaderError,
+    "avro.schema is not valid JSON",
   );
 });
 
@@ -798,9 +756,7 @@ it("should cache header on concurrent calls", async () => {
 it("should reject a block whose sync marker does not match the header", async () => {
   const fileData = (await loadWeatherAvroFile()).slice();
   fileData[fileData.length - 1] ^= 0xff;
-  const parser = new AvroFileParser(
-    new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer),
-  );
+  const parser = new AvroFileParser(fileData);
 
   await assertRejects(
     async () => {
@@ -808,7 +764,7 @@ it("should reject a block whose sync marker does not match the header", async ()
         // Records before the corrupted marker may be yielded.
       }
     },
-    Error,
+    SyncMismatchError,
     "sync marker mismatch",
   );
 });
@@ -845,17 +801,14 @@ it("should match the sync parser across multiple blocks with a resolver", async 
   const bytes = out.getBufferCopy();
 
   const asyncRecords: unknown[] = [];
-  const asyncParser = new AvroFileParser(new InMemoryReadableBuffer(bytes), {
+  const asyncParser = new AvroFileParser(bytes, {
     readerSchema,
   });
   for await (const record of asyncParser.iterRecords()) {
     asyncRecords.push(record);
   }
 
-  const syncParser = new SyncAvroFileParser(
-    new SyncInMemoryReadableBuffer(bytes),
-    { readerSchema },
-  );
+  const syncParser = new SyncAvroFileParser(bytes, { readerSchema });
   const syncRecords = [...syncParser.iterRecords()];
 
   assertEquals(asyncRecords.length, 200);

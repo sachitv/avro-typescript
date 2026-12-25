@@ -16,6 +16,7 @@ import {
   readMetadata,
   readMetadataEntry,
   readSyncMarker,
+  startMetadata,
 } from "../header_sections.ts";
 
 const MAGIC = [0x4f, 0x62, 0x6a, 0x01];
@@ -178,7 +179,7 @@ describe("readMetadataEntry", () => {
 
 describe("readMetadata", () => {
   it("reads an empty map", () => {
-    assertEquals(readMetadata(Uint8Array.of(0xff, 0), 1), {
+    assertEquals(readMetadata(Uint8Array.of(0xff, 0), startMetadata(1)), {
       meta: new Map(),
       next: 2,
     });
@@ -195,7 +196,7 @@ describe("readMetadata", () => {
       ...second,
       0,
     ]);
-    const result = readMetadata(bytes, 0);
+    const result = readMetadata(bytes, startMetadata(0));
     assert(!isNeedMore(result));
     assertEquals([...result.meta.keys()], ["a", "b"]);
     assertEquals(result.next, bytes.length);
@@ -208,7 +209,7 @@ describe("readMetadata", () => {
       ...avroString("value"),
       0,
     ]);
-    const result = readMetadata(bytes, 0);
+    const result = readMetadata(bytes, startMetadata(0));
     assert(!isNeedMore(result));
     bytes.fill(0);
     assertEquals(result.meta.get("k"), encoder.encode("value"));
@@ -223,7 +224,7 @@ describe("readMetadata", () => {
       ...avroString("new"),
       0,
     ]);
-    const result = readMetadata(bytes, 0);
+    const result = readMetadata(bytes, startMetadata(0));
     assert(!isNeedMore(result));
     assertEquals(result.meta.get("k"), encoder.encode("new"));
   });
@@ -236,7 +237,9 @@ describe("readMetadata", () => {
       0,
     ]);
     for (let end = 0; end < bytes.length; end++) {
-      assert(isNeedMore(readMetadata(bytes.subarray(0, end), 0)));
+      assert(
+        isNeedMore(readMetadata(bytes.subarray(0, end), startMetadata(0))),
+      );
     }
   });
 });

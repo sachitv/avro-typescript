@@ -6,7 +6,7 @@
  * more. Throwing would make a short read look like a corrupt file, so a parser
  * returns a `NeedMore` instead; the reader fetches more bytes however its
  * source allows and calls the parser again. This keeps one parser usable from
- * in-memory buffers, random-access files, and streams alike.
+ * in-memory buffers and streams alike.
  *
  * `isNeedMore` tells the result apart from a parsed value. `needMore` is the
  * only way to build one with a `minBytes`, which the `PositiveByteCount` brand
@@ -36,11 +36,11 @@ export type PositiveByteCount = number & {
  * the structure being parsed does. Nothing is consumed; the caller fetches more
  * bytes and calls the parser again with the longer buffer.
  *
- * The parsers keep no state between calls, so every retry parses from the
- * start of the buffer again. Callers should grow their buffer geometrically
- * (for example, doubling a chunk size) rather than one byte at a time, and
- * treat `minBytes` as a hint to skip ahead, never as the next read size on its
- * own.
+ * The parsers keep no state of their own, so a retry parses from the start of
+ * the buffer again. A header can have many entries, so callers that retry often
+ * should pass a `progress` to {@link parseHeader}, or grow their buffer
+ * geometrically. Treat `minBytes` as a hint to skip ahead, never as the next
+ * read size on its own.
  *
  * `minBytes` comes from length prefixes in the file, which may be corrupt or
  * hostile. {@link parseHeader} caps it with `maxHeaderBytes`; callers should

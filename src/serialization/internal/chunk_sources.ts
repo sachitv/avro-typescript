@@ -31,6 +31,25 @@ export function assertChunkSize(chunkSize: number): void {
 }
 
 /**
+ * Views in-memory input as bytes.
+ *
+ * @param input An `ArrayBuffer` or `Uint8Array`, from a caller that may not be
+ * type-checked.
+ * @throws TypeError for anything else, which would otherwise look like an
+ * empty file.
+ */
+export function viewBytes(input: ArrayBuffer | Uint8Array): Uint8Array {
+  const tag = Object.prototype.toString.call(input);
+  if (tag === "[object Uint8Array]") {
+    return input as Uint8Array;
+  }
+  if (tag !== "[object ArrayBuffer]" && tag !== "[object SharedArrayBuffer]") {
+    throw new TypeError(`Expected an ArrayBuffer or Uint8Array, got ${tag}`);
+  }
+  return new Uint8Array(input);
+}
+
+/**
  * Serves `bytes` as views of at most `chunkSize` bytes, in order. The views
  * share `bytes`' memory, so `bytes` must not change while it is read.
  *

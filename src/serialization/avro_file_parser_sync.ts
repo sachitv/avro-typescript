@@ -1,69 +1,107 @@
-import { createType, type SchemaLike } from "../type/create_type.ts";
 import type { Resolver } from "../schemas/resolver.ts";
-import { Type } from "../schemas/type.ts";
-import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "./avro_constants.ts";
-import { assertSyncMarker } from "./sync_marker.ts";
+import type { Type } from "../schemas/type.ts";
+import { MAGIC_BYTES } from "./avro_constants.ts";
 import type { AvroHeader, ParsedAvroHeader } from "./avro_file_parser.ts";
-import type { ISyncReadable } from "./buffers/buffer_sync.ts";
 import type {
   SyncDecoder,
   SyncDecoderRegistry,
 } from "./decoders/decoder_sync.ts";
 import { NullDecoderSync } from "./decoders/decoder_null_sync.ts";
 import { SyncReadableTap } from "./tap_sync.ts";
+import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
+import {
+  InvalidBlockError,
+  SyncMismatchError,
+  TruncatedFileError,
+} from "./container/errors.ts";
+import { matchesSync, SYNC_SIZE } from "./container/internal/sync_marker.ts";
+import {
+  assertBlockWithinLimit,
+  checkByteLimit,
+  type ContainerLimits,
+  DEFAULT_MAX_BLOCK_BYTES,
+  DEFAULT_MAX_HEADER_BYTES,
+} from "./container/limits.ts";
+import { isNeedMore } from "./container/need_more.ts";
+import {
+  type BlockHead,
+  MAX_BLOCK_HEAD_BYTES,
+  parseBlockHead,
+} from "./container/parse_block_head.ts";
+import { parseHeader, startHeader } from "./container/parse_header.ts";
+import { viewBytes } from "./internal/chunk_sources.ts";
+import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
+import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
+import { createReaderType, createWriterType } from "./internal/schema_types.ts";
+import type { ISyncStreamReadableBuffer } from "./streams/streams_sync.ts";
 
 /**
  * Options for configuring the synchronous Avro file parser.
  */
-export interface SyncAvroFileParserOptions {
+export interface SyncAvroFileParserOptions extends ContainerLimits {
   /** Optional reader schema used when resolving writer data to a different schema. */
   readerSchema?: unknown;
   /** Custom codec decoders. Cannot include "null" as it is built-in. */
   decoders?: SyncDecoderRegistry;
 }
 
+/** The cached header, with the decoder its codec selects. */
+type AvroHeaderWithDecoder = AvroHeader & { decoder: SyncDecoder };
+
 /**
  * Parser for Avro object container files that operates purely synchronously.
- * It mirrors {@link AvroFileParser} but leverages {@link SyncReadableTap} and
- * {@link ISyncReadable} buffers so callers can avoid async control flow.
+ * It is the synchronous port of {@link AvroFileParser}; keep the two in step.
  */
 export class SyncAvroFileParser {
-  #buffer: ISyncReadable;
-  #header: AvroHeader | undefined;
-  #headerTap: SyncReadableTap | undefined;
+  #reader: SyncForwardReader;
+  #header: AvroHeaderWithDecoder | undefined;
+  #headerProgress = startHeader();
+  #maxHeaderBytes: number;
+  #maxBlockBytes: number;
   #readerSchema: unknown;
-  #readerType: Type | undefined;
   #resolver: Resolver | undefined;
-  #customDecoders: SyncDecoderRegistry;
+  #decoders: SyncDecoderRegistry;
   #builtInDecoders: SyncDecoderRegistry;
 
   /**
-   * Creates a new synchronous Avro file parser.
-   * @param buffer The readable buffer containing the Avro container.
-   * @param options Configuration options including reader schema and decoders.
+   * Creates a parser that reads `source` forward, once.
+   *
+   * @param source The file's bytes, which must not change while they are read,
+   * or its chunks in order. The caller closes a chunk source.
+   * @param options Configuration options for parsing.
+   * @throws RangeError when a size limit is not a positive safe integer.
    */
-  constructor(buffer: ISyncReadable, options?: SyncAvroFileParserOptions) {
-    this.#buffer = buffer;
+  public constructor(
+    source: ArrayBuffer | Uint8Array | ISyncStreamReadableBuffer,
+    options?: SyncAvroFileParserOptions,
+  ) {
+    this.#reader = new SyncForwardReader(toChunks(source));
+    this.#maxHeaderBytes = checkByteLimit(
+      "maxHeaderBytes",
+      options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES,
+    );
+    this.#maxBlockBytes = checkByteLimit(
+      "maxBlockBytes",
+      options?.maxBlockBytes ?? DEFAULT_MAX_BLOCK_BYTES,
+    );
     this.#readerSchema = options?.readerSchema;
+
     this.#builtInDecoders = {
       "null": new NullDecoderSync(),
     };
-
-    const custom = options?.decoders ?? {};
-    for (const codec of Object.keys(custom)) {
-      if (codec in this.#builtInDecoders) {
-        throw new Error(`Cannot override built-in decoder for codec: ${codec}`);
-      }
-    }
-
-    this.#customDecoders = { ...custom };
+    const customDecoders = options?.decoders ?? {};
+    assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
+    this.#decoders = { ...customDecoders };
   }
 
   /**
-   * Returns the parsed Avro header. Header parsing happens at most once.
+   * Gets the parsed Avro file header with proper typing.
+   *
+   * @returns The parsed header information.
+   * @throws AvroContainerError if the file is not a valid Avro file.
    */
   public getHeader(): ParsedAvroHeader {
-    const header = this.#parseHeader();
+    const header = this.#readHeader();
     return {
       magic: header.magic,
       meta: header.meta,
@@ -72,93 +110,141 @@ export class SyncAvroFileParser {
   }
 
   /**
-   * Iterates synchronously over every record contained in the Avro file.
+   * Iterates synchronously over every record in the Avro file.
+   *
+   * As with the asynchronous reader, decoding
+   * recurses once per level of nesting, so values nested thousands of levels
+   * deep (e.g. very long recursive linked lists) can exceed the JavaScript
+   * call stack and throw a `RangeError`.
+   *
+   * Every iterator continues from the parser's one position in the file, so
+   * use one at a time; overlapping iterators are not supported. A new iterator
+   * starts at the next unread block, so stopping partway through a block skips
+   * that block's remaining records.
+   *
+   * @returns IterableIterator that yields each record.
+   * @throws AvroContainerError if the file is corrupted or ends early.
    */
   public *iterRecords(): IterableIterator<unknown> {
-    const header = this.#parseHeader();
-    const { schemaType, meta } = header;
+    const { schemaType, sync, decoder } = this.#readHeader();
     const resolver = this.#getResolver(schemaType);
+    const reader = this.#reader;
 
-    const codecBytes = meta.get("avro.codec");
-    const codec = (() => {
-      if (codecBytes === undefined) {
-        return "null";
-      }
-      const decoded = new TextDecoder().decode(codecBytes);
-      return decoded.length === 0 ? "null" : decoded;
-    })();
-    const decoder = this.#getDecoder(codec);
-
-    const tap = this.#headerTap!;
-    while (tap.canReadMore()) {
-      const blockOffset = tap.getPos();
-      const block = BLOCK_TYPE.readSync(tap) as {
-        count: bigint;
-        data: Uint8Array;
-        sync: Uint8Array;
-      };
-      assertSyncMarker(block.sync, header.sync, blockOffset);
-
-      const decompressed = decoder.decode(block.data);
-      const arrayBuffer = new ArrayBuffer(decompressed.length);
-      new Uint8Array(arrayBuffer).set(decompressed);
+    while (reader.ensure(1)) {
+      const { offset, count, data } = this.#readBlock(sync, decoder);
+      const arrayBuffer = new ArrayBuffer(data.length);
+      new Uint8Array(arrayBuffer).set(data);
       const recordTap = new SyncReadableTap(arrayBuffer);
 
-      for (let i = 0n; i < block.count; i += 1n) {
-        const value = resolver
+      for (let i = 0; i < count; i++) {
+        yield resolver
           ? resolver.readSync(recordTap)
           : schemaType.readSync(recordTap);
-        yield value;
+      }
+      if (recordTap.canReadMore()) {
+        throw new InvalidBlockError(
+          offset,
+          `data left over after its ${count} records`,
+        );
       }
     }
   }
 
   /**
-   * Parses the Avro header and caches it. Subsequent calls reuse cached data.
+   * Reads, validates, and decodes the block at the reader's current offset.
    */
-  #parseHeader(): AvroHeader {
-    if (this.#header) {
-      return this.#header;
+  #readBlock(
+    sync: Uint8Array,
+    decoder: SyncDecoder,
+  ): { offset: number; count: number; data: Uint8Array } {
+    const reader = this.#reader;
+    const blockOffset = reader.offset;
+    const head = this.#readBlockHead(blockOffset);
+    assertBlockWithinLimit(blockOffset, head.byteLength, this.#maxBlockBytes);
+
+    const dataEnd = head.headLength + head.byteLength;
+    const blockLength = dataEnd + SYNC_SIZE;
+    if (!reader.ensure(blockLength)) {
+      throw this.#truncated(`the block at offset ${blockOffset}`);
+    }
+    const block = reader.peek(blockLength);
+    // Consumed first, so iterating the parser again after a mismatch
+    // skips the block.
+    reader.consume(blockLength);
+    if (!matchesSync(block, dataEnd, sync)) {
+      throw new SyncMismatchError(blockOffset);
     }
 
-    const tap = new SyncReadableTap(this.#buffer);
-    const header = HEADER_TYPE.readSync(tap);
+    const data = decoder.decode(
+      block.subarray(head.headLength, dataEnd),
+    );
+    return { offset: blockOffset, count: head.count, data };
+  }
 
-    const magic = (header as Record<string, unknown>).magic as Uint8Array;
-    for (let i = 0; i < MAGIC_BYTES.length; i++) {
-      if (magic[i] !== MAGIC_BYTES[i]) {
-        throw new Error("Invalid AVRO file: incorrect magic bytes");
+  /** Reads the header once and caches it. */
+  #readHeader(): AvroHeaderWithDecoder {
+    return this.#header ??= this.#parseHeader();
+  }
+
+  /**
+   * Parses the header, reading chunks until it is complete. Bytes that arrived
+   * past its end stay in the reader for the first block.
+   */
+  #parseHeader(): AvroHeaderWithDecoder {
+    const reader = this.#reader;
+    const options = {
+      maxHeaderBytes: this.#maxHeaderBytes,
+      progress: this.#headerProgress,
+    };
+    let parsed = parseHeader(reader.peek(reader.length), options);
+    while (isNeedMore(parsed)) {
+      if (!reader.ensure(parsed.minBytes ?? reader.length + 1)) {
+        throw this.#truncated("the header");
+      }
+      parsed = parseHeader(reader.peek(reader.length), options);
+    }
+
+    const schemaType = createWriterType(parsed.schema);
+    // Throws for a codec without a decoder, before any block is read.
+    const decoder = selectDecoder(
+      parsed.codec,
+      this.#builtInDecoders,
+      this.#decoders,
+    );
+    reader.consume(parsed.length);
+
+    return {
+      magic: MAGIC_BYTES.slice(),
+      meta: parsed.meta,
+      sync: parsed.sync,
+      schemaType,
+      decoder,
+    };
+  }
+
+  /**
+   * Reads the head of the block the reader is at, without consuming it. Only
+   * asks for bytes the head is known to need, so a stream that pauses after a
+   * short block does not hold that block back.
+   */
+  #readBlockHead(blockOffset: number): BlockHead {
+    const reader = this.#reader;
+    while (true) {
+      const available = Math.min(reader.length, MAX_BLOCK_HEAD_BYTES);
+      const head = parseBlockHead(reader.peek(available), blockOffset);
+      if (!isNeedMore(head)) {
+        return head;
+      }
+      if (!reader.ensure(available + 1)) {
+        throw this.#truncated(`the block at offset ${blockOffset}`);
       }
     }
+  }
 
-    const meta = (header as Record<string, unknown>).meta as Map<
-      string,
-      Uint8Array
-    >;
-
-    const schemaJson = meta.get("avro.schema");
-    if (!schemaJson) {
-      throw new Error("AVRO schema not found in metadata");
-    }
-    const schemaStr = new TextDecoder().decode(schemaJson);
-    const schemaType = createType(JSON.parse(schemaStr));
-
-    const codec = meta.get("avro.codec");
-    if (codec && codec.length > 0) {
-      const codecStr = new TextDecoder().decode(codec);
-      this.#getDecoder(codecStr);
-    }
-
-    const sync = (header as Record<string, unknown>).sync as Uint8Array;
-
-    this.#header = {
-      magic,
-      meta,
-      sync,
-      schemaType,
-    };
-    this.#headerTap = tap;
-    return this.#header;
+  /** The error for a source that ended inside `section`. */
+  #truncated(section: string): TruncatedFileError {
+    const end = this.#reader.offset + this.#reader.length;
+    return new TruncatedFileError(end, section);
   }
 
   #getResolver(writerType: Type): Resolver | undefined {
@@ -166,45 +252,19 @@ export class SyncAvroFileParser {
       return undefined;
     }
 
-    if (!this.#readerType) {
-      this.#readerType = this.#createReaderType(
-        this.#readerSchema as SchemaLike,
-      );
+    if (this.#resolver) {
+      return this.#resolver;
     }
 
-    if (!this.#resolver) {
-      this.#resolver = this.#readerType.createResolver(writerType);
-    }
-
+    const readerType = createReaderType(this.#readerSchema);
+    this.#resolver = readerType.createResolver(writerType);
     return this.#resolver;
   }
+}
 
-  #createReaderType(schema: SchemaLike): Type {
-    if (schema instanceof Type) {
-      return schema;
-    }
-
-    if (typeof schema === "string") {
-      const trimmed = schema.trim();
-      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-        const parsed = JSON.parse(trimmed);
-        return createType(parsed);
-      }
-      return createType(schema);
-    }
-
-    return createType(schema);
-  }
-
-  #getDecoder(codec: string): SyncDecoder {
-    if (codec in this.#builtInDecoders) {
-      return this.#builtInDecoders[codec]!;
-    }
-
-    if (codec in this.#customDecoders) {
-      return this.#customDecoders[codec]!;
-    }
-
-    throw new Error(`Unsupported codec: ${codec}. Provide a custom decoder.`);
-  }
+/** Serves in-memory bytes as one chunk; chunk sources pass through. */
+function toChunks(
+  source: ArrayBuffer | Uint8Array | ISyncStreamReadableBuffer,
+): ISyncStreamReadableBuffer {
+  return "readNext" in source ? source : syncChunksFromBytes(viewBytes(source));
 }

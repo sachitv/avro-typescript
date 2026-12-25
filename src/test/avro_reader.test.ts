@@ -3,13 +3,7 @@ import { describe, it } from "@std/testing/bdd";
 import { AvroReader } from "../avro_reader.ts";
 import { SyncAvroWriter } from "../avro_writer_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../serialization/buffers/in_memory_buffer_sync.ts";
-import { InMemoryReadableBuffer } from "../serialization/buffers/in_memory_buffer.ts";
-import type {
-  AvroReaderInstance,
-  FromBufferOptions,
-  FromStreamOptions,
-  ParsedAvroHeader,
-} from "../avro_reader.ts";
+import type { AvroReaderInstance, ParsedAvroHeader } from "../avro_reader.ts";
 
 /**
  * Expected weather records from the weather.avro test file.
@@ -43,12 +37,9 @@ async function loadWeatherAvroFile(): Promise<Uint8Array> {
   return await Deno.readFile("test-data/weather.avro");
 }
 
-/**
- * Create an InMemoryReadableBuffer from the weather.avro file.
- */
-async function createWeatherAvroBuffer(): Promise<InMemoryReadableBuffer> {
-  const fileData = await loadWeatherAvroFile();
-  return new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
+/** Load the weather.avro file as bytes. */
+async function createWeatherAvroBuffer(): Promise<Uint8Array> {
+  return await loadWeatherAvroFile();
 }
 
 /**
@@ -70,6 +61,32 @@ async function createWeatherAvroStream(): Promise<ReadableStream> {
       controller.close();
     },
   });
+}
+
+const CUSTOM_CODEC_SCHEMA = {
+  type: "record",
+  name: "Item",
+  fields: [{ name: "id", type: "int" }, { name: "s", type: "string" }],
+} as const;
+
+const CUSTOM_CODEC_RECORDS = [
+  { id: 1, s: "one" },
+  { id: 2, s: "two" },
+];
+
+/** Writes CUSTOM_CODEC_RECORDS with an identity ("custom") codec. */
+function createCustomCodecBytes(): Uint8Array {
+  const out = new SyncInMemoryWritableBuffer(new ArrayBuffer(1 << 16));
+  const writer = SyncAvroWriter.toBuffer(out, {
+    schema: CUSTOM_CODEC_SCHEMA,
+    codec: "custom",
+    encoders: { "custom": { encode: (data) => data } },
+  });
+  for (const record of CUSTOM_CODEC_RECORDS) {
+    writer.append(record);
+  }
+  writer.close();
+  return new Uint8Array(out.getBufferCopy());
 }
 
 /**
@@ -131,27 +148,6 @@ function assertWeatherStationTempRecords(records: unknown[]): void {
     assertEquals(record.station, expected.station);
     assertEquals(record.temp, expected.temp);
   }
-}
-
-function createMockReaderInstance(): AvroReaderInstance {
-  const mockHeader: ParsedAvroHeader = {
-    magic: new Uint8Array(4),
-    meta: new Map<string, Uint8Array>(),
-    sync: new Uint8Array(16),
-  };
-
-  const mockIterator: AsyncIterableIterator<unknown> = {
-    next: () => Promise.resolve({ done: true, value: undefined }),
-    [Symbol.asyncIterator]() {
-      return this;
-    },
-  };
-
-  return {
-    getHeader: () => Promise.resolve(mockHeader),
-    close: () => Promise.resolve(),
-    iterRecords: () => mockIterator,
-  } as AvroReaderInstance;
 }
 
 describe("AvroReader", () => {
@@ -221,10 +217,9 @@ describe("AvroReader", () => {
     assertWeatherRecords(records);
   });
 
-  it("should create from stream with reader schema and cache size", async () => {
+  it("should create from stream with reader schema", async () => {
     const stream = await createWeatherAvroStream();
     const reader = AvroReader.fromStream(stream, {
-      cacheSize: 1024,
       readerSchema: WEATHER_READER_SCHEMA,
     });
 
@@ -232,18 +227,20 @@ describe("AvroReader", () => {
     assertWeatherStationTempRecords(records);
   });
 
-  it("should create from stream with cache size", async () => {
+  it("should create from stream and read header then records", async () => {
     const stream = await createWeatherAvroStream();
-    const reader = AvroReader.fromStream(stream, { cacheSize: 1024 });
+    const reader = AvroReader.fromStream(stream);
 
     assertReaderInterface(reader);
 
-    // Verify header (limited buffering may not support reading all records)
     const header = await reader.getHeader();
     assertWeatherHeader(header);
+
+    const records = await readAllRecords(reader);
+    assertWeatherRecords(records);
   });
 
-  it("should read every block of a multi-block file with a cache size", async () => {
+  it("should read every block of a multi-block file from a chunked stream", async () => {
     const out = new SyncInMemoryWritableBuffer(new ArrayBuffer(1 << 16));
     const writer = SyncAvroWriter.toBuffer(out, {
       schema: {
@@ -259,8 +256,7 @@ describe("AvroReader", () => {
     writer.close();
     const bytes = new Uint8Array(out.getBufferCopy());
 
-    // Small chunks and a window far smaller than the file force the window to
-    // slide many times while earlier reads are still held.
+    // Small chunks force blocks to be assembled across many stream chunks.
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let i = 0; i < bytes.length; i += 256) {
@@ -269,7 +265,7 @@ describe("AvroReader", () => {
         controller.close();
       },
     });
-    const reader = AvroReader.fromStream(stream, { cacheSize: 4096 });
+    const reader = AvroReader.fromStream(stream);
 
     const records = await readAllRecords(reader);
     assertEquals(records.length, 2000);
@@ -330,125 +326,54 @@ describe("AvroReader", () => {
     }
   });
 
-  it("should pass cacheSize option to fromStream", async () => {
-    // Mock fetch to return a successful response with body
-    const originalFetch = globalThis.fetch;
-    let capturedOptions: FromStreamOptions | undefined;
+  it("should use a custom decoder when creating from stream", async () => {
+    let decodeCalls = 0;
+    const bytes = createCustomCodecBytes();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
 
-    // Mock the fromStream method to capture the cacheSize parameter
-    const originalFromStream = AvroReader.fromStream;
-    AvroReader.fromStream = (
-      _stream: ReadableStream,
-      options?: FromStreamOptions,
-    ) => {
-      capturedOptions = options;
-      // Return a mock reader with proper ParsedAvroHeader
-      const mockHeader: ParsedAvroHeader = {
-        magic: new Uint8Array(4),
-        meta: new Map(),
-        sync: new Uint8Array(16),
-      };
-      const mockIterator: AsyncIterableIterator<unknown> = {
-        next: () => Promise.resolve({ done: true, value: undefined }),
-        [Symbol.asyncIterator]: function () {
-          return this;
+    const reader = AvroReader.fromStream(stream, {
+      decoders: {
+        "custom": {
+          decode: (data: Uint8Array) => {
+            decodeCalls++;
+            return Promise.resolve(data);
+          },
         },
-      };
-      return {
-        getHeader: () => Promise.resolve(mockHeader),
-        close: () => Promise.resolve(),
-        iterRecords: () => mockIterator,
-      } as AvroReaderInstance;
-    };
+      },
+    });
 
-    globalThis.fetch = () => {
-      return Promise.resolve(
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              controller.enqueue(new Uint8Array([0x4F, 0x62, 0x6A, 0x01])); // Mock Avro header
-              controller.close();
-            },
-          }),
-          { status: 200, statusText: "OK" },
-        ),
-      );
-    };
-
-    try {
-      await AvroReader.fromUrl("https://example.com/test.avro", {
-        cacheSize: 2048,
-      });
-      assertEquals(capturedOptions?.cacheSize, 2048);
-      assertEquals(capturedOptions?.readerSchema, undefined);
-    } finally {
-      globalThis.fetch = originalFetch;
-      AvroReader.fromStream = originalFromStream;
-    }
+    const records = await readAllRecords(reader);
+    assertEquals(records, CUSTOM_CODEC_RECORDS);
+    assert(decodeCalls > 0, "custom decoder should have been used");
   });
 
-  it("should forward decoders option when creating from stream", async () => {
-    const stream = await createWeatherAvroStream();
-    const passthroughDecoder = {
-      decode(compressedData: Uint8Array): Promise<Uint8Array> {
-        return Promise.resolve(compressedData);
-      },
-    };
-
-    let capturedOptions: FromBufferOptions | undefined;
-    const originalFromBuffer = AvroReader.fromBuffer;
-    AvroReader.fromBuffer = (_buffer, options) => {
-      capturedOptions = options;
-      return createMockReaderInstance();
-    };
+  it("should use a custom decoder when creating from URL", async () => {
+    let decodeCalls = 0;
+    const blob = new Blob([createCustomCodecBytes() as BlobPart]);
+    const url = URL.createObjectURL(blob);
 
     try {
-      AvroReader.fromStream(stream, {
-        decoders: { custom: passthroughDecoder },
-      });
-      assertEquals(capturedOptions?.decoders?.custom, passthroughDecoder);
-    } finally {
-      AvroReader.fromBuffer = originalFromBuffer;
-    }
-  });
-
-  it("should forward decoders option when creating from URL", async () => {
-    const passthroughDecoder = {
-      decode(compressedData: Uint8Array): Promise<Uint8Array> {
-        return Promise.resolve(compressedData);
-      },
-    };
-
-    const originalFetch = globalThis.fetch;
-    let capturedOptions: FromStreamOptions | undefined;
-    const originalFromStream = AvroReader.fromStream;
-    AvroReader.fromStream = (_stream, options) => {
-      capturedOptions = options;
-      return createMockReaderInstance();
-    };
-
-    globalThis.fetch = () => {
-      return Promise.resolve(
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              controller.enqueue(new Uint8Array([0x4F, 0x62, 0x6A, 0x01]));
-              controller.close();
+      const reader = await AvroReader.fromUrl(url, {
+        decoders: {
+          "custom": {
+            decode: (data: Uint8Array) => {
+              decodeCalls++;
+              return Promise.resolve(data);
             },
-          }),
-          { status: 200, statusText: "OK" },
-        ),
-      );
-    };
-
-    try {
-      await AvroReader.fromUrl("https://example.com/test.avro", {
-        decoders: { custom: passthroughDecoder },
+          },
+        },
       });
-      assertEquals(capturedOptions?.decoders?.custom, passthroughDecoder);
+
+      const records = await readAllRecords(reader);
+      assertEquals(records, CUSTOM_CODEC_RECORDS);
+      assert(decodeCalls > 0, "custom decoder should have been used");
     } finally {
-      globalThis.fetch = originalFetch;
-      AvroReader.fromStream = originalFromStream;
+      URL.revokeObjectURL(url);
     }
   });
 
@@ -610,14 +535,9 @@ describe("AvroReader", () => {
       return await Deno.readFile("test-data/syncInMeta.avro");
     }
 
-    /**
-     * Create an InMemoryReadableBuffer from the syncInMeta.avro file.
-     */
-    async function createSyncInMetaAvroBuffer(): Promise<
-      InMemoryReadableBuffer
-    > {
-      const fileData = await loadSyncInMetaAvroFile();
-      return new InMemoryReadableBuffer(fileData.buffer as ArrayBuffer);
+    /** Load the syncInMeta.avro file as bytes. */
+    async function createSyncInMetaAvroBuffer(): Promise<Uint8Array> {
+      return await loadSyncInMetaAvroFile();
     }
 
     /**

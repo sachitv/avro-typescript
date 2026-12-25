@@ -3,9 +3,8 @@
  * file.
  *
  * They live in one module, rather than beside the functions that throw them,
- * because they are a single hierarchy shared by every reader built on the
- * container core: the parsers here, the existing async and sync file parsers,
- * and the random-access and streaming readers. Callers catch
+ * because they are a single hierarchy shared by the container core's parsers
+ * and the async and sync file parsers built on it. Callers catch
  * {@link AvroContainerError} to handle any malformed file, or a subclass to
  * react to one kind, without knowing which function or reader found it.
  *
@@ -21,14 +20,15 @@
  *   is not the header's sync marker (checked with `matchesSync`).
  * - {@link UnsupportedCodecError}: `selectDecoder`, when no decoder is
  *   registered for the file's codec.
+ * - {@link TruncatedFileError}: readers, when the source ends inside the
+ *   header or a block.
  *
  * Where the file parsers already threw an error for a case (bad magic, missing
  * schema, sync mismatch, unsupported codec), the message is unchanged, so code
- * that matches on message text keeps working when the parsers move onto the
- * core. Cases the parsers did not check before get new messages, and schema
- * JSON that fails to parse is now an {@link InvalidHeaderError} (with the
- * `SyntaxError` as its `cause`) instead of the bare `SyntaxError`. Errors that only a reader can detect, such as a file that
- * ends partway through a block, belong here too as they are added.
+ * that matches on message text keeps working. Cases the parsers did not check
+ * before get new messages, and schema JSON that fails to parse is now an
+ * {@link InvalidHeaderError} (with the `SyntaxError` as its `cause`) instead
+ * of the bare `SyntaxError`.
  *
  * Every class sets `name` to its own class name, so logs and stack traces
  * show the specific error rather than `Error`.
@@ -107,5 +107,23 @@ export class UnsupportedCodecError extends AvroContainerError {
   constructor(codec: string) {
     super(`Unsupported codec: ${codec}. Provide a custom decoder.`);
     this.codec = codec;
+  }
+}
+
+/** The file ends partway through its header or a block. */
+export class TruncatedFileError extends AvroContainerError {
+  /** Byte offset at which the data ended. */
+  readonly offset: number;
+
+  /**
+   * Creates an error for a file that ends at `offset`.
+   * @param offset Byte offset at which the data ended.
+   * @param section What the data ended inside, e.g. `"the header"`.
+   */
+  constructor(offset: number, section: string) {
+    super(
+      `Truncated AVRO file: data ends at offset ${offset}, inside ${section}`,
+    );
+    this.offset = offset;
   }
 }

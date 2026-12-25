@@ -4,9 +4,6 @@ import {
   SyncAvroReader,
   type SyncAvroReaderInstance,
 } from "../avro_reader_sync.ts";
-import {
-  SyncInMemoryReadableBuffer,
-} from "../serialization/buffers/in_memory_buffer_sync.ts";
 import { SyncFixedSizeStreamReader } from "../serialization/streams/fixed_size_stream_reader_sync.ts";
 import type {
   ISyncStreamReadableBuffer,
@@ -31,14 +28,8 @@ const WEATHER_READER_SCHEMA = {
 
 const TEXT_DECODER = new TextDecoder();
 
-function toArrayBuffer(data: Uint8Array): ArrayBuffer {
-  const copy = data.slice();
-  return copy.buffer;
-}
-
-async function loadWeatherBuffer(): Promise<SyncInMemoryReadableBuffer> {
-  const fileData = await Deno.readFile("test-data/weather.avro");
-  return new SyncInMemoryReadableBuffer(toArrayBuffer(fileData));
+async function loadWeatherBuffer(): Promise<Uint8Array> {
+  return await Deno.readFile("test-data/weather.avro");
 }
 
 function readAll(reader: SyncAvroReaderInstance): unknown[] {

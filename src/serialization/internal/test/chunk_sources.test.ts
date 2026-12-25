@@ -1,11 +1,18 @@
-import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  assertEquals,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
+import vm from "node:vm";
 import type { IStreamReadableBuffer } from "../../streams/streams.ts";
 import type { ISyncStreamReadableBuffer } from "../../streams/streams_sync.ts";
 import {
   chunksFromBlob,
   chunksFromBytes,
   DEFAULT_BLOB_CHUNK_SIZE,
+  viewBytes,
 } from "../chunk_sources.ts";
 import { syncChunksFromBytes } from "../chunk_sources_sync.ts";
 import { fileBytes } from "./fixtures.ts";
@@ -27,6 +34,24 @@ function drainSync(source: ISyncStreamReadableBuffer): Uint8Array[] {
 }
 
 const INVALID_CHUNK_SIZES = [0, -1, 1.5, NaN, Infinity];
+
+describe("viewBytes", () => {
+  it("accepts bytes from another realm", () => {
+    const foreignBytes = vm.runInNewContext(
+      "new Uint8Array([1,2,3])",
+    ) as Uint8Array;
+    assertEquals(foreignBytes instanceof Uint8Array, false);
+    assertStrictEquals(viewBytes(foreignBytes), foreignBytes);
+
+    const foreignBuffer = vm.runInNewContext(
+      "new Uint8Array([1,2,3]).buffer",
+    ) as ArrayBuffer;
+    assertEquals(foreignBuffer instanceof ArrayBuffer, false);
+    const viewed = viewBytes(foreignBuffer);
+    assertEquals(Array.from(viewed), [1, 2, 3]);
+    assertStrictEquals(viewed.buffer, foreignBuffer);
+  });
+});
 
 describe("chunksFromBytes", () => {
   it("serves the whole buffer as one view by default", async () => {

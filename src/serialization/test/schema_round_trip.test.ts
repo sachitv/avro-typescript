@@ -26,14 +26,8 @@ import type { RecordType } from "../../schemas/complex/record_type.ts";
 import { DecimalLogicalType } from "../../schemas/logical/decimal_logical_type.ts";
 import type { Type } from "../../schemas/type.ts";
 import { SyncAvroFileWriter } from "../avro_file_writer_sync.ts";
-import {
-  InMemoryReadableBuffer,
-  InMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer.ts";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer_sync.ts";
+import { InMemoryWritableBuffer } from "../buffers/in_memory_buffer.ts";
+import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 
 const SYNC = Uint8Array.from({ length: 16 }, (_, i) => 0x60 + i);
 
@@ -51,9 +45,7 @@ function writeFile(schema: unknown, records: unknown[]): Uint8Array {
 }
 
 function parser(bytes: Uint8Array): SyncAvroFileParser {
-  return new SyncAvroFileParser(
-    new SyncInMemoryReadableBuffer(bytes.slice().buffer),
-  );
+  return new SyncAvroFileParser(bytes);
 }
 
 function embeddedSchema(bytes: Uint8Array): string {
@@ -408,9 +400,7 @@ describe("schema round trip through a container file", () => {
     assertThrows(() => Array.from(parser(file).iterRecords()), Error, message);
     await assertRejects(
       async () => {
-        const p = new AvroFileParser(
-          new InMemoryReadableBuffer(file.slice().buffer),
-        );
+        const p = new AvroFileParser(file);
         for await (const _ of p.iterRecords()) { /* header must be rejected */ }
       },
       Error,
@@ -419,20 +409,15 @@ describe("schema round trip through a container file", () => {
     assertThrows(
       () =>
         Array.from(
-          new SyncAvroFileParser(
-            new SyncInMemoryReadableBuffer(original.slice().buffer),
-            { readerSchema: text },
-          ).iterRecords(),
+          new SyncAvroFileParser(original, { readerSchema: text })
+            .iterRecords(),
         ),
       Error,
       message,
     );
     await assertRejects(
       async () => {
-        const p = new AvroFileParser(
-          new InMemoryReadableBuffer(original.slice().buffer),
-          { readerSchema: text },
-        );
+        const p = new AvroFileParser(original, { readerSchema: text });
         for await (const _ of p.iterRecords()) {
           /* reader schema must be rejected */
         }
@@ -457,9 +442,7 @@ describe("schema round trip through a container file", () => {
     const file = withEmbeddedSchema(original, text);
     assertThrows(() => Array.from(parser(file).iterRecords()));
     await assertRejects(async () => {
-      const p = new AvroFileParser(
-        new InMemoryReadableBuffer(file.slice().buffer),
-      );
+      const p = new AvroFileParser(file);
       for await (
         const _ of p.iterRecords()
       ) { /* invalid wire default must be rejected */ }
@@ -479,9 +462,7 @@ describe("schema round trip through a container file", () => {
     const written = new Uint8Array(buffer.getBufferCopy());
 
     assertEquals(written, writeFile(DEFAULTS_SCHEMA, DEFAULTS_RECORDS));
-    const asyncParser = new AvroFileParser(
-      new InMemoryReadableBuffer(written.slice().buffer),
-    );
+    const asyncParser = new AvroFileParser(written);
     const header = await asyncParser.getHeader();
     const schema = JSON.parse(
       new TextDecoder().decode(header.meta.get("avro.schema")),
@@ -523,9 +504,7 @@ describe("schema round trip through a container file", () => {
     const written = new Uint8Array(buffer.getBufferCopy());
 
     assertEquals(written, sync);
-    const asyncParser = new AvroFileParser(
-      new InMemoryReadableBuffer(written.slice().buffer),
-    );
+    const asyncParser = new AvroFileParser(written);
     const read: unknown[] = [];
     for await (const record of asyncParser.iterRecords()) {
       read.push(record);

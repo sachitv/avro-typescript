@@ -1,7 +1,6 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import type { IWritableBuffer } from "../buffers/buffer.ts";
-import { InMemoryReadableBuffer } from "../buffers/in_memory_buffer.ts";
 import { AvroFileParser } from "../avro_file_parser.ts";
 import { AvroFileWriter, type AvroWriterOptions } from "../avro_file_writer.ts";
 import {
@@ -63,10 +62,7 @@ class CollectingWritableBuffer implements IWritableBuffer {
 function createParser(
   buffer: CollectingWritableBuffer,
 ): AvroFileParser {
-  const readable = new InMemoryReadableBuffer(
-    buffer.toArrayBuffer() as ArrayBuffer,
-  );
-  return new AvroFileParser(readable);
+  return new AvroFileParser(buffer.toArrayBuffer());
 }
 
 async function collectRecords(parser: AvroFileParser): Promise<unknown[]> {
@@ -362,10 +358,7 @@ describe("AvroFileWriter", () => {
 
       assert(encoderCalled, "Custom encoder should have been called");
 
-      const readable = new InMemoryReadableBuffer(
-        buffer.toArrayBuffer() as ArrayBuffer,
-      );
-      const parser = new AvroFileParser(readable, {
+      const parser = new AvroFileParser(buffer.toArrayBuffer(), {
         decoders: {
           "custom": {
             // deno-lint-ignore require-await

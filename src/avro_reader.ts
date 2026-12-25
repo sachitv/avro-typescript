@@ -1,26 +1,33 @@
-import type { IReadableBuffer } from "./serialization/buffers/buffer.ts";
-import { BlobReadableBuffer } from "./serialization/buffers/blob_readable_buffer.ts";
-import { StreamReadableBuffer } from "./serialization/streams/stream_readable_buffer.ts";
-import { FixedSizeStreamReadableBufferAdapter } from "./serialization/streams/fixed_size_stream_readable_buffer_adapter.ts";
-import { ForwardOnlyStreamReadableBufferAdapter } from "./serialization/streams/forward_only_stream_readable_buffer_adapter.ts";
 import {
   AvroFileParser,
   type DecoderRegistry,
   type ParsedAvroHeader,
 } from "./serialization/avro_file_parser.ts";
+import type { ContainerLimits } from "./serialization/container/limits.ts";
+import {
+  chunksFromBlob,
+  chunksFromBytes,
+  viewBytes,
+} from "./serialization/internal/chunk_sources.ts";
+import { StreamReadableBuffer } from "./serialization/streams/stream_readable_buffer.ts";
 
 // Re-export for test utilities
 export type { DecoderRegistry, ParsedAvroHeader };
 
 /**
- * Options for reading Avro data, including schema resolution, custom decoders, and close hooks.
+ * Options for reading Avro data, including schema resolution, custom decoders,
+ * size limits, and close hooks.
  */
-export interface ReaderSchemaOptions {
+export interface ReaderSchemaOptions extends ContainerLimits {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */
   decoders?: DecoderRegistry;
-  /** Optional hook to call when closing the reader. */
+  /**
+   * Optional hook to call when closing the reader. It may return the promise
+   * from `close()`, but must not otherwise wait for it: `close()` waits for the
+   * hook to finish.
+   */
   closeHook?: () => Promise<void> | void;
 }
 
@@ -28,8 +35,6 @@ export interface ReaderSchemaOptions {
  * Options for URL-based reading.
  */
 export interface FromUrlOptions extends ReaderSchemaOptions {
-  /** Cache size for stream buffering in bytes (default: 0 = unlimited) */
-  cacheSize?: number;
   /** Custom fetch init options (optional) */
   fetchInit?: RequestInit;
 }
@@ -37,17 +42,19 @@ export interface FromUrlOptions extends ReaderSchemaOptions {
 /**
  * Options for stream-based reading.
  */
-export interface FromStreamOptions extends ReaderSchemaOptions {
-  /** Cache size for stream buffering in bytes (default: 0 = unlimited) */
-  cacheSize?: number;
-  /** Optional hook to call when closing the reader. */
-  closeHook?: () => Promise<void> | void;
-}
+export type FromStreamOptions = ReaderSchemaOptions;
 
 /**
  * Options for buffer- or blob-based reading.
  */
-export type FromBufferOptions = ReaderSchemaOptions;
+export interface FromBufferOptions extends ReaderSchemaOptions {
+  /**
+   * How many bytes to take from the input at a time. Defaults to all of them
+   * for a buffer, which is read in place, and to 1 MiB for a Blob, which is
+   * loaded one chunk at a time.
+   */
+  chunkSize?: number;
+}
 
 /**
  * Interface for Avro reader instances that provide access to header and records.
@@ -71,10 +78,18 @@ export interface AvroReaderInstance {
   iterRecords(): AsyncIterableIterator<unknown>;
 }
 
+type CloseHook = () => Promise<void> | void;
+
 /**
- * Default cache size: 0 (unlimited, uses forward-only adapter)
+ * Takes the caller's close hook, still to be called on the options it came
+ * from. Done before anything else when opening a reader, in case the caller
+ * reuses the options with another hook.
  */
-const DEFAULT_CACHE_SIZE = 0;
+function takeCloseHook(
+  options?: Pick<FromBufferOptions, "closeHook">,
+): CloseHook | undefined {
+  return options?.closeHook?.bind(options);
+}
 
 /**
  * Internal implementation of AvroReaderInstance that wraps AvroFileParser.
@@ -82,16 +97,24 @@ const DEFAULT_CACHE_SIZE = 0;
 class AvroReaderInstanceImpl implements AvroReaderInstance {
   #parser: AvroFileParser;
   #recordIterator: AsyncIterableIterator<unknown>;
-  #closeHook?: () => Promise<void> | void;
-  #closed = false;
+  #closeHook: CloseHook | undefined;
+  #release: (() => Promise<void>) | undefined;
+  #closing: Promise<void> | undefined;
 
+  /**
+   * @param parser The parser to read with.
+   * @param closeHook The caller's close hook.
+   * @param release Lets go of the input; runs before the close hook.
+   */
   constructor(
     parser: AvroFileParser,
-    closeHook?: () => Promise<void> | void,
+    closeHook?: CloseHook,
+    release?: () => Promise<void>,
   ) {
     this.#parser = parser;
     this.#recordIterator = parser.iterRecords();
     this.#closeHook = closeHook;
+    this.#release = release;
   }
 
   async getHeader(): Promise<ParsedAvroHeader> {
@@ -102,19 +125,34 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
     return this.#recordIterator;
   }
 
-  async close(): Promise<void> {
-    if (this.#closed) {
-      return;
+  close(): Promise<void> {
+    if (this.#closing) {
+      return this.#closing;
     }
-    if (this.#closeHook) {
-      try {
-        await this.#closeHook();
-      } catch {
-        // Ignore close hook errors
+    // Set before the hook runs, so a hook that calls close() gets this promise.
+    let finish!: () => void;
+    this.#closing = new Promise((resolve) => {
+      finish = resolve;
+    });
+    void this.#runCloseHook().then(finish);
+    return this.#closing;
+  }
+
+  async #runCloseHook(): Promise<void> {
+    try {
+      await this.#release?.();
+      const result = this.#closeHook?.();
+      // A hook such as `() => reader.close()` returns the promise that is
+      // waiting for it, so waiting in turn would never end.
+      if (result !== this.#closing) {
+        await result;
       }
+    } catch {
+      // Ignore close hook errors
+    } finally {
+      this.#release = undefined;
       this.#closeHook = undefined;
     }
-    this.#closed = true;
   }
 }
 
@@ -147,24 +185,15 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
  *   console.log(record);
  * }
  *
- * // Read from a URL with unlimited buffering
+ * // Read from a URL as it downloads, holding one block at a time
  * const urlReader = await AvroReader.fromUrl("data.avro", { readerSchema });
  * for await (const record of urlReader.iterRecords()) {
  *   console.log(record);
  * }
  *
- * // Read from a URL with limited memory usage
- * const cachedUrlReader = await AvroReader.fromUrl("data.avro", {
- *   cacheSize: 1024 * 1024,
- *   readerSchema,
- * });
- * for await (const record of cachedUrlReader.iterRecords()) {
- *   console.log(record);
- * }
- *
- * // Read from a stream with optional caching
+ * // Read from a stream, refusing blocks over 1 MiB
  * const streamReader = AvroReader.fromStream(stream, {
- *   cacheSize: 1024,
+ *   maxBlockBytes: 1024 * 1024,
  *   readerSchema,
  * });
  * for await (const record of streamReader.iterRecords()) {
@@ -174,48 +203,47 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
  */
 export class AvroReader {
   /**
-   * Creates an Avro reader from any readable buffer.
+   * Creates an Avro reader over bytes in memory. They are read in place, so
+   * they must not change until reading is done.
    *
-   * This is the core method that all other factory methods delegate to.
-   *
-   * @param buffer The readable buffer containing Avro data.
+   * @param bytes The Avro file.
+   * @param options Configuration options for reading.
    * @returns AvroReaderInstance that provides access to header and records.
    */
   public static fromBuffer(
-    buffer: IReadableBuffer,
+    bytes: ArrayBuffer | Uint8Array,
     options?: FromBufferOptions,
   ): AvroReaderInstance {
-    const parser = new AvroFileParser(buffer, {
-      readerSchema: options?.readerSchema,
-      decoders: options?.decoders,
-    });
-    return new AvroReaderInstanceImpl(parser, options?.closeHook);
+    return new AvroReaderInstanceImpl(
+      new AvroFileParser(
+        chunksFromBytes(viewBytes(bytes), options?.chunkSize),
+        options,
+      ),
+      takeCloseHook(options),
+    );
   }
 
   /**
-   * Creates an Avro reader from a Blob.
-   *
-   * Uses BlobReadableBuffer for efficient random access without loading
-   * the entire blob into memory.
+   * Creates an Avro reader from a Blob, loading one chunk of it at a time.
    *
    * @param blob The blob containing Avro data.
+   * @param options Configuration options for reading.
    * @returns AvroReaderInstance that provides access to header and records.
    */
   public static fromBlob(
     blob: Blob,
     options?: FromBufferOptions,
   ): AvroReaderInstance {
-    const buffer = new BlobReadableBuffer(blob);
-    return AvroReader.fromBuffer(buffer, options);
+    return new AvroReaderInstanceImpl(
+      new AvroFileParser(chunksFromBlob(blob, options?.chunkSize), options),
+      takeCloseHook(options),
+    );
   }
 
   /**
-   * Creates an Avro reader from a URL.
-   *
-   * Fetches the URL and creates a stream-based reader. The caching strategy
-   * depends on the cacheSize option:
-   * - cacheSize = 0 (default): Uses ForwardOnlyStreamReadableBufferAdapter for unlimited buffering
-   * - cacheSize > 0: Uses FixedSizeStreamReadableBufferAdapter with the specified window size
+   * Creates an Avro reader from a URL, reading the response as it downloads
+   * (see {@link AvroReader.fromStream}). Closing the reader cancels whatever
+   * has not been downloaded yet.
    *
    * @param url The URL to fetch Avro data from.
    * @param options Configuration options for URL reading.
@@ -225,8 +253,11 @@ export class AvroReader {
     url: string,
     options?: FromUrlOptions,
   ): Promise<AvroReaderInstance> {
+    const closeHook = takeCloseHook(options);
     const response = await fetch(url, options?.fetchInit);
     if (!response.ok) {
+      // Otherwise the unread body keeps the connection open.
+      void cancelQuietly(response.body);
       throw new Error(
         `Failed to fetch ${url}: ${response.status} ${response.statusText}`,
       );
@@ -237,23 +268,27 @@ export class AvroReader {
     }
 
     const stream = response.body;
-    return AvroReader.fromStream(stream, {
-      cacheSize: options?.cacheSize,
-      readerSchema: options?.readerSchema,
-      decoders: options?.decoders,
-      closeHook: async () => {
-        await stream.cancel();
-      },
-    });
+    try {
+      return openStream(stream, options, closeHook, () => {
+        // Not awaited: when the response was cloned, cancelling one copy waits
+        // for the other.
+        void cancelQuietly(stream);
+      });
+    } catch (error) {
+      // The options were refused.
+      void cancelQuietly(stream);
+      throw error;
+    }
   }
 
   /**
    * Creates an Avro reader from a ReadableStream.
    *
-   * Creates a stream-based reader with configurable caching. The caching strategy
-   * depends on the cacheSize option:
-   * - cacheSize = 0 (default): Uses ForwardOnlyStreamReadableBufferAdapter for unlimited buffering
-   * - cacheSize > 0: Uses FixedSizeStreamReadableBufferAdapter with the specified window size
+   * The stream is read forward and only the current block is kept, plus the
+   * rest of the chunk it ends in, so files larger than memory can be read.
+   * Closing the reader releases its lock on the stream, before `closeHook`
+   * runs, but does not cancel the stream. Finish reading before closing: a
+   * closed reader cannot read any more of the stream.
    *
    * @param stream The readable stream containing Avro data.
    * @param options Configuration options for stream reading.
@@ -263,25 +298,40 @@ export class AvroReader {
     stream: ReadableStream,
     options?: FromStreamOptions,
   ): AvroReaderInstance {
-    const cacheSize = options?.cacheSize ?? DEFAULT_CACHE_SIZE;
-    const streamBuffer = new StreamReadableBuffer(stream);
+    return openStream(stream, options, takeCloseHook(options));
+  }
+}
 
-    let buffer: IReadableBuffer;
-    if (cacheSize > 0) {
-      // Use fixed-size adapter for limited memory usage
-      buffer = new FixedSizeStreamReadableBufferAdapter(
-        streamBuffer,
-        cacheSize,
-      );
-    } else {
-      // Use forward-only adapter for unlimited buffering
-      buffer = new ForwardOnlyStreamReadableBufferAdapter(streamBuffer);
-    }
+/**
+ * Opens a reader over `stream`. Closing it releases the lock on the stream,
+ * then runs `afterRelease`, then `closeHook`.
+ */
+function openStream(
+  stream: ReadableStream,
+  options?: FromStreamOptions,
+  closeHook?: CloseHook,
+  afterRelease?: () => void,
+): AvroReaderInstance {
+  const source = new StreamReadableBuffer(stream);
+  let parser: AvroFileParser;
+  try {
+    parser = new AvroFileParser(source, options);
+  } catch (error) {
+    // The options were refused. This releases the lock before it returns.
+    source.close();
+    throw error;
+  }
+  return new AvroReaderInstanceImpl(parser, closeHook, async () => {
+    await source.close();
+    afterRelease?.();
+  });
+}
 
-    return AvroReader.fromBuffer(buffer, {
-      readerSchema: options?.readerSchema,
-      decoders: options?.decoders,
-      closeHook: options?.closeHook,
-    });
+/** Cancels a stream that will not be read any further, ignoring errors. */
+async function cancelQuietly(stream: ReadableStream | null): Promise<void> {
+  try {
+    await stream?.cancel();
+  } catch {
+    // Nothing more is read from the stream, so this error does not matter.
   }
 }
