@@ -1,0 +1,459 @@
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
+import { describe, it } from "@std/testing/bdd";
+import vm from "node:vm";
+import type { IStreamReadableBuffer } from "../../streams/streams.ts";
+import { ForwardReader } from "../forward_reader.ts";
+import { fileBytes, ListSource, reusingSource, split } from "./fixtures.ts";
+
+describe("ForwardReader", () => {
+  it("starts at offset 0 with nothing unconsumed", () => {
+    const reader = new ForwardReader(new ListSource([]));
+    assertEquals(reader.offset, 0);
+    assertEquals(reader.length, 0);
+    assertEquals(reader.peek(0), new Uint8Array(0));
+  });
+
+  it("reads chunks only until minLength bytes are unconsumed", async () => {
+    const source = new ListSource(split(fileBytes(30), 10, 10));
+    const reader = new ForwardReader(source);
+
+    assertEquals(await reader.ensure(15), true);
+
+    assertEquals(source.calls, 2);
+    assertEquals(reader.length, 20);
+    await source.close();
+  });
+
+  it("does not read when minLength bytes are already unconsumed", async () => {
+    const source = new ListSource(split(fileBytes(30), 10, 10));
+    const reader = new ForwardReader(source);
+    await reader.ensure(15);
+
+    assertEquals(await reader.ensure(20), true);
+
+    assertEquals(source.calls, 2);
+  });
+
+  it("returns false at the end of the source, keeping what arrived", async () => {
+    const source = new ListSource(split(fileBytes(12), 8));
+    const reader = new ForwardReader(source);
+
+    assertEquals(await reader.ensure(20), false);
+
+    assertEquals(reader.length, 12);
+    assertEquals(reader.peek(12), fileBytes(12));
+  });
+
+  it("does not read again once the source has ended", async () => {
+    const source = new ListSource([fileBytes(4)]);
+    const reader = new ForwardReader(source);
+    await reader.ensure(10);
+    const calls = source.calls;
+
+    assertEquals(await reader.ensure(10), false);
+    assertEquals(await reader.ensure(1), true);
+
+    assertEquals(source.calls, calls);
+  });
+
+  it("skips empty chunks", async () => {
+    const reader = new ForwardReader(
+      new ListSource([new Uint8Array(0), fileBytes(3), new Uint8Array(0)]),
+    );
+
+    assertEquals(await reader.ensure(3), true);
+    assertEquals(reader.peek(3), fileBytes(3));
+  });
+
+  it("returns a view without copying when the bytes lie in one chunk", async () => {
+    const chunk = fileBytes(16);
+    const reader = new ForwardReader(new ListSource([chunk]));
+    await reader.ensure(16);
+    reader.consume(3);
+
+    const view = reader.peek(5);
+
+    assertStrictEquals(view.buffer, chunk.buffer);
+    assertEquals(view.byteOffset, 3);
+    assertEquals(view, fileBytes(8).subarray(3));
+  });
+
+  it("joins the chunks a range spans, once", async () => {
+    const bytes = fileBytes(30);
+    const reader = new ForwardReader(new ListSource(split(bytes, 10, 10)));
+    await reader.ensure(30);
+    reader.consume(4);
+
+    const joined = reader.peek(12);
+    const again = reader.peek(12);
+
+    assertEquals(joined, bytes.subarray(4, 16));
+    assertEquals(again, bytes.subarray(4, 16));
+    assertEquals(again, joined);
+    assertStrictEquals(again.buffer, joined.buffer);
+    // The rest of the last joined chunk and later chunks are unchanged.
+    assertEquals(reader.peek(26), bytes.subarray(4));
+  });
+
+  it("consumes across chunk boundaries", async () => {
+    const bytes = fileBytes(30);
+    const reader = new ForwardReader(new ListSource(split(bytes, 10, 10)));
+    await reader.ensure(30);
+
+    reader.consume(10);
+    assertEquals([reader.offset, reader.length], [10, 20]);
+    reader.consume(13);
+    assertEquals([reader.offset, reader.length], [23, 7]);
+    assertEquals(reader.peek(7), bytes.subarray(23));
+    reader.consume(7);
+    assertEquals([reader.offset, reader.length], [30, 0]);
+  });
+
+  it("keeps offsets counting after everything is consumed", async () => {
+    const bytes = fileBytes(20);
+    const reader = new ForwardReader(new ListSource(split(bytes, 5)));
+    await reader.ensure(5);
+    reader.consume(5);
+
+    assertEquals(await reader.ensure(15), true);
+
+    assertEquals(reader.offset, 5);
+    assertEquals(reader.peek(15), bytes.subarray(5));
+  });
+
+  it("keeps earlier views valid after consuming and reading more", async () => {
+    const bytes = fileBytes(30);
+    const reader = new ForwardReader(new ListSource(split(bytes, 10, 10)));
+    await reader.ensure(10);
+    const view = reader.peek(8);
+
+    reader.consume(6);
+    await reader.ensure(24);
+    reader.peek(24);
+
+    assertEquals(view, bytes.subarray(0, 8));
+  });
+
+  it("reassembles a source of 1-byte chunks", async () => {
+    const bytes = fileBytes(50);
+    const reader = new ForwardReader(
+      new ListSource(Array.from(bytes, (b) => Uint8Array.of(b))),
+    );
+
+    assertEquals(await reader.ensure(50), true);
+    assertEquals(reader.peek(50), bytes);
+  });
+
+  it("rejects peek and consume outside the unconsumed bytes", async () => {
+    const reader = new ForwardReader(new ListSource([fileBytes(4)]));
+    await reader.ensure(4);
+
+    assertThrows(() => reader.peek(5), RangeError, "peek(5)");
+    assertThrows(() => reader.peek(-1), RangeError, "peek(-1)");
+    assertThrows(() => reader.consume(5), RangeError, "consume(5)");
+    assertThrows(() => reader.consume(-1), RangeError, "consume(-1)");
+    assertEquals([reader.offset, reader.length], [0, 4]);
+  });
+
+  it("rejects a second ensure while one is still reading", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const source: IStreamReadableBuffer = {
+      async readNext() {
+        await gate;
+        return fileBytes(4);
+      },
+      close: () => Promise.resolve(),
+    };
+    const reader = new ForwardReader(source);
+
+    const first = reader.ensure(4);
+    await assertRejects(
+      () => reader.ensure(4),
+      Error,
+      "ensure called while already reading",
+    );
+    release();
+
+    assert(await first);
+    // The reader is usable again once the first ensure finishes.
+    assertEquals(await reader.ensure(4), true);
+  });
+
+  it("rejects an ensure made from inside the source's readNext", async () => {
+    let inner: Promise<unknown> | undefined;
+    const source: IStreamReadableBuffer = {
+      readNext() {
+        inner = assertRejects(
+          () => reader.ensure(4),
+          Error,
+          "ensure called while already reading",
+        );
+        return Promise.resolve(fileBytes(4));
+      },
+      close: () => Promise.resolve(),
+    };
+    // readNext only runs after this line, so it sees the reader.
+    const reader = new ForwardReader(source);
+
+    assert(await reader.ensure(4));
+    assert((await inner) instanceof Error);
+  });
+
+  it("allows ensure again after a read fails", async () => {
+    let fail = true;
+    const source: IStreamReadableBuffer = {
+      readNext() {
+        if (fail) {
+          fail = false;
+          return Promise.reject(new TypeError("network"));
+        }
+        return Promise.resolve(fileBytes(2));
+      },
+      close: () => Promise.resolve(),
+    };
+    const reader = new ForwardReader(source);
+
+    await assertRejects(() => reader.ensure(2), TypeError, "network");
+
+    assertEquals(await reader.ensure(2), true);
+  });
+
+  it("rejects byte counts that are not non-negative integers", async () => {
+    const reader = new ForwardReader(new ListSource([fileBytes(4)]));
+    await reader.ensure(4);
+
+    for (const count of [NaN, 1.5, Infinity]) {
+      assertThrows(
+        () => reader.peek(count),
+        RangeError,
+        "expected a non-negative integer byte count",
+      );
+      assertThrows(
+        () => reader.consume(count),
+        RangeError,
+        "expected a non-negative integer byte count",
+      );
+    }
+    for (const count of [NaN, 1.5, -1, Infinity]) {
+      await assertRejects(
+        () => reader.ensure(count),
+        RangeError,
+        "expected a non-negative integer byte count",
+      );
+    }
+    // Nothing was read or consumed.
+    assertEquals([reader.offset, reader.length], [0, 4]);
+    assertEquals(reader.peek(4), fileBytes(4));
+  });
+
+  it("treats consume(0) as a no-op", async () => {
+    const reader = new ForwardReader(new ListSource(split(fileBytes(8), 3)));
+    await reader.ensure(8);
+
+    reader.consume(0);
+
+    assertEquals([reader.offset, reader.length], [0, 8]);
+    assertEquals(reader.peek(8), fileBytes(8));
+  });
+
+  it("keeps the chunks that arrived before a read fails", async () => {
+    let reads = 0;
+    const source: IStreamReadableBuffer = {
+      readNext() {
+        reads++;
+        if (reads === 1) {
+          return Promise.resolve(fileBytes(3));
+        }
+        return Promise.reject(new TypeError("network"));
+      },
+      close: () => Promise.resolve(),
+    };
+    const reader = new ForwardReader(source);
+
+    await assertRejects(() => reader.ensure(10), TypeError, "network");
+
+    assertEquals([reader.offset, reader.length], [0, 3]);
+    assertEquals(reader.peek(3), fileBytes(3));
+  });
+
+  it("keeps separate readers independent", async () => {
+    const a = new ForwardReader(new ListSource(split(fileBytes(6), 2)));
+    const b = new ForwardReader(new ListSource([fileBytes(20).subarray(10)]));
+    await a.ensure(6);
+    await b.ensure(10);
+
+    a.consume(4);
+
+    assertEquals([b.offset, b.length], [0, 10]);
+    assertEquals(b.peek(3), fileBytes(20).subarray(10, 13));
+    assertEquals(a.peek(2), fileBytes(6).subarray(4));
+  });
+
+  it("copies only the bytes a range needs from the last chunk", async () => {
+    const bytes = fileBytes(1000);
+    const chunks = split(bytes, 5);
+    const reader = new ForwardReader(new ListSource(chunks));
+    await reader.ensure(8);
+
+    const joined = reader.peek(8);
+    assertEquals(joined, bytes.subarray(0, 8));
+    assertEquals(joined.buffer.byteLength, 8);
+    reader.consume(8);
+
+    // The rest of the last chunk is still a view of it.
+    assertStrictEquals(reader.peek(992).buffer, chunks[1]!.buffer);
+    assertEquals(reader.peek(992), bytes.subarray(8));
+  });
+
+  it("reads correctly from a source that reuses one buffer", async () => {
+    const bytes = fileBytes(5000);
+    for (const [chunkSize, take] of [[1, 7], [16, 50], [64, 9], [300, 299]]) {
+      const source = reusingSource(bytes, chunkSize!);
+      const reader = new ForwardReader(source);
+      while (await reader.ensure(take!)) {
+        const { offset } = reader;
+        // A short peek first, as the parsers do for a block's head.
+        assertEquals(reader.peek(3), bytes.subarray(offset, offset + 3));
+        assertEquals(
+          reader.peek(take!),
+          bytes.subarray(offset, offset + take!),
+        );
+        reader.consume(take!);
+      }
+      assertEquals(
+        reader.peek(reader.length),
+        bytes.subarray(reader.offset),
+      );
+      await source.close();
+    }
+  });
+
+  it("grows its buffer geometrically when a range is extended", async () => {
+    const reader = new ForwardReader(
+      new ListSource(Array.from({ length: 4096 }, () => Uint8Array.of(1))),
+    );
+    const buffers = new Set<ArrayBufferLike>();
+    while (await reader.ensure(reader.length + 1)) {
+      buffers.add(reader.peek(reader.length).buffer);
+    }
+    assertEquals(reader.length, 4096);
+    assert(buffers.size < 20, `${buffers.size} buffers`);
+  });
+
+  it("caps the buffer reserved for a large ensure", async () => {
+    const bytes = fileBytes(30);
+    const reader = new ForwardReader(new ListSource(split(bytes, 10, 10)));
+
+    assertEquals(await reader.ensure(2 ** 31), false);
+
+    assertEquals(reader.length, 30);
+    const all = reader.peek(reader.length);
+    assertEquals(all, bytes);
+    assert(all.buffer.byteLength <= 1024 * 1024);
+  });
+
+  it("reads a range over the reservation cap into an exact buffer", async () => {
+    const chunk = new Uint8Array(100_000);
+    const chunkCount = 53;
+    const total = chunkCount * chunk.length - 7;
+    let served = 0;
+    const reader = new ForwardReader({
+      readNext() {
+        assert(served < chunkCount, "read past the range");
+        chunk.fill(++served);
+        return Promise.resolve(chunk);
+      },
+      close: () => Promise.resolve(),
+    });
+
+    assertEquals(await reader.ensure(total), true);
+
+    assertEquals(served, chunkCount);
+    const all = reader.peek(total);
+    assertEquals(all.buffer.byteLength, total);
+    let wrong = 0;
+    for (let i = 0; i < total; i++) {
+      if (all[i] !== Math.floor(i / chunk.length) + 1) {
+        wrong++;
+      }
+    }
+    assertEquals(wrong, 0);
+  });
+
+  it("grows geometrically over the reservation cap", async () => {
+    const buffers = new Set<ArrayBufferLike>();
+    const reader: ForwardReader = new ForwardReader({
+      readNext() {
+        assert(reader.length < 5_300_000, "read past the range");
+        buffers.add(reader.peek(reader.length).buffer);
+        return Promise.resolve(new Uint8Array(100_000));
+      },
+      close: () => Promise.resolve(),
+    });
+    assertEquals(await reader.ensure(5_300_000), true);
+    assert(buffers.size < 8, `${buffers.size} buffers`);
+  });
+
+  it("does not copy a large range for each byte it moves forward", async () => {
+    const size = 1.5 * 1024 * 1024;
+    const reader = new ForwardReader(
+      new ListSource([
+        new Uint8Array(size - 1),
+        ...Array.from({ length: 50 }, () => Uint8Array.of(1)),
+      ]),
+    );
+    let copies = 0;
+    let previous: ArrayBufferLike | undefined;
+    while (await reader.ensure(size)) {
+      // Copied to another buffer, or to the start of the same one.
+      const { buffer, byteOffset } = reader.peek(size);
+      if (buffer !== previous || byteOffset === 0) {
+        copies++;
+      }
+      previous = buffer;
+      reader.consume(1);
+    }
+    assertEquals(reader.offset, 50);
+    assert(copies <= 3, `${copies} copies`);
+  });
+
+  it("keeps bytes correct when a reused buffer is overwritten between ensures", async () => {
+    const bytes = fileBytes(12);
+    const reader = new ForwardReader(reusingSource(bytes, 4));
+
+    assertEquals(await reader.ensure(6), true);
+    reader.consume(2);
+    assertEquals(await reader.ensure(9), true);
+
+    assertEquals(reader.peek(reader.length), bytes.subarray(2));
+  });
+
+  it("accepts Uint8Array chunks from another realm", async () => {
+    const chunk = vm.runInNewContext("new Uint8Array([1, 2, 3])") as Uint8Array;
+    assert(!(chunk instanceof Uint8Array));
+    const reader = new ForwardReader(new ListSource([chunk]));
+
+    assertEquals(await reader.ensure(3), true);
+
+    assertEquals(Array.from(reader.peek(3)), [1, 2, 3]);
+  });
+
+  it("rejects chunks that are not Uint8Arrays", async () => {
+    const chunk = new ArrayBuffer(4) as unknown as Uint8Array;
+    const reader = new ForwardReader(new ListSource([chunk]));
+    await assertRejects(
+      () => reader.ensure(1),
+      TypeError,
+      "Expected Uint8Array chunks, got [object ArrayBuffer]",
+    );
+  });
+});

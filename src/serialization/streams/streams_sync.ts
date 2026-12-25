@@ -9,6 +9,10 @@
 export interface ISyncStreamReadableBuffer {
   /**
    * Reads the next chunk of data from the stream.
+   *
+   * The chunk only has to stay unchanged until the next call, so an
+   * implementation may reuse one buffer for every chunk.
+   *
    * Returns undefined when the stream is exhausted.
    */
   readNext(): Uint8Array | undefined;
