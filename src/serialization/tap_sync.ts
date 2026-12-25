@@ -343,8 +343,14 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
     return this.buffer.read(pos, len);
   }
 
-  /** Skips a fixed-length byte sequence. */
+  /**
+   * Skips a fixed-length byte sequence.
+   * @throws RangeError when `len` is negative, as a corrupt length can be.
+   */
   skipFixed(len: number): void {
+    if (len < 0) {
+      throw new RangeError(`Cannot skip a negative length: ${len}`);
+    }
     this.pos += len;
   }
 
@@ -357,7 +363,7 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
   /** Skips a length-prefixed byte sequence. */
   skipBytes(): void {
     const len = this.readLength("skipBytes length");
-    this.pos += len;
+    this.skipFixed(len);
   }
 
   /**
@@ -401,7 +407,7 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
   /** Skips a length-prefixed UTF-8 string. */
   skipString(): void {
     const len = this.readLength("skipString length");
-    this.pos += len;
+    this.skipFixed(len);
   }
 
   /** Compares boolean values from this tap and another. */

@@ -243,9 +243,7 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
       if (rawCount < 0n) {
         const blockSize = await tap.readLong();
         const size = bigIntToSafeNumber(blockSize, "Map block size");
-        if (size > 0) {
-          await tap.skipFixed(size);
-        }
+        await tap.skipFixed(size);
         continue;
       }
       const count = bigIntToSafeNumber(rawCount, "Map block length");
@@ -268,9 +266,7 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
       if (rawCount < 0n) {
         const blockSize = tap.readLong();
         const size = bigIntToSafeNumber(blockSize, "Map block size");
-        if (size > 0) {
-          tap.skipFixed(size);
-        }
+        tap.skipFixed(size);
         continue;
       }
       const count = bigIntToSafeNumber(rawCount, "Map block length");
