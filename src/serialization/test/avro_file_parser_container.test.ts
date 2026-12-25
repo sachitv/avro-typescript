@@ -507,6 +507,42 @@ describe("file parsers and the container", () => {
     assertThrows(() => new SyncAvroFileParser(blob), TypeError, message);
   });
 
+  it("read correctly when a decoder reuses its output", async () => {
+    const file = (value: number) =>
+      Uint8Array.from([
+        ...headerBytes([["avro.schema", '"int"'], ["avro.codec", "x"]]),
+        ...varint(2),
+        ...varint(2),
+        ...varint(value),
+        ...varint(value + 1),
+        ...SYNC,
+      ]);
+    const output = new Uint8Array(2);
+    const decode = (data: Uint8Array) => {
+      output.set(data);
+      return output;
+    };
+
+    // Two readers taking turns, sharing one decoder.
+    const sync = [1, 11].map((value) =>
+      new SyncAvroFileParser(file(value), { decoders: { x: { decode } } })
+        .iterRecords()
+    );
+    assertEquals(
+      [...sync, ...sync].map((records) => records.next().value),
+      [1, 11, 2, 12],
+    );
+    const x = { decode: (data: Uint8Array) => Promise.resolve(decode(data)) };
+    const parsers = [1, 11].map((value) =>
+      new AvroFileParser(file(value), { decoders: { x } }).iterRecords()
+    );
+    const values: unknown[] = [];
+    for (const records of [...parsers, ...parsers]) {
+      values.push((await records.next()).value);
+    }
+    assertEquals(values, [1, 11, 2, 12]);
+  });
+
   it("copy header values, even from a Node Buffer", async () => {
     const bytes = Buffer.from(booleanFile([], [["note", "hi"]]));
     const headers = [

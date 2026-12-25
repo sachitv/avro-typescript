@@ -7,7 +7,7 @@ import type {
   SyncDecoderRegistry,
 } from "./decoders/decoder_sync.ts";
 import { NullDecoderSync } from "./decoders/decoder_null_sync.ts";
-import { SyncReadableTap } from "./tap_sync.ts";
+import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
 import {
   InvalidBlockError,
@@ -130,9 +130,9 @@ export class SyncAvroFileParser {
 
     while (reader.ensure(1)) {
       const { offset, count, data } = this.#readBlock(sync, decoder);
-      const arrayBuffer = new ArrayBuffer(data.length);
-      new Uint8Array(arrayBuffer).set(data);
-      const recordTap = new SyncReadableTap(arrayBuffer);
+      // Copied because records are read from it later: bytes values are views of
+      // it, and a decoder may reuse the array it returned.
+      const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
 
       for (let i = 0; i < count; i++) {
         yield resolver

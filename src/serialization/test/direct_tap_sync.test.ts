@@ -2,6 +2,7 @@ import { describe, it } from "@std/testing/bdd";
 import { expect } from "@std/expect";
 import { assertThrows } from "@std/assert";
 
+import { ReadBufferError } from "../buffers/buffer_error.ts";
 import { DirectSyncReadableTap } from "../direct_tap_sync.ts";
 import { SyncReadableTap, SyncWritableTap } from "../tap_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
@@ -404,19 +405,17 @@ describe("DirectSyncReadableTap", () => {
       const tap = new DirectSyncReadableTap(
         new Uint8Array([0x80, 0x80, 0x80, 0x80, 0x10]),
       );
-      tap.skipString();
-      expect(tap.pos).toBe(5 + 2 ** 31);
+      expect(() => tap.skipString()).toThrow(
+        "offset=5, size=2147483648, bufferLength=5",
+      );
     });
 
-    it("decodes only available bytes for a truncated string and invalidates the tap", () => {
+    it("throws for a string longer than the buffer", () => {
       // Declared length 10 (zigzag varint 0x14) but only "hi" follows.
       const tap = new DirectSyncReadableTap(
         new Uint8Array([0x14, 0x68, 0x69]),
       );
-      const result = tap.readString();
-      expect(result).toBe("hi");
-      expect(result).not.toContain("\u0000");
-      expect(tap.isValid()).toBe(false);
+      expect(() => tap.readString()).toThrow(ReadBufferError);
     });
 
     it("skipString advances past length-prefixed string", () => {
