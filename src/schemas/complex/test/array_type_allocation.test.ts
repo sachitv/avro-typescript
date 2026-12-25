@@ -65,6 +65,18 @@ describe("array allocation", () => {
       ),
     );
 
+    it(`reads an empty array of ${name} items`, () => {
+      const bytes = Uint8Array.from(long(0));
+      const resolver = type.createResolver(arrayOf(items));
+
+      assertEquals(type.readSync(new SyncReadableTap(bytes.buffer)), []);
+      // Repeated because V8 coverage can miss a single run of this path.
+      for (let i = 0; i < 3; i++) {
+        assertEquals(type.readSync(new DirectSyncReadableTap(bytes)), []);
+      }
+      assertEquals(resolver.readSync(new SyncReadableTap(bytes.buffer)), []);
+    });
+
     it(`reads long blocks of ${name} items`, () => {
       const counts = [5000, 1, 9000];
       const bytes = Uint8Array.from([
