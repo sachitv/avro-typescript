@@ -34,6 +34,30 @@ describe("skipping a corrupt length", () => {
     });
   }
 
+  for (const [schema, name] of [[ARRAY, "Array"], [MAP, "Map"]] as const) {
+    it(`throws for a ${name} block size outside the safe range`, async () => {
+      const type = createType(schema);
+      // A block of -1 items and 2**62 bytes.
+      const { buffer } = Uint8Array.from([
+        1,
+        ...Array<number>(8).fill(0x80),
+        0x80,
+        0x01,
+      ]);
+      const message = `${name} block size value`;
+      await assertRejects(
+        () => type.skip(new ReadableTap(buffer)),
+        RangeError,
+        message,
+      );
+      assertThrows(
+        () => type.skipSync(new SyncReadableTap(buffer)),
+        RangeError,
+        message,
+      );
+    });
+  }
+
   it("still skips empty values and blocks of zero-size items", async () => {
     const nulls: SchemaLike = { type: "array", items: "null" };
     const valid: [SchemaLike, number[]][] = [["string", [0]], ["bytes", [0]], [
