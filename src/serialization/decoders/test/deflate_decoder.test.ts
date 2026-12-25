@@ -70,10 +70,8 @@ describe("DeflateDecoder", () => {
       "decode should return a Promise",
     );
 
-    // The bytes are a truncated deflate stream, which runtimes treat
-    // differently (Deno 2.9.7 resolves, 2.9.10 rejects), so the outcome is not
-    // asserted. It must still be awaited, or a rejection is left uncaught.
-    await result.catch(() => {});
+    // The bytes are a truncated deflate stream.
+    await assertRejects(() => result, TypeError);
   });
 
   it("fails to decode garbage data", async () => {
