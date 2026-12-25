@@ -49,8 +49,8 @@ function allocateItems<T>(count: number): T[] {
 /**
  * Makes room in `items` for the next run of items: more of the current block,
  * or the start of the next one. A run is at most three times the items already
- * read, so a corrupt count reserves little, while a long array is only moved a
- * few times as it grows.
+ * read, or {@link MAX_PREALLOCATED_ITEMS} if that is more, so a corrupt count
+ * reserves little, while a long array is only moved a few times as it grows.
  *
  * @param items The array being read, holding exactly `end` items.
  * @param left Items of the current block still to be read.

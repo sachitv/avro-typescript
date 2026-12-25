@@ -139,12 +139,24 @@ describe("array allocation", () => {
         super.readIntArrayInto(result, start, n);
       }
     }
-    const block = (n: number) => [...long(n), ...Array<number>(n).fill(0)];
+    // One-byte items that show any repeated or skipped at a run's edge.
+    const values = Array.from({ length: 130_005 }, (_, i) => i % 61);
+    const block = (start: number, end: number) => [
+      ...long(end - start),
+      ...values.slice(start, end).flatMap(long),
+    ];
     const tap = new RecordingTap(
-      Uint8Array.from([...block(30_000), ...block(5), ...block(100_000), 0]),
+      Uint8Array.from([
+        ...block(0, 30_000),
+        ...block(30_000, 30_005),
+        ...block(30_005, 130_005),
+        0,
+        ...long(62),
+      ]),
     );
 
-    assertEquals(arrayOf("int").readSync(tap), Array(130_005).fill(0));
+    assertEquals(arrayOf("int").readSync(tap), values);
+    assertEquals(tap.readInt(), 62);
     // Three times what came before, or what is left of the block.
     assertEquals(reserved, [4096, 12_288, 13_616, 5, 90_015, 9_985]);
   });
