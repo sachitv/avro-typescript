@@ -13,6 +13,8 @@ import {
   SyncReadableTap,
   SyncWritableTap,
 } from "../../../serialization/tap_sync.ts";
+import { ArrayType } from "../array_type.ts";
+import { MapType } from "../map_type.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
 import { LongType } from "../../primitive/long_type.ts";
@@ -287,6 +289,35 @@ describe("RecordType", () => {
       const value = { id: "x", ok: 1, inner: { n: "y" } };
       assertEquals(type.isValid(value, { errorHook }), false);
       assertEquals(paths, [["missing"], ["id"], ["inner", "n"]]);
+    });
+
+    it("is invalid when only a record inside a field is", () => {
+      const inner = createRecord({
+        name: "example.Inner",
+        fields: [{ name: "n", type: new IntType() }],
+      });
+      const bad = { n: "y" };
+      const cases: [Type, unknown, string[]][] = [
+        [inner, bad, ["field", "n"]],
+        [new ArrayType({ items: inner }), [bad], ["field", "0", "n"]],
+        [
+          new MapType({ values: inner }),
+          new Map([["k", bad]]),
+          ["field", "k", "n"],
+        ],
+      ];
+      for (const [fieldType, value, expected] of cases) {
+        const type = createRecord({
+          name: "example.Outer",
+          fields: [{ name: "field", type: fieldType }],
+        });
+        const paths: string[][] = [];
+        const valid = type.check({ field: value }, (path) => {
+          paths.push(path);
+        });
+        assertEquals(valid, false);
+        assertEquals(paths, [expected]);
+      }
     });
 
     it("rejects non-record values in check", () => {
