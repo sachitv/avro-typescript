@@ -70,12 +70,12 @@ export class SyncAvroFileParser {
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
    * @throws RangeError when a size limit is not a positive safe integer.
+   * @throws Error when a parser was already created for the same chunk source.
    */
   public constructor(
     source: ArrayBuffer | Uint8Array | ISyncStreamReadableBuffer,
     options?: SyncAvroFileParserOptions,
   ) {
-    this.#reader = new SyncForwardReader(toChunks(source));
     this.#maxHeaderBytes = checkByteLimit(
       "maxHeaderBytes",
       options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES,
@@ -92,6 +92,9 @@ export class SyncAvroFileParser {
     const customDecoders = options?.decoders ?? {};
     assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
     this.#decoders = { ...customDecoders };
+
+    // Last, so that options refused above leave the source free to use again.
+    this.#reader = new SyncForwardReader(toChunks(source));
   }
 
   /**

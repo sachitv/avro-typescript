@@ -596,4 +596,19 @@ describe("SyncForwardReader", () => {
       assert(view.every((byte, i) => byte === bytes[i]));
     }
   });
+
+  it("refuses a source that already has a reader", () => {
+    const source = new SyncListSource([fileBytes(4)]);
+    const reader = new SyncForwardReader(source);
+
+    assertThrows(
+      () => new SyncForwardReader(source),
+      Error,
+      "This source already has a reader",
+    );
+
+    // The first reader still works.
+    assertEquals(reader.ensure(4), true);
+    assertEquals(reader.peek(4), fileBytes(4));
+  });
 });

@@ -39,6 +39,9 @@ const EMPTY = new Uint8Array(0);
  */
 const MAX_RESERVED_BYTES = 1024 * 1024;
 
+/** Sources that a reader was created for; weak, so it does not keep them. */
+const CLAIMED_SOURCES = new WeakSet<IStreamReadableBuffer>();
+
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class ForwardReader {
   #source: IStreamReadableBuffer;
@@ -60,8 +63,15 @@ export class ForwardReader {
    * ownership of `source` and closes it, but must not read from it or give it
    * to another reader, since each chunk is served only once.
    * @param source The chunk source to read.
+   * @throws Error when a reader was already created for `source`.
    */
   constructor(source: IStreamReadableBuffer) {
+    if (CLAIMED_SOURCES.has(source)) {
+      throw new Error(
+        "This source already has a reader; each chunk can be read only once",
+      );
+    }
+    CLAIMED_SOURCES.add(source);
     this.#source = source;
   }
 

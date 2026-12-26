@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import {
   SyncAvroReader,
@@ -141,6 +141,22 @@ describe("SyncAvroReader", () => {
     const reader = SyncAvroReader.fromStream(stream);
     const records = readAll(reader);
     assertWeatherRecords(records);
+  });
+
+  it("refuses a stream that already has a reader", async () => {
+    const stream = new SyncFixedSizeStreamReader(
+      await loadWeatherBuffer(),
+      256,
+    );
+    const reader = SyncAvroReader.fromStream(stream);
+
+    assertThrows(
+      () => SyncAvroReader.fromStream(stream),
+      Error,
+      "This source already has a reader",
+    );
+
+    assertWeatherRecords(readAll(reader));
   });
 
   it("closes the underlying stream and user hook exactly once", async () => {

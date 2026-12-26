@@ -290,6 +290,21 @@ describe("file parsers and the container", () => {
     }
   });
 
+  it("accept a source again after refusing its options", async () => {
+    const bytes = booleanFile([booleanBlock([true, false])]);
+    const source = chunksFromBytes(bytes);
+    const syncSource = syncChunksFromBytes(bytes);
+    const options = { maxBlockBytes: 0 };
+    assertThrows(() => new AvroFileParser(source, options), RangeError);
+    assertThrows(() => new SyncAvroFileParser(syncSource, options), RangeError);
+
+    assertEquals(await collect(new AvroFileParser(source)), [true, false]);
+    assertEquals(
+      Array.from(new SyncAvroFileParser(syncSource).iterRecords()),
+      [true, false],
+    );
+  });
+
   it("throw SyncMismatchError with the offset of the bad block", async () => {
     const block = booleanBlock([true]);
     block[block.length - 1] ^= 0xff;

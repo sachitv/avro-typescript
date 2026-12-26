@@ -108,6 +108,8 @@ export class SyncAvroReader {
    * Creates a reader from a synchronous stream buffer. The stream is read
    * forward and only the current block is kept, plus the rest of the chunk it
    * ends in. Closing the reader closes the stream, before `closeHook` runs.
+   *
+   * @throws Error when a reader was already created for `stream`.
    */
   public static fromStream(
     stream: ISyncStreamReadableBuffer,
