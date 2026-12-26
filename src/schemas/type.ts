@@ -37,9 +37,11 @@ export type JSONType =
  * Provides the common interface for serialization, deserialization, validation, and cloning.
  *
  * A subclass that overrides an async method (such as `read`) must override its
- * sync counterpart (`readSync`) too, and the other way around. Async calls may
- * do their work synchronously, so both have to handle the same bytes. Creating
- * a type that overrides only one of them throws a TypeError.
+ * sync counterpart (`readSync`) in the same class, and the other way around.
+ * Async calls may do their work synchronously, so both have to handle the same
+ * bytes. Creating a type throws a TypeError if one of its classes overrides only
+ * one of them. Overrides set as class fields, or added to the class later, are
+ * not checked.
  */
 export abstract class Type<T = unknown> {
   /** Controls whether write operations validate values before serialization. */
@@ -336,29 +338,29 @@ const METHOD_PAIRS = [
 const checkedPrototypes = new WeakSet<object>();
 
 /**
- * Checks that the class closest to the instance that defines one method of a
- * pair also defines the other. Methods set as class fields are not seen, as they
- * do not exist yet when a type's constructor runs.
+ * Checks that every class of a type defines both methods of a pair or neither.
+ * Methods set as class fields are not seen, as they do not exist yet when a
+ * type's constructor runs.
  */
 function checkOverridesInPairs(prototype: object): void {
   if (checkedPrototypes.has(prototype)) {
     return;
   }
-  for (const pair of METHOD_PAIRS) {
-    if (!pair.some((method) => method in prototype)) {
-      continue; // Only possible in untyped code, and there is nothing to compare.
-    }
+  for (
     let owner = prototype;
-    while (!pair.some((method) => Object.hasOwn(owner, method))) {
-      owner = Object.getPrototypeOf(owner);
-    }
-    const missing = pair.find((method) => !Object.hasOwn(owner, method));
-    if (missing) {
-      const overridden = pair.find((method) => method !== missing);
-      throw new TypeError(
-        `${owner.constructor.name} overrides ${overridden} but not ${missing}. ` +
-          "Override both in the same class, or they may not handle the same bytes.",
-      );
+    owner !== null;
+    owner = Object.getPrototypeOf(owner)
+  ) {
+    for (const pair of METHOD_PAIRS) {
+      const overridden = pair.filter((method) => Object.hasOwn(owner, method));
+      if (overridden.length === 1) {
+        const missing = pair.find((method) => method !== overridden[0]);
+        const name = owner.constructor.name || "An anonymous class";
+        throw new TypeError(
+          `${name} overrides ${overridden[0]} but not ${missing}. ` +
+            "Override both in the same class, or they may not handle the same bytes.",
+        );
+      }
     }
   }
   checkedPrototypes.add(prototype);
