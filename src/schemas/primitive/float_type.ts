@@ -66,6 +66,11 @@ export class FloatType extends FixedSizeBaseType<number> {
     await tap.skipFloat();
   }
 
+  /** Skips a float value synchronously in the tap. */
+  public override skipSync(tap: SyncReadableTapLike): void {
+    tap.skipFloat();
+  }
+
   /**
    * Gets the size in bytes.
    */

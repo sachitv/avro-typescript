@@ -57,6 +57,13 @@ export class NullType extends FixedSizeBaseType<null> {
   }
 
   /**
+   * Skips a null value synchronously in the tap.
+   */
+  public override skipSync(_tap: SyncReadableTapLike): void {
+    // Null takes no space
+  }
+
+  /**
    * Gets the size in bytes.
    */
   public sizeBytes(): number {

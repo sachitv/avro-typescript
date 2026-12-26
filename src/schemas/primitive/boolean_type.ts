@@ -57,6 +57,13 @@ export class BooleanType extends FixedSizeBaseType<boolean> {
   }
 
   /**
+   * Skips a boolean value synchronously in the tap.
+   */
+  public override skipSync(tap: SyncReadableTapLike): void {
+    tap.skipBoolean();
+  }
+
+  /**
    * Gets the size in bytes.
    */
   public sizeBytes(): number {
