@@ -501,8 +501,12 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
   /**
    * Skips a fixed-length byte sequence.
    * @param len Number of bytes to skip.
+   * @throws RangeError when `len` is negative, as a corrupt length can be.
    */
   skipFixed(len: number): void {
+    if (len < 0) {
+      throw new RangeError(`Cannot skip a negative length: ${len}`);
+    }
     this.pos += len;
   }
 
@@ -523,7 +527,7 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
    */
   async skipBytes(): Promise<void> {
     const len = bigIntToSafeNumber(await this.readLong(), "skipBytes length");
-    this.pos += len;
+    this.skipFixed(len);
   }
 
   /**
@@ -531,7 +535,7 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
    */
   async skipString(): Promise<void> {
     const len = bigIntToSafeNumber(await this.readLong(), "skipString length");
-    this.pos += len;
+    this.skipFixed(len);
   }
 
   /**

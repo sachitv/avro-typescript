@@ -242,10 +242,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
         // length for the block. Taking the absolute value yields the element
         // count while the size lets us skip the entire block efficiently.
         count = -count;
-        const blockSize = Number(await tap.readLong());
-        if (blockSize > 0) {
-          await tap.skipFixed(blockSize);
-        }
+        const blockSize = bigIntToSafeNumber(
+          await tap.readLong(),
+          "Array block size",
+        );
+        await tap.skipFixed(blockSize);
       } else {
         for (let i = 0; i < count; i++) {
           await this.#itemsType.skip(tap);
@@ -266,10 +267,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       let count = bigIntToSafeNumber(rawCount, "Array block length");
       if (count < 0) {
         count = -count;
-        const blockSize = Number(tap.readLong());
-        if (blockSize > 0) {
-          tap.skipFixed(blockSize);
-        }
+        const blockSize = bigIntToSafeNumber(
+          tap.readLong(),
+          "Array block size",
+        );
+        tap.skipFixed(blockSize);
       } else {
         for (let i = 0; i < count; i++) {
           this.#itemsType.skipSync(tap);
