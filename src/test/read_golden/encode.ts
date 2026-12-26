@@ -30,10 +30,11 @@ function hex(bytes: Uint8Array): string {
 
 /**
  * Encodes a decoded value as plain JSON that keeps every distinction a digest
- * must see: undefined (JSON writes it as null in arrays), bigints, bytes, maps, dates (as their epoch milliseconds, with an
- * invalid date marked distinctly), and the doubles JSON cannot hold (NaN, the
- * infinities, and negative zero). Map entries keep their decoded order, so a
- * read path that reorders map keys changes the digest, on purpose.
+ * must see: undefined (JSON writes it as null in arrays), bigints, bytes, maps,
+ * dates (as their epoch milliseconds, with an invalid date marked distinctly),
+ * and the doubles JSON cannot hold (NaN, the infinities, and negative zero).
+ * Map entries keep their decoded order, so a read path that reorders map keys
+ * changes the digest, on purpose.
  */
 export function encodeValue(value: unknown): unknown {
   if (value === undefined) {

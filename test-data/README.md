@@ -11,9 +11,9 @@ for convenience when running or validating the repository's test suites.
 
 ## Generated files
 
-- `multi-block-deflate.avro` was written by this project at commit `09b51e0`
-  with Deno 2.9.7, by `writeRowsDeflate(200, 256)` in
-  `src/test/read_golden/read_golden.ts`. The golden read results pin its exact
-  bytes, and deflate output differs between Deno versions, so do not regenerate
-  it.
+- `multi-block-deflate.avro` was written by this project with Deno 2.9.7. It
+  holds rows 0 to 199, as `writeRows` in `src/test/read_golden/corpus.ts` builds
+  them, with 3-byte payloads and in 256-byte blocks with the deflate codec. The
+  golden read results pin its exact bytes, and deflate output differs between
+  Deno versions, so do not regenerate it.
 - `golden/read_results.json` is written by `deno task golden:update`.

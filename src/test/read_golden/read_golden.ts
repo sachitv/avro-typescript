@@ -7,11 +7,10 @@
  * metadata, and sync marker), how many records were read, a digest of them,
  * and the error, if any. It also records how a reader behaves across iterations
  * (reading twice, stopping early). The results were generated from the read
- * path as it was before the move to the forward reader (see
- * `PLAN-async-file-reading.md`, Phase 3), so a new read path can be checked
- * against them: it must produce the same results, except for the changes its
- * lists in `read_golden.test.ts` accept, applied with `applyExpectedChanges` in
- * `expected_changes.ts`.
+ * path as it was before the move to `ForwardReader`, so a new read path can be
+ * checked against them: it must produce the same results, except for the
+ * changes its lists in `read_golden.test.ts` accept, applied with
+ * `applyExpectedChanges` in `expected_changes.ts`.
  *
  * Differences between inputs that are recorded on purpose, so a change to them
  * shows up as a failure rather than going unnoticed:
