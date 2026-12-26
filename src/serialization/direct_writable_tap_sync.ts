@@ -58,6 +58,18 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     this.#length = length;
   }
 
+  /**
+   * Drops all bytes written. Also gives up an array that has grown beyond
+   * `maxCapacity`, so that one big value does not hold on to its memory.
+   */
+  clear(maxCapacity: number): void {
+    this.#length = 0;
+    if (this.#bytes.length > Math.max(maxCapacity, INITIAL_CAPACITY)) {
+      this.#bytes = new Uint8Array(INITIAL_CAPACITY);
+      this.#view = new DataView(this.#bytes.buffer);
+    }
+  }
+
   /** Returns a copy of the bytes written. */
   toUint8Array(): Uint8Array<ArrayBuffer> {
     return this.#bytes.slice(0, this.#length);

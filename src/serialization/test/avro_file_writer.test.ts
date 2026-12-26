@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
+import { spy } from "@std/testing/mock";
+import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
 import type { IWritableBuffer } from "../buffers/buffer.ts";
 import { AvroFileParser } from "../avro_file_parser.ts";
 import { AvroFileWriter, type AvroWriterOptions } from "../avro_file_writer.ts";
@@ -323,6 +325,69 @@ describe("AvroFileWriter", () => {
       const parser = createParser(buffer);
       const records = await collectRecords(parser);
       assertEquals(records, [SAMPLE_RECORDS[0]]);
+    });
+
+    it("cannot be used by a record that is being written", async () => {
+      for (const use of ["append", "flushBlock", "close"] as const) {
+        const buffer = new CollectingWritableBuffer();
+        const writer = new AvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
+        let nested: Promise<void> | undefined;
+        const nosy = {
+          id: 2,
+          get name() {
+            nested ??= assertRejects(
+              () => writer[use](SAMPLE_RECORDS[2]),
+              Error,
+              "is in the middle of",
+            ).then(() => {});
+            return "nosy";
+          },
+        };
+        await writer.append(SAMPLE_RECORDS[0]);
+        await writer.append(nosy);
+        await nested;
+        await writer.close();
+        assertEquals(
+          await collectRecords(createParser(buffer)),
+          [SAMPLE_RECORDS[0], { id: 2, name: "nosy" }],
+        );
+      }
+    });
+
+    it("keeps the block intact when writing a record fails", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
+      await writer.append(SAMPLE_RECORDS[0]);
+      // Passes the check, then has a bad name once its id has been written.
+      let reads = 0;
+      const changing = {
+        id: 9,
+        get name() {
+          return reads++ === 0 ? "good" : undefined;
+        },
+      };
+      await assertRejects(() => writer.append(changing), TypeError);
+      await writer.append(SAMPLE_RECORDS[1]);
+      await writer.close();
+      assertEquals(
+        await collectRecords(createParser(buffer)),
+        SAMPLE_RECORDS.slice(0, 2),
+      );
+    });
+
+    it("releases the memory of an unusually large block", async () => {
+      using clear = spy(DirectSyncWritableTap.prototype, "clear");
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1000,
+      });
+      await writer.append({ id: 1, name: "x".repeat(100_000) });
+      await writer.append({ id: 2, name: "small" });
+      await writer.close();
+      // Once for the large block, and once for the small one after it.
+      assertEquals(clear.calls.length, 2);
+      const block = clear.calls[0].self as DirectSyncWritableTap;
+      assertEquals(block.capacity < 5000, true);
     });
 
     it("throws when appending invalid record", async () => {
