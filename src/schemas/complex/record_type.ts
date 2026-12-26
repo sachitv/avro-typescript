@@ -168,6 +168,10 @@ export class RecordType extends NamedType<Record<string, unknown>> {
 
   /** Provides the assembled async reader to composite types. */
   public [compiledRecordReader](): CompiledReader {
+    if (this.read !== RecordType.prototype.read) {
+      // A subclass reads records in its own way.
+      return (tap) => this.read(tap);
+    }
     this.#ensureFields();
     // Initial compilation can return a recursive placeholder; the cache then
     // exposes the assembled reader on the second lookup.

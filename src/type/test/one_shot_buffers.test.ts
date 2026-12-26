@@ -2,7 +2,7 @@ import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType, type SchemaLike } from "../create_type.ts";
 import type { Type } from "../../schemas/type.ts";
-import { ReadableTap } from "../../serialization/tap.ts";
+import { ReadableTap, type ReadableTapLike } from "../../serialization/tap.ts";
 import {
   SyncReadableTap,
   type SyncReadableTapLike,
@@ -117,8 +117,11 @@ describe("one-shot buffers", () => {
     }
   });
 
-  it("read records the way a custom record type does", () => {
+  it("read records the way a custom record type does", async () => {
     class TaggedRecordType extends RecordType {
+      public override async read(tap: ReadableTapLike) {
+        return { ...await super.read(tap), tagged: true };
+      }
       public override readSync(tap: SyncReadableTapLike) {
         return { ...super.readSync(tap), tagged: true };
       }
@@ -128,14 +131,14 @@ describe("one-shot buffers", () => {
       fields: [{ name: "n", type: new IntType() }],
     });
     const array = new ArrayType({ items: tagged });
-    assertEquals(
-      array.fromSyncBuffer(array.toSyncBuffer([{ n: 1 }, { n: 2 }])),
-      [{ n: 1, tagged: true }, { n: 2, tagged: true }],
-    );
+    const arrayBytes = array.toSyncBuffer([{ n: 1 }, { n: 2 }]);
+    const items = [{ n: 1, tagged: true }, { n: 2, tagged: true }];
+    assertEquals(array.fromSyncBuffer(arrayBytes), items);
+    assertEquals(await array.read(new ReadableTap(arrayBytes)), items);
     const union = new UnionType({ types: [tagged] });
-    assertEquals(
-      union.fromSyncBuffer(union.toSyncBuffer({ Tagged: { n: 1 } })),
-      { Tagged: { n: 1, tagged: true } },
-    );
+    const unionBytes = union.toSyncBuffer({ Tagged: { n: 1 } });
+    const wrapped = { Tagged: { n: 1, tagged: true } };
+    assertEquals(union.fromSyncBuffer(unionBytes), wrapped);
+    assertEquals(await union.read(new ReadableTap(unionBytes)), wrapped);
   });
 });
