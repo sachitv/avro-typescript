@@ -77,12 +77,15 @@ describe("AvroWriter", () => {
   it("closes a WritableStream once when calls overlap", async () => {
     const chunks: Uint8Array[] = [];
     let closes = 0;
+    let isClosed = false;
     const stream = new WritableStream<Uint8Array>({
       write(chunk) {
         chunks.push(chunk.slice());
       },
-      close() {
+      async close() {
         closes++;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        isClosed = true;
       },
     });
     const writer = AvroWriter.toStream(stream, {
@@ -92,7 +95,8 @@ describe("AvroWriter", () => {
     await Promise.all([
       ...SAMPLE_RECORDS.map((record) => writer.append(record)),
       writer.close(),
-      writer.close(),
+      // Must not be done before the stream is.
+      writer.close().then(() => assert(isClosed)),
     ]);
     assertEquals(closes, 1);
     assertEquals(

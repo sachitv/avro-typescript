@@ -281,6 +281,33 @@ describe("SyncAvroFileWriter", () => {
       assertEquals(toBytes(buffer).byteLength, byteLength);
     });
 
+    it("writes nothing more after the header failed", () => {
+      const buffer = createWritableBuffer();
+      let failures = 1;
+      const flaky = {
+        appendBytes: (data: Uint8Array) => {
+          if (failures-- > 0) {
+            throw new Error("output failed");
+          }
+          buffer.appendBytes(data);
+        },
+        appendBytesFrom: (data: Uint8Array, offset: number, length: number) =>
+          flaky.appendBytes(data.subarray(offset, offset + length)),
+        isValid: () => true,
+        canAppendMore: () => true,
+      };
+      const writer = new SyncAvroFileWriter(flaky, { schema: SIMPLE_SCHEMA });
+      for (let i = 0; i < 2; i++) {
+        assertThrows(
+          () => writer.append(SAMPLE_RECORDS[0]),
+          Error,
+          "output failed",
+        );
+      }
+      assertThrows(() => writer.close(), Error, "output failed");
+      assertEquals(toBytes(buffer).byteLength, 0);
+    });
+
     it("rejects invalid records", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });

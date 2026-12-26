@@ -96,11 +96,11 @@ export class SyncAvroFileWriter {
    */
   public append(record: unknown): void {
     this.#ensureOpen();
-    this.#ensureHeaderWritten();
 
     if (!this.#schemaType.isValid(record)) {
       throw new Error("Record does not conform to the schema.");
     }
+    this.#ensureHeaderWritten();
 
     const recordBytes = this.#encodeRecord(record);
     this.#pendingRecords.push(recordBytes);
