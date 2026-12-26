@@ -333,6 +333,7 @@ describe("AvroFileWriter", () => {
         Error,
         "Record does not conform to the schema.",
       );
+      assertEquals(buffer.toArrayBuffer().byteLength, 0);
     });
 
     it("accepts custom encoders", async () => {
@@ -424,6 +425,27 @@ describe("AvroFileWriter", () => {
         "Avro writer is already closed.",
       );
       await closing;
+    });
+
+    it("writes nothing more after the header failed", async () => {
+      const buffer = new CollectingWritableBuffer();
+      let failures = 1;
+      const flaky: IWritableBuffer = {
+        appendBytes: async (data) => {
+          if (failures-- > 0) {
+            throw new Error("output failed");
+          }
+          await buffer.appendBytes(data);
+        },
+        isValid: () => Promise.resolve(true),
+        canAppendMore: () => Promise.resolve(true),
+      };
+      const writer = new AvroFileWriter(flaky, { schema: SIMPLE_SCHEMA });
+      const [record] = SAMPLE_RECORDS;
+      await assertRejects(() => writer.append(record), Error, "output failed");
+      await assertRejects(() => writer.close(), Error, "output failed");
+      await assertRejects(() => writer.append(record), Error, "output failed");
+      assertEquals(buffer.toArrayBuffer().byteLength, 0);
     });
 
     it("writes nothing more after a block failed", async () => {

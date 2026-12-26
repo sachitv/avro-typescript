@@ -99,6 +99,7 @@ describe("AvroWriter", () => {
       writer.close().then(() => assert(isClosed)),
     ]);
     assertEquals(closes, 1);
+    assertEquals(stream.locked, false);
     assertEquals(
       await readAllRecords(concatChunks(chunks).buffer),
       SAMPLE_RECORDS,
@@ -108,7 +109,7 @@ describe("AvroWriter", () => {
   it("aborts and unlocks a WritableStream when writing fails", async () => {
     const encoderError = new Error("encoder failed");
     const closeError = new Error("stream failed to close");
-    for (const failing of ["encoder", "abort", "close"]) {
+    for (const failing of ["encoder", "abort", "endless abort", "close"]) {
       const aborts: unknown[] = [];
       const stream = new WritableStream<Uint8Array>({
         close() {
@@ -120,6 +121,9 @@ describe("AvroWriter", () => {
           aborts.push(reason);
           if (failing === "abort") {
             throw new Error("abort failed");
+          }
+          if (failing === "endless abort") {
+            return new Promise(() => {});
           }
         },
       });

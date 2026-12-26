@@ -316,6 +316,7 @@ describe("SyncAvroFileWriter", () => {
         Error,
         "Record does not conform",
       );
+      assertEquals(toBytes(buffer).byteLength, 0);
     });
 
     it("writes header when no records appended", () => {

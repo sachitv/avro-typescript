@@ -34,17 +34,17 @@ interface CloseHooks {
   /** Everything has been written. */
   close(): Promise<void>;
   /** The output is incomplete. Must not throw. */
-  abort(reason: unknown): Promise<void>;
+  abort(reason: unknown): void;
 }
 
 class AvroWriterInstanceImpl implements AvroWriterInstance {
   #writer: AvroFileWriter;
-  #hooks?: CloseHooks;
+  #closeHooks?: CloseHooks;
   #closing?: Promise<void>;
 
-  constructor(writer: AvroFileWriter, hooks?: CloseHooks) {
+  constructor(writer: AvroFileWriter, closeHooks?: CloseHooks) {
     this.#writer = writer;
-    this.#hooks = hooks;
+    this.#closeHooks = closeHooks;
   }
 
   async append(record: unknown): Promise<void> {
@@ -62,9 +62,9 @@ class AvroWriterInstanceImpl implements AvroWriterInstance {
   async #close(): Promise<void> {
     try {
       await this.#writer.close();
-      await this.#hooks?.close();
+      await this.#closeHooks?.close();
     } catch (error) {
-      await this.#hooks?.abort(error);
+      this.#closeHooks?.abort(error);
       throw error;
     }
   }
@@ -150,9 +150,10 @@ export class AvroWriter {
     const writer = new AvroFileWriter(buffer, options);
     return new AvroWriterInstanceImpl(writer, {
       close: () => buffer.close(),
-      abort: async (reason) => {
-        // The caller gets the reason, not a second error from the stream.
-        await output.abort(reason).catch(() => {});
+      abort: (reason) => {
+        // Not awaited, so that the caller gets the reason, whatever the stream
+        // does: aborting it could fail as well, or never finish.
+        output.abort(reason).catch(() => {});
         output.releaseLock();
       },
     });
