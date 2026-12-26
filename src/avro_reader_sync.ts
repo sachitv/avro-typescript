@@ -10,7 +10,7 @@ import type { ContainerLimits } from "./serialization/container/limits.ts";
 import { viewBytes } from "./serialization/internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./serialization/internal/chunk_sources_sync.ts";
 import type {
-  ISyncLockableStreamReadableBuffer,
+  ISyncLockableChunkSource,
 } from "./serialization/streams/streams_sync.ts";
 
 /**
@@ -170,7 +170,7 @@ export class SyncAvroReader {
   }
 
   /**
-   * Creates a reader from a synchronous stream buffer. The stream is read
+   * Creates a reader from a synchronous chunk source. The stream is read
    * forward and only the current block is kept, plus the rest of the chunk it
    * ends in. The reader locks the stream, so no other reader can use it until
    * this one is closed.
@@ -184,7 +184,7 @@ export class SyncAvroReader {
    * @throws Error when `stream` is locked by another reader.
    */
   public static fromStream(
-    stream: ISyncLockableStreamReadableBuffer,
+    stream: ISyncLockableChunkSource,
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
     const closeHook = options?.closeHook?.bind(options);

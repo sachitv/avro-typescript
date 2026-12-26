@@ -1,21 +1,21 @@
 import { assert, assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { StreamWritableBufferAdapter } from "../stream_writable_buffer_adapter.ts";
+import { ChunkSinkBuffer } from "../chunk_sink_buffer.ts";
 
-describe("StreamWritableBufferAdapter", () => {
+describe("ChunkSinkBuffer", () => {
   describe("constructor", () => {
-    it("creates from stream buffer", () => {
+    it("creates from a chunk sink", () => {
       const mockStream = {
         writeBytes: async () => {},
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
-      assert(adapter instanceof StreamWritableBufferAdapter);
+      const adapter = new ChunkSinkBuffer(mockStream);
+      assert(adapter instanceof ChunkSinkBuffer);
     });
   });
 
   describe("appendBytes", () => {
-    it("forwards to stream buffer", async () => {
+    it("forwards to chunk sink", async () => {
       const written: Uint8Array[] = [];
       const mockStream = {
         // deno-lint-ignore require-await
@@ -24,7 +24,7 @@ describe("StreamWritableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.appendBytes(new Uint8Array([1, 2, 3]));
       await adapter.appendBytes(new Uint8Array([4, 5]));
@@ -43,7 +43,7 @@ describe("StreamWritableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.close();
       await adapter.appendBytes(new Uint8Array([1, 2, 3]));
@@ -58,7 +58,7 @@ describe("StreamWritableBufferAdapter", () => {
         writeBytes: async () => {},
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       assertEquals(await adapter.isValid(), true);
     });
@@ -68,7 +68,7 @@ describe("StreamWritableBufferAdapter", () => {
         writeBytes: async () => {},
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.close();
       assertEquals(await adapter.isValid(), false);
@@ -81,7 +81,7 @@ describe("StreamWritableBufferAdapter", () => {
         writeBytes: async () => {},
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       assertEquals(await adapter.canAppendMore(1), true);
       assertEquals(await adapter.canAppendMore(100), true);
@@ -92,7 +92,7 @@ describe("StreamWritableBufferAdapter", () => {
         writeBytes: async () => {},
         close: async () => {},
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.close();
       assertEquals(await adapter.canAppendMore(1), false);
@@ -100,7 +100,7 @@ describe("StreamWritableBufferAdapter", () => {
   });
 
   describe("close", () => {
-    it("closes the stream buffer", async () => {
+    it("closes the chunk sink", async () => {
       let closed = false;
       const mockStream = {
         writeBytes: async () => {},
@@ -109,7 +109,7 @@ describe("StreamWritableBufferAdapter", () => {
           closed = true;
         },
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.close();
       assert(closed);
@@ -124,7 +124,7 @@ describe("StreamWritableBufferAdapter", () => {
           closeCount++;
         },
       };
-      const adapter = new StreamWritableBufferAdapter(mockStream);
+      const adapter = new ChunkSinkBuffer(mockStream);
 
       await adapter.close();
       await adapter.close();

@@ -1,7 +1,7 @@
 import { ChunkSource } from "./chunk_source.ts";
 
 /**
- * A readable buffer implementation that reads data sequentially from a ReadableStream.
+ * A chunk source that reads from a ReadableStream.
  * This provides streaming read capabilities for large data sources.
  *
  * Key features:
@@ -13,19 +13,19 @@ import { ChunkSource } from "./chunk_source.ts";
  * ```typescript
  * const response = await fetch('large-file.avro');
  * const stream = response.body!;
- * const buffer = new StreamReadableBuffer(stream);
+ * const source = new StreamChunkSource(stream);
  *
  * let chunk;
- * while ((chunk = await buffer.readNext()) !== undefined) {
+ * while ((chunk = await source.readNext()) !== undefined) {
  *   // Process chunk
  * }
  * ```
  */
-export class StreamReadableBuffer extends ChunkSource {
+export class StreamChunkSource extends ChunkSource {
   #reader: ReadableStreamDefaultReader<Uint8Array>;
 
   /**
-   * Creates a new StreamReadableBuffer from the provided ReadableStream.
+   * Creates a new StreamChunkSource from the provided ReadableStream.
    *
    * @param stream The ReadableStream to read data from.
    */

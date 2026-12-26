@@ -1,6 +1,6 @@
 import type { IReadableBuffer } from "../buffers/buffer.ts";
 import { ReadBufferError } from "../buffers/buffer_error.ts";
-import type { IStreamReadableBuffer } from "./streams.ts";
+import type { IChunkSource } from "./streams.ts";
 import { CircularBuffer } from "../../internal/collections/circular_buffer.ts";
 
 /**
@@ -18,8 +18,8 @@ import { CircularBuffer } from "../../internal/collections/circular_buffer.ts";
  * - Cannot access data before the current window start
  * - Window size determines maximum backward seek distance
  */
-export class FixedSizeStreamReadableBufferAdapter implements IReadableBuffer {
-  #streamBuffer: IStreamReadableBuffer;
+export class WindowedChunkSourceBuffer implements IReadableBuffer {
+  #source: IChunkSource;
   #windowSize: number;
   #circularBuffer: CircularBuffer;
   #eof: boolean;
@@ -27,19 +27,19 @@ export class FixedSizeStreamReadableBufferAdapter implements IReadableBuffer {
   /**
    * Creates a new limited buffer adapter.
    *
-   * @param streamBuffer The stream buffer to read from
+   * @param source The chunk source to read from
    * @param windowSize The size of the rolling window in bytes
    * @param circularBuffer Optional circular buffer for testing
    */
   public constructor(
-    streamBuffer: IStreamReadableBuffer,
+    source: IChunkSource,
     windowSize: number,
     circularBuffer?: CircularBuffer,
   ) {
     if (windowSize <= 0) {
       throw new RangeError("Window size must be positive");
     }
-    this.#streamBuffer = streamBuffer;
+    this.#source = source;
     this.#windowSize = windowSize;
     this.#circularBuffer = circularBuffer ?? new CircularBuffer(windowSize);
     this.#eof = false;
@@ -156,7 +156,7 @@ export class FixedSizeStreamReadableBufferAdapter implements IReadableBuffer {
    */
   async #fillBuffer(targetOffset: number): Promise<void> {
     while (!this.#eof && this.#circularBuffer.windowEnd() < targetOffset) {
-      const chunk = await this.#streamBuffer.readNext();
+      const chunk = await this.#source.readNext();
       if (chunk === undefined) {
         this.#eof = true;
         break;

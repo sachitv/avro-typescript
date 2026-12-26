@@ -4,11 +4,9 @@ import {
   type SyncAvroWriterOptions,
 } from "./serialization/avro_file_writer_sync.ts";
 import {
-  SyncStreamWritableBufferAdapter,
-} from "./serialization/streams/stream_writable_buffer_adapter_sync.ts";
-import type {
-  ISyncStreamWritableBuffer,
-} from "./serialization/streams/streams_sync.ts";
+  SyncChunkSinkBuffer,
+} from "./serialization/streams/chunk_sink_buffer_sync.ts";
+import type { ISyncChunkSink } from "./serialization/streams/streams_sync.ts";
 
 export type { SyncAvroWriterOptions } from "./serialization/avro_file_writer_sync.ts";
 
@@ -75,10 +73,10 @@ export class SyncAvroWriter {
    * Creates a writer that pushes bytes to a synchronous stream sink.
    */
   public static toStream(
-    stream: ISyncStreamWritableBuffer,
+    stream: ISyncChunkSink,
     options: SyncAvroWriterOptions,
   ): SyncAvroWriterInstance {
-    const adapter = new SyncStreamWritableBufferAdapter(stream);
+    const adapter = new SyncChunkSinkBuffer(stream);
     const writer = new SyncAvroFileWriter(adapter, options);
     return new SyncAvroWriterInstanceImpl(writer, () => {
       adapter.close();

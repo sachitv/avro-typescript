@@ -20,8 +20,8 @@ import {
   writeContainer,
 } from "../serialization/container/test/container_fixtures.ts";
 import { SyncChunkSource } from "../serialization/streams/chunk_source_sync.ts";
-import { SyncFixedSizeStreamReader } from "../serialization/streams/fixed_size_stream_reader_sync.ts";
-import { StreamReadableBuffer } from "../serialization/streams/stream_readable_buffer.ts";
+import { SyncBytesChunkSource } from "../serialization/streams/bytes_chunk_source_sync.ts";
+import { StreamChunkSource } from "../serialization/streams/stream_chunk_source.ts";
 
 const BYTES = writeContainer(50, { blockSize: 128 });
 // A file in a codec that the test supplies the decoder for. It has one block:
@@ -288,7 +288,7 @@ describe("closing readers", () => {
 
   it("runs the hook the options had when each reader was opened", async () => {
     const calls: string[] = [];
-    const source = new SyncFixedSizeStreamReader(new Uint8Array(), 1);
+    const source = new SyncBytesChunkSource(new Uint8Array(), 1);
     const options = { closeHook: () => void calls.push("first") };
     const readers = [
       AvroReader.fromBuffer(BYTES, options),
@@ -388,8 +388,8 @@ describe("closing readers", () => {
     });
 
     it(`finishes closing a ${name} reader if its source fails`, async () => {
-      const original = StreamReadableBuffer.prototype.close;
-      StreamReadableBuffer.prototype.close = async function () {
+      const original = StreamChunkSource.prototype.close;
+      StreamChunkSource.prototype.close = async function () {
         await original.call(this);
         throw new Error("close failure");
       };
@@ -402,7 +402,7 @@ describe("closing readers", () => {
         assertEquals(cancelled(), name === "fromUrl");
         await assertRejects(() => count(reader), Error, "was closed");
       } finally {
-        StreamReadableBuffer.prototype.close = original;
+        StreamChunkSource.prototype.close = original;
       }
     });
 

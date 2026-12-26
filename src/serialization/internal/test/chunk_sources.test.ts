@@ -6,8 +6,8 @@ import {
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import vm from "node:vm";
-import type { IStreamReadableBuffer } from "../../streams/streams.ts";
-import type { ISyncStreamReadableBuffer } from "../../streams/streams_sync.ts";
+import type { IChunkSource } from "../../streams/streams.ts";
+import type { ISyncChunkSource } from "../../streams/streams_sync.ts";
 import {
   chunksFromBlob,
   chunksFromBytes,
@@ -17,7 +17,7 @@ import {
 import { syncChunksFromBytes } from "../chunk_sources_sync.ts";
 import { fileBytes } from "./fixtures.ts";
 
-async function drain(source: IStreamReadableBuffer): Promise<Uint8Array[]> {
+async function drain(source: IChunkSource): Promise<Uint8Array[]> {
   const chunks: Uint8Array[] = [];
   for (let c = await source.readNext(); c; c = await source.readNext()) {
     chunks.push(c);
@@ -25,7 +25,7 @@ async function drain(source: IStreamReadableBuffer): Promise<Uint8Array[]> {
   return chunks;
 }
 
-function drainSync(source: ISyncStreamReadableBuffer): Uint8Array[] {
+function drainSync(source: ISyncChunkSource): Uint8Array[] {
   const chunks: Uint8Array[] = [];
   for (let c = source.readNext(); c; c = source.readNext()) {
     chunks.push(c);

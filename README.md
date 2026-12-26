@@ -214,8 +214,7 @@ on after an error: its `next()` throws the same error each time.
 - `AvroWriter.toBuffer(buffer, options)`: accepts any `IWritableBuffer` that
   implements `appendBytes(data)` and `isValid()`.
 - `AvroWriter.toStream(stream, options)`: writes to a
-  `WritableStream<Uint8Array>` through `StreamWritableBuffer` +
-  `StreamWritableBufferAdapter`.
+  `WritableStream<Uint8Array>` through `StreamChunkSink` + `ChunkSinkBuffer`.
 
 Writer options (`AvroWriterOptions`) allow you to provide:
 
@@ -253,8 +252,8 @@ await writer.close();
   - The class provides a lock, which a reader holds until it is closed, so two
     readers cannot share one source. The lock only stops a second Avro reader:
     do not call `readNext()` yourself while a reader has it.
-  - If your class already extends another, implement
-    `ISyncLockableStreamReadableBuffer` instead, with your own `lock()`.
+  - If your class already extends another, implement `ISyncLockableChunkSource`
+    instead, with your own `lock()`.
   - `AvroFileParser` and `SyncAvroFileParser` take a `ChunkSource` and a
     `SyncChunkSource`. They have no `close()`: call `releaseLock()` to unlock
     the source, and close it yourself.
@@ -262,9 +261,9 @@ await writer.close();
   writing single values through taps with your own buffer implementations.
   `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.
 - For streams used with taps, the project provides:
-  - `StreamReadableBuffer`, `StreamWritableBuffer`: wrap Web Streams.
-  - `StreamReadableBufferAdapter`, `StreamWritableBufferAdapter`: expose those
-    as an `IReadableBuffer` or `IWritableBuffer`.
+  - `StreamChunkSource`, `StreamChunkSink`: wrap Web Streams.
+  - `ChunkSourceBuffer`, `ChunkSinkBuffer`: expose those as an `IReadableBuffer`
+    or `IWritableBuffer`.
 - Implementing your own bridge typically means:
   1. Implement `read(offset, size)` (and optionally `length()`) for
      `IReadableBuffer`, or `appendBytes`/`isValid` for `IWritableBuffer`.
@@ -296,8 +295,8 @@ class FileSystemReadableBuffer implements IReadableBuffer {
 const tap = new ReadableTap(new FileSystemReadableBuffer(file));
 ```
 
-Use the stream adapters with taps if you want to read from or write to the Web
-Streams API, or follow the buffer interfaces above to integrate with custom
+Use the stream classes above with taps if you want to read from or write to the
+Web Streams API, or follow the buffer interfaces above to integrate with custom
 storage backends (filesystems, in-memory caches, etc.).
 
 # Avro Protocol Wire Format Support

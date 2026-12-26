@@ -1,17 +1,16 @@
 import { WriteBufferError } from "../buffers/buffer_sync.ts";
-import type { ISyncStreamWritableBuffer } from "./streams_sync.ts";
+import type { ISyncChunkSink } from "./streams_sync.ts";
 
 /**
- * Simple synchronous stream writer backed by a fixed-size Uint8Array.
- * Writes append sequentially until the buffer reaches capacity.
+ * Synchronous chunk sink that fills a fixed-size Uint8Array, until it is full.
  */
-export class SyncFixedSizeStreamWriter implements ISyncStreamWritableBuffer {
+export class SyncBytesChunkSink implements ISyncChunkSink {
   #target: Uint8Array;
   #offset = 0;
   #isClosed = false;
 
   /**
-   * Creates a new fixed-size writer.
+   * Creates a sink that fills `target`.
    *
    * @param target The target buffer to write into.
    */
@@ -24,7 +23,7 @@ export class SyncFixedSizeStreamWriter implements ISyncStreamWritableBuffer {
    *
    * @param data The bytes to write.
    * @throws WriteBufferError If the write would exceed the buffer capacity.
-   * @throws Error If the writer has been closed.
+   * @throws Error If the sink has been closed.
    */
   public writeBytes(data: Uint8Array): void {
     if (this.#isClosed) {
@@ -53,7 +52,7 @@ export class SyncFixedSizeStreamWriter implements ISyncStreamWritableBuffer {
    * @param length The number of bytes to write.
    * @throws RangeError If the source range parameters are invalid.
    * @throws WriteBufferError If the write would exceed the buffer capacity.
-   * @throws Error If the writer has been closed.
+   * @throws Error If the sink has been closed.
    */
   public writeBytesFrom(
     data: Uint8Array,
@@ -89,7 +88,7 @@ export class SyncFixedSizeStreamWriter implements ISyncStreamWritableBuffer {
   }
 
   /**
-   * Closes the writer and prevents further writes.
+   * Closes the sink and prevents further writes.
    */
   public close(): void {
     this.#isClosed = true;
@@ -103,7 +102,7 @@ export class SyncFixedSizeStreamWriter implements ISyncStreamWritableBuffer {
   }
 
   /**
-   * Returns the remaining capacity of the writer.
+   * Returns the remaining capacity of the sink.
    */
   public remaining(): number {
     return this.#target.length - this.#offset;

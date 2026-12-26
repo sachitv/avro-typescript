@@ -6,7 +6,7 @@
  * block in order, and a block's bytes are not needed once it is decoded. So a
  * reader only has to hold the current block and whatever part of the next
  * chunk has already arrived. `ForwardReader` pulls whole chunks from an
- * {@link ILockableStreamReadableBuffer} until the caller has the bytes
+ * {@link ILockableChunkSource} until the caller has the bytes
  * it asked for, and drops them once consumed.
  *
  * It never guesses how much to read and never reads past what it needs by more
@@ -28,7 +28,7 @@
  * @module
  */
 
-import type { ILockableStreamReadableBuffer } from "../streams/streams.ts";
+import type { ILockableChunkSource } from "../streams/streams.ts";
 import { isUint8Array } from "./is_uint8_array.ts";
 
 const EMPTY = new Uint8Array(0);
@@ -44,7 +44,7 @@ const MAX_RESERVED_BYTES = 1024 * 1024;
 export class ForwardReader {
   // Both dropped once unlocked, so a finished reader does not keep the source
   // alive.
-  #source: ILockableStreamReadableBuffer | undefined;
+  #source: ILockableChunkSource | undefined;
   #unlock: (() => void) | undefined;
   /** Bytes kept from earlier chunks: `#owned[#ownedStart, #ownedEnd)`. */
   #owned: Uint8Array = EMPTY;
@@ -68,7 +68,7 @@ export class ForwardReader {
    * @param source The chunk source to read.
    * @throws Error when `source` is locked by another reader.
    */
-  constructor(source: ILockableStreamReadableBuffer) {
+  constructor(source: ILockableChunkSource) {
     this.#unlock = source.lock();
     this.#source = source;
   }

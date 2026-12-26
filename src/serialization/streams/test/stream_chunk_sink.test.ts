@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { StreamWritableBuffer } from "../stream_writable_buffer.ts";
+import { StreamChunkSink } from "../stream_chunk_sink.ts";
 
-describe("StreamWritableBuffer", () => {
+describe("StreamChunkSink", () => {
   describe("constructor", () => {
     it("creates from WritableStream", () => {
       const chunks: Uint8Array[] = [];
@@ -11,8 +11,8 @@ describe("StreamWritableBuffer", () => {
           chunks.push(chunk);
         },
       });
-      const buffer = new StreamWritableBuffer(stream);
-      assert(buffer instanceof StreamWritableBuffer);
+      const buffer = new StreamChunkSink(stream);
+      assert(buffer instanceof StreamChunkSink);
     });
   });
 
@@ -24,7 +24,7 @@ describe("StreamWritableBuffer", () => {
           chunks.push(chunk);
         },
       });
-      const buffer = new StreamWritableBuffer(stream);
+      const buffer = new StreamChunkSink(stream);
 
       await buffer.writeBytes(new Uint8Array([1, 2, 3]));
       await buffer.writeBytes(new Uint8Array([4, 5]));
@@ -42,7 +42,7 @@ describe("StreamWritableBuffer", () => {
           chunks.push(chunk);
         },
       });
-      const buffer = new StreamWritableBuffer(stream);
+      const buffer = new StreamChunkSink(stream);
 
       await buffer.writeBytes(new Uint8Array([]));
       await buffer.close();
@@ -73,7 +73,7 @@ describe("StreamWritableBuffer", () => {
         return writer;
       };
 
-      const buffer = new StreamWritableBuffer(stream);
+      const buffer = new StreamChunkSink(stream);
 
       await buffer.close();
       assert(closed);

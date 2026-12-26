@@ -1,22 +1,22 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { WriteBufferError } from "../../buffers/buffer_sync.ts";
-import { SyncFixedSizeStreamWriter } from "../fixed_size_stream_writer_sync.ts";
-import { SyncStreamWritableBufferAdapter } from "../stream_writable_buffer_adapter_sync.ts";
+import { SyncBytesChunkSink } from "../bytes_chunk_sink_sync.ts";
+import { SyncChunkSinkBuffer } from "../chunk_sink_buffer_sync.ts";
 
-describe("SyncStreamWritableBufferAdapter", () => {
+describe("SyncChunkSinkBuffer", () => {
   describe("appendBytes", () => {
     it("writes to the underlying stream", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(10));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(10));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       adapter.appendBytes(new Uint8Array([1, 2, 3]));
       assertEquals(writer.toUint8Array(), new Uint8Array([1, 2, 3]));
     });
 
     it("ignores writes after close", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(10));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(10));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       adapter.close();
       adapter.appendBytes(new Uint8Array([4, 5]));
@@ -26,16 +26,16 @@ describe("SyncStreamWritableBufferAdapter", () => {
 
   describe("appendBytesFrom", () => {
     it("writes a slice to the underlying stream", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(10));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(10));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       adapter.appendBytesFrom(new Uint8Array([0, 1, 2, 3]), 1, 2);
       assertEquals(writer.toUint8Array(), new Uint8Array([1, 2]));
     });
 
     it("ignores writes after close", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(10));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(10));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       adapter.close();
       adapter.appendBytesFrom(new Uint8Array([0, 1, 2, 3]), 1, 2);
@@ -45,8 +45,8 @@ describe("SyncStreamWritableBufferAdapter", () => {
 
   describe("isValid and canAppendMore", () => {
     it("reflects closed state", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(10));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(10));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       assertEquals(adapter.isValid(), true);
       assertEquals(adapter.canAppendMore(5), true);
@@ -71,15 +71,15 @@ describe("SyncStreamWritableBufferAdapter", () => {
           closeCount++;
         },
       };
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const adapter = new SyncChunkSinkBuffer(writer);
       adapter.close();
       adapter.close(); // idempotent
       assertEquals(closeCount, 1);
     });
 
     it("does not prevent writer from signalling overflow", () => {
-      const writer = new SyncFixedSizeStreamWriter(new Uint8Array(2));
-      const adapter = new SyncStreamWritableBufferAdapter(writer);
+      const writer = new SyncBytesChunkSink(new Uint8Array(2));
+      const adapter = new SyncChunkSinkBuffer(writer);
 
       adapter.appendBytes(new Uint8Array([1, 2]));
       assertThrows(

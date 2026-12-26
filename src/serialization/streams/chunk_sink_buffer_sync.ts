@@ -1,21 +1,21 @@
 import type { ISyncWritable } from "../buffers/buffer_sync.ts";
-import type { ISyncStreamWritableBuffer } from "./streams_sync.ts";
+import type { ISyncChunkSink } from "./streams_sync.ts";
 
 /**
- * Adapter that wraps an ISyncStreamWritableBuffer to provide the ISyncWritable interface.
- * Writes are passed through to the underlying stream sink.
+ * Adapter that wraps an ISyncChunkSink to provide the ISyncWritable interface.
+ * Writes are passed through to the underlying chunk sink.
  */
-export class SyncStreamWritableBufferAdapter implements ISyncWritable {
-  #streamBuffer: ISyncStreamWritableBuffer;
+export class SyncChunkSinkBuffer implements ISyncWritable {
+  #sink: ISyncChunkSink;
   #isClosed = false;
 
   /**
-   * Creates a new adapter from a synchronous stream writable buffer.
+   * Creates a new adapter from a synchronous chunk sink.
    *
-   * @param streamBuffer The stream buffer to adapt.
+   * @param sink The chunk sink to wrap.
    */
-  public constructor(streamBuffer: ISyncStreamWritableBuffer) {
-    this.#streamBuffer = streamBuffer;
+  public constructor(sink: ISyncChunkSink) {
+    this.#sink = sink;
   }
 
   /**
@@ -26,7 +26,7 @@ export class SyncStreamWritableBufferAdapter implements ISyncWritable {
     if (this.#isClosed || data.length === 0) {
       return;
     }
-    this.#streamBuffer.writeBytes(data);
+    this.#sink.writeBytes(data);
   }
 
   /**
@@ -44,12 +44,12 @@ export class SyncStreamWritableBufferAdapter implements ISyncWritable {
     if (this.#isClosed || length === 0) {
       return;
     }
-    this.#streamBuffer.writeBytesFrom(data, offset, length);
+    this.#sink.writeBytesFrom(data, offset, length);
   }
 
   /**
    * Returns whether the buffer can continue accepting writes.
-   * Stream buffers can always accept writes until explicitly closed.
+   * Chunk sinks can always accept writes until explicitly closed.
    */
   public isValid(): boolean {
     return !this.#isClosed;
@@ -66,13 +66,13 @@ export class SyncStreamWritableBufferAdapter implements ISyncWritable {
   }
 
   /**
-   * Closes the underlying stream buffer.
+   * Closes the underlying chunk sink.
    * After calling this, further writes will be ignored.
    */
   public close(): void {
     if (!this.#isClosed) {
       this.#isClosed = true;
-      this.#streamBuffer.close();
+      this.#sink.close();
     }
   }
 }

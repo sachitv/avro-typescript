@@ -7,7 +7,7 @@ import { TruncatedFileError } from "../container/errors.ts";
 import type { SyncAvroFileParserOptions } from "../avro_file_parser_sync.ts";
 import { SyncWritableTap } from "../tap_sync.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "../avro_constants.ts";
-import { SyncFixedSizeStreamReader } from "../streams/fixed_size_stream_reader_sync.ts";
+import { SyncBytesChunkSource } from "../streams/bytes_chunk_source_sync.ts";
 
 const WEATHER_RECORDS = [
   { station: "011990-99999", time: -619524000000n, temp: 0 },
@@ -302,7 +302,7 @@ describe("SyncAvroFileParser", () => {
 
   it("supports reading via stream adapter", async () => {
     const file = await Deno.readFile("test-data/weather.avro");
-    const reader = new SyncFixedSizeStreamReader(file, 128);
+    const reader = new SyncBytesChunkSource(file, 128);
     const parser = new SyncAvroFileParser(reader);
     const records = readAll(parser);
     assertWeatherRecords(records);

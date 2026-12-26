@@ -4,7 +4,7 @@ import {
   SyncAvroReader,
   type SyncAvroReaderInstance,
 } from "../avro_reader_sync.ts";
-import { SyncFixedSizeStreamReader } from "../serialization/streams/fixed_size_stream_reader_sync.ts";
+import { SyncBytesChunkSource } from "../serialization/streams/bytes_chunk_source_sync.ts";
 import { SyncChunkSource } from "../serialization/streams/chunk_source_sync.ts";
 
 const EXPECTED_WEATHER_RECORDS = [
@@ -91,7 +91,7 @@ class FsSyncStreamReader extends SyncChunkSource {
   }
 }
 
-class TrackingStreamReader extends SyncFixedSizeStreamReader {
+class TrackingStreamReader extends SyncBytesChunkSource {
   #closed = false;
 
   constructor(source: Uint8Array, chunkSize: number) {
@@ -136,14 +136,14 @@ describe("SyncAvroReader", () => {
 
   it("reads using fixed-size sync stream adapter", async () => {
     const fileBytes = await Deno.readFile("test-data/weather.avro");
-    const stream = new SyncFixedSizeStreamReader(fileBytes, 256);
+    const stream = new SyncBytesChunkSource(fileBytes, 256);
     const reader = SyncAvroReader.fromStream(stream);
     const records = readAll(reader);
     assertWeatherRecords(records);
   });
 
   it("refuses a stream that is locked by another reader", async () => {
-    const stream = new SyncFixedSizeStreamReader(
+    const stream = new SyncBytesChunkSource(
       await loadWeatherBuffer(),
       256,
     );
@@ -207,7 +207,7 @@ describe("SyncAvroReader", () => {
   });
 
   it("runs the close hook even if the stream's own unlock fails", async () => {
-    class BadUnlock extends SyncFixedSizeStreamReader {
+    class BadUnlock extends SyncBytesChunkSource {
       override lock(): () => void {
         return () => {
           throw new Error("unlock failure");

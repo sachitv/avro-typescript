@@ -105,27 +105,27 @@ export {
 
 // Streams
 export type {
-  ILockableStreamReadableBuffer,
-  IStreamReadableBuffer,
-  IStreamWritableBuffer,
+  IChunkSink,
+  IChunkSource,
+  ILockableChunkSource,
 } from "./serialization/streams/streams.ts";
 export { ChunkSource } from "./serialization/streams/chunk_source.ts";
 export { SyncChunkSource } from "./serialization/streams/chunk_source_sync.ts";
-export { StreamReadableBuffer } from "./serialization/streams/stream_readable_buffer.ts";
-export { StreamWritableBuffer } from "./serialization/streams/stream_writable_buffer.ts";
-export { StreamReadableBufferAdapter } from "./serialization/streams/stream_readable_buffer_adapter.ts";
-export { StreamWritableBufferAdapter } from "./serialization/streams/stream_writable_buffer_adapter.ts";
-export { FixedSizeStreamReadableBufferAdapter } from "./serialization/streams/fixed_size_stream_readable_buffer_adapter.ts";
-export { ForwardOnlyStreamReadableBufferAdapter } from "./serialization/streams/forward_only_stream_readable_buffer_adapter.ts";
+export { StreamChunkSource } from "./serialization/streams/stream_chunk_source.ts";
+export { StreamChunkSink } from "./serialization/streams/stream_chunk_sink.ts";
+export { ChunkSourceBuffer } from "./serialization/streams/chunk_source_buffer.ts";
+export { ChunkSinkBuffer } from "./serialization/streams/chunk_sink_buffer.ts";
+export { WindowedChunkSourceBuffer } from "./serialization/streams/windowed_chunk_source_buffer.ts";
+export { ForwardOnlyChunkSourceBuffer } from "./serialization/streams/forward_only_chunk_source_buffer.ts";
 export type {
-  ISyncLockableStreamReadableBuffer,
-  ISyncStreamReadableBuffer,
-  ISyncStreamWritableBuffer,
+  ISyncChunkSink,
+  ISyncChunkSource,
+  ISyncLockableChunkSource,
 } from "./serialization/streams/streams_sync.ts";
-export { SyncStreamReadableBufferAdapter } from "./serialization/streams/stream_readable_buffer_adapter_sync.ts";
-export { SyncStreamWritableBufferAdapter } from "./serialization/streams/stream_writable_buffer_adapter_sync.ts";
-export { SyncFixedSizeStreamReader } from "./serialization/streams/fixed_size_stream_reader_sync.ts";
-export { SyncFixedSizeStreamWriter } from "./serialization/streams/fixed_size_stream_writer_sync.ts";
+export { SyncChunkSourceBuffer } from "./serialization/streams/chunk_source_buffer_sync.ts";
+export { SyncChunkSinkBuffer } from "./serialization/streams/chunk_sink_buffer_sync.ts";
+export { SyncBytesChunkSource } from "./serialization/streams/bytes_chunk_source_sync.ts";
+export { SyncBytesChunkSink } from "./serialization/streams/bytes_chunk_sink_sync.ts";
 
 // Encoders/Decoders
 export type { Encoder } from "./serialization/encoders/encoder.ts";

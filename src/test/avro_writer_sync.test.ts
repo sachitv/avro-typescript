@@ -3,7 +3,7 @@ import { describe, it } from "@std/testing/bdd";
 import { SyncAvroWriter } from "../avro_writer_sync.ts";
 import { SyncAvroReader } from "../avro_reader_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../serialization/buffers/in_memory_buffer_sync.ts";
-import { SyncFixedSizeStreamWriter } from "../serialization/streams/fixed_size_stream_writer_sync.ts";
+import { SyncBytesChunkSink } from "../serialization/streams/bytes_chunk_sink_sync.ts";
 
 const SIMPLE_SCHEMA = {
   type: "record",
@@ -30,7 +30,7 @@ function readAllRecords(buffer: ArrayBuffer): unknown[] {
   return Array.from(reader.iterRecords());
 }
 
-class TrackingFixedSizeStreamWriter extends SyncFixedSizeStreamWriter {
+class TrackingChunkSink extends SyncBytesChunkSink {
   public closeCount = 0;
 
   constructor(size: number) {
@@ -91,7 +91,7 @@ describe("SyncAvroWriter", () => {
   });
 
   it("writes to a synchronous stream sink and closes it once", () => {
-    const stream = new TrackingFixedSizeStreamWriter(8192);
+    const stream = new TrackingChunkSink(8192);
     const writer = SyncAvroWriter.toStream(stream, { schema: SIMPLE_SCHEMA });
 
     for (const record of SAMPLE_RECORDS) {

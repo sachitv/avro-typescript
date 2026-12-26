@@ -1,9 +1,9 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { ReadBufferError } from "../../buffers/buffer_error.ts";
-import { FixedSizeStreamReadableBufferAdapter } from "../fixed_size_stream_readable_buffer_adapter.ts";
+import { WindowedChunkSourceBuffer } from "../windowed_chunk_source_buffer.ts";
 
-describe("FixedSizeStreamReadableBufferAdapter", () => {
+describe("WindowedChunkSourceBuffer", () => {
   describe("constructor", () => {
     it("creates with valid window size", () => {
       const mockStream = {
@@ -11,11 +11,11 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(
+      const adapter = new WindowedChunkSourceBuffer(
         mockStream,
         1024,
       );
-      assert(adapter instanceof FixedSizeStreamReadableBufferAdapter);
+      assert(adapter instanceof WindowedChunkSourceBuffer);
     });
 
     it("throws on invalid window size", () => {
@@ -25,12 +25,12 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         close: async () => {},
       };
       assertThrows(
-        () => new FixedSizeStreamReadableBufferAdapter(mockStream, 0),
+        () => new WindowedChunkSourceBuffer(mockStream, 0),
         RangeError,
         "Window size must be positive",
       );
       assertThrows(
-        () => new FixedSizeStreamReadableBufferAdapter(mockStream, -1),
+        () => new WindowedChunkSourceBuffer(mockStream, -1),
         RangeError,
         "Window size must be positive",
       );
@@ -44,7 +44,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
       assertEquals(await adapter.length(), 0);
     });
 
@@ -61,7 +61,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       // Trigger buffering by reading
       await adapter.read(0, 1);
@@ -83,7 +83,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       const result = await adapter.read(1, 2);
       assertEquals(result, new Uint8Array([2, 3]));
@@ -95,7 +95,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => new Uint8Array([1, 2, 3]),
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       await assertRejects(
         () => adapter.read(-1, 1),
@@ -110,7 +110,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => new Uint8Array([1, 2, 3]),
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       await assertRejects(
         () => adapter.read(-1, 1),
@@ -137,7 +137,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       await assertRejects(
         () => adapter.read(0, 1),
@@ -163,7 +163,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 5);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 5);
 
       // Read first chunk
       const result1 = await adapter.read(0, 3);
@@ -191,7 +191,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 5);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 5);
 
       // Read first 3 bytes
       const result1 = await adapter.read(0, 3);
@@ -215,7 +215,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 3);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 3);
 
       // Try to read a large chunk (larger than window) - should throw ReadBufferError
       await assertRejects(
@@ -242,7 +242,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       // Read initial data
       await adapter.read(0, 5); // buffers 0-5
@@ -271,7 +271,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       // Read a range to buffer data
       const result1 = await adapter.read(0, 5);
@@ -295,7 +295,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       // Try to read beyond available data
       await assertRejects(
@@ -318,7 +318,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       // Try to read, which will attempt to buffer the large chunk
       await assertRejects(
@@ -353,7 +353,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         get: () => new Uint8Array(),
         clear: () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(
+      const adapter = new WindowedChunkSourceBuffer(
         mockStream,
         10,
         // deno-lint-ignore no-explicit-any
@@ -383,7 +383,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       assertEquals(await adapter.canReadMore(0), true);
       assertEquals(await adapter.canReadMore(2), true);
@@ -403,7 +403,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       assertEquals(await adapter.canReadMore(3), false);
       assertEquals(await adapter.canReadMore(5), false);
@@ -415,7 +415,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       assertEquals(await adapter.canReadMore(-1), false);
     });
@@ -427,7 +427,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 10);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 10);
 
       await assertRejects(
         () => adapter.canReadMore(0),
@@ -460,7 +460,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
         close: async () => {},
       };
 
-      const adapter = new FixedSizeStreamReadableBufferAdapter(mockStream, 20);
+      const adapter = new WindowedChunkSourceBuffer(mockStream, 20);
 
       // Read some initial data
       const result1 = await adapter.read(0, 5);
@@ -483,7 +483,7 @@ describe("FixedSizeStreamReadableBufferAdapter", () => {
       new Uint8Array([9, 10, 11, 12]),
     ];
     let index = 0;
-    const adapter = new FixedSizeStreamReadableBufferAdapter({
+    const adapter = new WindowedChunkSourceBuffer({
       // deno-lint-ignore require-await
       readNext: async () => chunks[index++],
       close: async () => {},

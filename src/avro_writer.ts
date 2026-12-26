@@ -3,8 +3,8 @@ import {
   AvroFileWriter,
   type AvroWriterOptions,
 } from "./serialization/avro_file_writer.ts";
-import { StreamWritableBuffer } from "./serialization/streams/stream_writable_buffer.ts";
-import { StreamWritableBufferAdapter } from "./serialization/streams/stream_writable_buffer_adapter.ts";
+import { StreamChunkSink } from "./serialization/streams/stream_chunk_sink.ts";
+import { ChunkSinkBuffer } from "./serialization/streams/chunk_sink_buffer.ts";
 
 export type { AvroWriterOptions } from "./serialization/avro_file_writer.ts";
 export type { EncoderRegistry } from "./serialization/encoders/encoder.ts";
@@ -126,11 +126,11 @@ export class AvroWriter {
     stream: WritableStream<Uint8Array>,
     options: AvroWriterOptions,
   ): AvroWriterInstance {
-    const streamBuffer = new StreamWritableBuffer(stream);
-    const adapter = new StreamWritableBufferAdapter(streamBuffer);
-    const writer = new AvroFileWriter(adapter, options);
+    const sink = new StreamChunkSink(stream);
+    const buffer = new ChunkSinkBuffer(sink);
+    const writer = new AvroFileWriter(buffer, options);
     return new AvroWriterInstanceImpl(writer, async () => {
-      await adapter.close();
+      await buffer.close();
     });
   }
 }

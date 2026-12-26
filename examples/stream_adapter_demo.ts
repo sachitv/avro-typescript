@@ -1,11 +1,11 @@
 // Example: adapt a decrypted stream into Avro's tap API using stream adapters.
 import { ReadableTap } from "../src/serialization/tap.ts";
-import { StreamReadableBuffer } from "../src/serialization/streams/stream_readable_buffer.ts";
-import { StreamReadableBufferAdapter } from "../src/serialization/streams/stream_readable_buffer_adapter.ts";
+import { StreamChunkSource } from "../src/serialization/streams/stream_chunk_source.ts";
+import { ChunkSourceBuffer } from "../src/serialization/streams/chunk_source_buffer.ts";
 
 /**
  * This demo shows how to take an encrypted ReadableStream, decrypt it chunk by
- * chunk, and then feed it into Avro's ReadableTap via the stream buffer adapter.
+ * chunk, and then feed it into Avro's ReadableTap via `ChunkSourceBuffer`.
  */
 const XOR_KEY = 0x5a;
 
@@ -35,11 +35,11 @@ const decryptor = new TransformStream<Uint8Array, Uint8Array>({
 
 const decryptedStream = encryptedStream.pipeThrough(decryptor);
 
-const streamBuffer = new StreamReadableBuffer(decryptedStream);
-const adapter = new StreamReadableBufferAdapter(streamBuffer);
+const source = new StreamChunkSource(decryptedStream);
+const adapter = new ChunkSourceBuffer(source);
 const tap = new ReadableTap(adapter);
 
 const decodedString = await tap.readString();
 console.log(`Decoded string: ${decodedString}`);
 
-await streamBuffer.close();
+await source.close();
