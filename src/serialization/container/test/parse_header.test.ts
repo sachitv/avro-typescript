@@ -11,7 +11,7 @@ import { SyncReadableTap } from "../../tap_sync.ts";
 import { InvalidHeaderError, InvalidMagicError } from "../errors.ts";
 import { isNeedMore } from "../need_more.ts";
 import { DEFAULT_MAX_HEADER_BYTES } from "../limits.ts";
-import type { ContainerHeader } from "../parse_header.ts";
+import { type ContainerHeader, HeaderParser } from "../parse_header.ts";
 import {
   avroString,
   FIXTURE_FILES,
@@ -186,6 +186,31 @@ describe("parseHeader", () => {
     ]);
     const header = parsed(bytes);
     assertEquals([...header.meta.keys()], ["avro.schema", "k"]);
+  });
+
+  it("continues on one parser as the header arrives byte by byte", () => {
+    const bytes = Uint8Array.from([
+      ...MAGIC_PREFIX,
+      ...varint(1),
+      ...avroString("avro.schema"),
+      ...avroString(SCHEMA_JSON),
+      ...varint(2),
+      ...avroString("k"),
+      ...avroString("v"),
+      ...avroString("k2"),
+      ...avroString("v2"),
+      0,
+      ...SYNC,
+    ]);
+    const parser = new HeaderParser();
+    for (let end = 0; end < bytes.length; end++) {
+      const prefix = bytes.subarray(0, end);
+      const result = parser.parse(prefix);
+      assert(isNeedMore(result));
+      // The same request as from a parser that starts over.
+      assertEquals(result, parseHeader(prefix));
+    }
+    assertEquals(parser.parse(bytes), parsed(bytes));
   });
 
   it("returns copies that do not alias the input", () => {

@@ -87,7 +87,8 @@ export class HeaderParser {
   }
 
   /**
-   * Parses the header, or as much of it as `bytes` holds.
+   * Parses the header, or as much of it as `bytes` holds. Once this returns
+   * the header, the parser is finished and must not be used again.
    *
    * @param bytes A prefix of the file, at least as long as in the last call.
    * @returns The header, or a {@link NeedMore}. `minBytes` is present when the
