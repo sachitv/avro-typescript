@@ -424,6 +424,42 @@ describe("DirectSyncWritableTap", () => {
     });
   });
 
+  describe("clear", () => {
+    it("drops all bytes written", () => {
+      const tap = new DirectSyncWritableTap();
+      tap.writeFixed(new Uint8Array([1, 2, 3]));
+      tap.clear(tap.capacity);
+      expect(tap.length).toBe(0);
+      expect(tap.toUint8Array()).toEqual(new Uint8Array(0));
+    });
+
+    it("keeps an array of the largest capacity allowed", () => {
+      const tap = new DirectSyncWritableTap();
+      tap.writeFixed(new Uint8Array(100_000));
+      const grown = tap.capacity;
+      tap.clear(grown);
+      expect(tap.capacity).toBe(grown);
+    });
+
+    it("gives up an array larger than that", () => {
+      const tap = new DirectSyncWritableTap();
+      const initial = tap.capacity;
+      tap.writeFixed(new Uint8Array(100_000));
+      tap.clear(tap.capacity - 1);
+      expect(tap.capacity).toBe(initial);
+    });
+
+    it("can be written to after giving up its array", () => {
+      const tap = new DirectSyncWritableTap();
+      tap.writeFixed(new Uint8Array(100_000).fill(1));
+      tap.clear(0);
+      // A double also needs the view on the array to be the new one.
+      tap.writeDouble(-2.5);
+      expect(tap.toUint8Array())
+        .toEqual(new Uint8Array([0, 0, 0, 0, 0, 0, 0x04, 0xc0]));
+    });
+  });
+
   describe("growing", () => {
     it("does not grow while the bytes still fit", () => {
       const tap = new DirectSyncWritableTap();
@@ -589,27 +625,5 @@ describe("DirectSyncWritableTap", () => {
           .toEqual(expected);
       }
     });
-  });
-
-  it("gives up a large array when cleared", () => {
-    const tap = new DirectSyncWritableTap();
-    const initial = tap.capacity;
-    const large = new Uint8Array(100_000).fill(1);
-    tap.writeFixed(large);
-    const grown = tap.capacity;
-
-    tap.clear(grown);
-    assertEquals([tap.length, tap.capacity], [0, grown]);
-
-    tap.writeFixed(large);
-    tap.clear(grown - 1);
-    assertEquals([tap.length, tap.capacity], [0, initial]);
-
-    // Still works afterwards.
-    tap.writeDouble(1.5);
-    assertEquals(
-      new DataView(tap.toUint8Array().buffer).getFloat64(0, true),
-      1.5,
-    );
   });
 });
