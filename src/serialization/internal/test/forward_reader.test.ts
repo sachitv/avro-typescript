@@ -137,7 +137,7 @@ describe("ForwardReader", () => {
     assertEquals(reader.peek(15), bytes.subarray(5));
   });
 
-  it("keeps earlier views valid after consuming and reading more", async () => {
+  it("does not overwrite a chunk it has returned a view of", async () => {
     const bytes = fileBytes(30);
     const reader = new ForwardReader(new ListSource(split(bytes, 10, 10)));
     await reader.ensure(10);
@@ -215,7 +215,8 @@ describe("ForwardReader", () => {
       },
       close: () => Promise.resolve(),
     };
-    // readNext only runs after this line, so it sees the reader.
+    // readNext uses `reader`, which is declared below it. That works because the
+    // constructor does not call readNext; only ensure does, once `reader` is set.
     const reader = new ForwardReader(source);
 
     assert(await reader.ensure(4));
@@ -495,5 +496,116 @@ describe("ForwardReader", () => {
       TypeError,
       "Expected Uint8Array chunks, got [object ArrayBuffer]",
     );
+  });
+
+  it("never writes over a joined view it has returned", async () => {
+    const bytes = fileBytes(40);
+    const reader = new ForwardReader(new ListSource(split(bytes, 5, 5, 10, 5)));
+    await reader.ensure(8);
+    // Spans two chunks, so this is a view of the reader's own buffer.
+    const first = reader.peek(8);
+
+    // A partial consume, then more reads that add to what is held.
+    reader.consume(3);
+    await reader.ensure(12);
+    const second = reader.peek(12);
+    // Consuming everything held, then joining again, must not reuse it.
+    reader.consume(reader.length);
+    await reader.ensure(12);
+    reader.peek(12);
+
+    assertEquals(first, bytes.subarray(0, 8));
+    assertEquals(second, bytes.subarray(3, 15));
+  });
+
+  it("counts bytes consumed while ensure is still reading", async () => {
+    let release!: () => void;
+    // Holds the second read until the test has consumed.
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bytes = fileBytes(30);
+    const chunks = split(bytes, 10, 10);
+    const source: IStreamReadableBuffer = {
+      async readNext() {
+        if (chunks.length === 2) {
+          await gate;
+        }
+        return chunks.shift();
+      },
+      close: () => Promise.resolve(),
+    };
+    const reader = new ForwardReader(source);
+    await reader.ensure(10);
+
+    const pending = reader.ensure(15);
+    const view = reader.peek(7);
+    reader.consume(7);
+    release();
+
+    // The second chunk leaves only 13 bytes, so ensure must read the third.
+    assertEquals(await pending, true);
+    assertEquals([reader.offset, reader.length], [7, 23]);
+    assertEquals(reader.peek(23), bytes.subarray(7));
+    assertEquals(view, bytes.subarray(0, 7));
+  });
+
+  it("reads on after rejecting a chunk partway through a range", async () => {
+    const bytes = fileBytes(8);
+    const bad = "oops" as unknown as Uint8Array;
+    const reader = new ForwardReader(
+      new ListSource([bytes.slice(0, 3), bad, bytes.slice(3)]),
+    );
+
+    await assertRejects(() => reader.ensure(8), TypeError);
+
+    // The bad chunk is dropped and the bytes before it are kept.
+    assertEquals([reader.offset, reader.length], [0, 3]);
+    assertEquals(await reader.ensure(8), true);
+    assertEquals(reader.peek(8), bytes);
+  });
+
+  it("stays bounded after a large request fails and a smaller one follows", async () => {
+    const mib = 1024 * 1024;
+    const chunkSize = 64 * 1024;
+    let reads = 0;
+    const source: IStreamReadableBuffer = {
+      readNext() {
+        reads++;
+        if (reads === 20) {
+          return Promise.reject(new TypeError("network"));
+        }
+        return Promise.resolve(new Uint8Array(chunkSize).fill(reads));
+      },
+      close: () => Promise.resolve(),
+    };
+    const reader = new ForwardReader(source);
+    await assertRejects(() => reader.ensure(10 * mib), TypeError, "network");
+
+    assertEquals(await reader.ensure(3 * mib), true);
+
+    const view = reader.peek(3 * mib);
+    // At most double what was asked, not the abandoned 10 MiB.
+    assert(view.buffer.byteLength <= 6 * mib);
+    // Read 20 failed, so the bytes of read 19 are followed by those of 21.
+    assertEquals(view[19 * chunkSize - 1], 19);
+    assertEquals(view[19 * chunkSize], 21);
+  });
+
+  it("sizes its buffer exactly around the reservation cap", async () => {
+    const cap = 1024 * 1024;
+    for (const size of [cap - 1, cap, cap + 1]) {
+      const bytes = fileBytes(size);
+      const reader = new ForwardReader(
+        new ListSource(split(bytes, 1000, cap / 2)),
+      );
+
+      assertEquals(await reader.ensure(size), true);
+
+      const view = reader.peek(size);
+      assertEquals(view.buffer.byteLength, size);
+      // Compared this way to avoid a 1 MB diff when it fails.
+      assert(view.every((byte, i) => byte === bytes[i]));
+    }
   });
 });
