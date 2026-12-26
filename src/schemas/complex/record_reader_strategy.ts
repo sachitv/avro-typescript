@@ -749,28 +749,29 @@ export class CompiledReaderStrategy implements RecordReaderStrategy {
   }
 
   static #compileReader(type: Type): CompiledReader {
-    if (type instanceof NullType) {
+    // Exact classes only: a subclass may read values in its own way.
+    if (type.constructor === NullType) {
       return () => Promise.resolve(null);
     }
-    if (type instanceof BooleanType) {
+    if (type.constructor === BooleanType) {
       return (tap) => tap.readBoolean();
     }
-    if (type instanceof IntType) {
+    if (type.constructor === IntType) {
       return (tap) => tap.readInt();
     }
-    if (type instanceof LongType) {
+    if (type.constructor === LongType) {
       return (tap) => tap.readLong();
     }
-    if (type instanceof FloatType) {
+    if (type.constructor === FloatType) {
       return (tap) => tap.readFloat();
     }
-    if (type instanceof DoubleType) {
+    if (type.constructor === DoubleType) {
       return (tap) => tap.readDouble();
     }
-    if (type instanceof BytesType) {
+    if (type.constructor === BytesType) {
       return (tap) => tap.readBytes();
     }
-    if (type instanceof StringType) {
+    if (type.constructor === StringType) {
       return (tap) => tap.readString();
     }
     // Fallback for complex types (arrays, maps, unions, enums, fixed, etc.)
@@ -778,28 +779,29 @@ export class CompiledReaderStrategy implements RecordReaderStrategy {
   }
 
   static #compileSyncReader(type: Type): CompiledSyncReader {
-    if (type instanceof NullType) {
+    // Exact classes only: a subclass may read values in its own way.
+    if (type.constructor === NullType) {
       return () => null;
     }
-    if (type instanceof BooleanType) {
+    if (type.constructor === BooleanType) {
       return (tap) => tap.readBoolean();
     }
-    if (type instanceof IntType) {
+    if (type.constructor === IntType) {
       return (tap) => tap.readInt();
     }
-    if (type instanceof LongType) {
+    if (type.constructor === LongType) {
       return (tap) => tap.readLong();
     }
-    if (type instanceof FloatType) {
+    if (type.constructor === FloatType) {
       return (tap) => tap.readFloat();
     }
-    if (type instanceof DoubleType) {
+    if (type.constructor === DoubleType) {
       return (tap) => tap.readDouble();
     }
-    if (type instanceof BytesType) {
+    if (type.constructor === BytesType) {
       return (tap) => tap.readBytes();
     }
-    if (type instanceof StringType) {
+    if (type.constructor === StringType) {
       return (tap) => tap.readString();
     }
     // Fallback for complex types (arrays, maps, unions, enums, fixed, etc.)

@@ -177,6 +177,9 @@ export class RecordType extends NamedType<Record<string, unknown>> {
 
   /** Provides the assembled sync reader to composite types. */
   public [compiledSyncRecordReader](): CompiledSyncReader {
+    if (this.#hasOwnReadSync()) {
+      return (tap) => this.readSync(tap);
+    }
     this.#ensureFields();
     // Keep the sync path identical to the async recursive-reader protocol.
     this.#getOrCreateCompiledSyncReader();
@@ -185,6 +188,13 @@ export class RecordType extends NamedType<Record<string, unknown>> {
 
   /** Provides the internal fused block-reader capability to composite types. */
   public [compiledSyncRecordBlockReader](): CompiledSyncRecordBlockReader {
+    if (this.#hasOwnReadSync()) {
+      return (tap, result, start, count) => {
+        for (let i = start; i < start + count; i++) {
+          result[i] = this.readSync(tap);
+        }
+      };
+    }
     this.#ensureFields();
     return this.#readerCache.getOrCreateSyncRecordBlockReader(
       {
@@ -751,6 +761,11 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     });
 
     return new RecordResolver(this, mappings, readerFields);
+  }
+
+  /** Whether a subclass reads records in its own way. */
+  #hasOwnReadSync(): boolean {
+    return this.readSync !== RecordType.prototype.readSync;
   }
 
   #isRecord(value: unknown): value is Record<string, unknown> {
