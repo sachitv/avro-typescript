@@ -1,6 +1,8 @@
 import { createType, type Type } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
 import avsc from "npm:avsc@5.7.9";
+// The newest avro-js that loads: 1.12.2 needs underscore but no longer lists it as
+// a dependency. Its library code is the same as that of 1.12.1.
 import avrojs from "npm:avro-js@1.12.1";
 import { Buffer } from "node:buffer";
 import {
