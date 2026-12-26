@@ -8,28 +8,11 @@
  * source allows and calls the parser again. This keeps one parser usable from
  * in-memory buffers and streams alike.
  *
- * `isNeedMore` tells the result apart from a parsed value. `needMore` is the
- * only way to build one with a `minBytes`, which the `PositiveByteCount` brand
- * enforces at compile time.
+ * `isNeedMore` tells the result apart from a parsed value. Build one with
+ * `needMore`, which checks `minBytes`.
  *
  * @module
  */
-
-/**
- * Type-only key that brands {@link PositiveByteCount}. It is declared, not
- * defined, so it has no runtime value and cannot be used to build a brand;
- * exporting it only lets documentation tools describe the public type.
- */
-export declare const positiveByteCount: unique symbol;
-
-/**
- * A byte count checked to be a positive safe integer. Only {@link needMore}
- * creates one, so a {@link NeedMore} can never carry a zero, negative, or
- * fractional `minBytes`, not even from an object literal.
- */
-export type PositiveByteCount = number & {
-  readonly [positiveByteCount]: true;
-};
 
 /**
  * Returned by the container parsers when the bytes they were given end before
@@ -58,7 +41,7 @@ export interface NeedMore {
    * When absent, the parser stopped inside a variable-length field (a varint)
    * and only knows it needs at least one more byte.
    */
-  readonly minBytes?: PositiveByteCount;
+  readonly minBytes?: number;
 }
 
 /**
@@ -77,7 +60,7 @@ export function needMore(minBytes?: number): NeedMore {
       `minBytes must be a positive safe integer, got ${minBytes}`,
     );
   }
-  return { needMore: true, minBytes: minBytes as PositiveByteCount };
+  return { needMore: true, minBytes };
 }
 
 /**
