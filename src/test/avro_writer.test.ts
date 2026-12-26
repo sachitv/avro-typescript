@@ -74,6 +74,33 @@ describe("AvroWriter", () => {
     assertEquals(records, SAMPLE_RECORDS);
   });
 
+  it("closes a WritableStream once when calls overlap", async () => {
+    const chunks: Uint8Array[] = [];
+    let closes = 0;
+    const stream = new WritableStream<Uint8Array>({
+      write(chunk) {
+        chunks.push(chunk.slice());
+      },
+      close() {
+        closes++;
+      },
+    });
+    const writer = AvroWriter.toStream(stream, {
+      schema: SIMPLE_SCHEMA,
+      blockSize: 1,
+    });
+    await Promise.all([
+      ...SAMPLE_RECORDS.map((record) => writer.append(record)),
+      writer.close(),
+      writer.close(),
+    ]);
+    assertEquals(closes, 1);
+    assertEquals(
+      await readAllRecords(concatChunks(chunks).buffer),
+      SAMPLE_RECORDS,
+    );
+  });
+
   it("supports manual flushBlock calls", async () => {
     const arrayBuffer = new ArrayBuffer(1024);
     const buffer = new InMemoryWritableBuffer(arrayBuffer);

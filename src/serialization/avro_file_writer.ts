@@ -71,9 +71,14 @@ export class AvroFileWriter {
   #pendingBytes = 0;
   #pendingCount = 0;
 
-  #headerPromise?: Promise<void>;
-  #headerWritten = false;
-  #closed = false;
+  /**
+   * Settles when everything handed over so far, the header first, is written.
+   * Each block waits for it, so that blocks cannot mix when calls overlap. If a
+   * write fails, all later ones fail with the same error: the file is broken at
+   * that point, so nothing should follow.
+   */
+  #output?: Promise<void>;
+  #closing?: Promise<void>;
 
   #builtInEncoders: EncoderRegistry;
   #customEncoders: EncoderRegistry;
@@ -113,36 +118,36 @@ export class AvroFileWriter {
 
   /**
    * Append a single record to the file.
+   *
+   * Calls may overlap: records are written in the order of the calls. Awaiting
+   * each call keeps blocks from piling up in memory when the output is slow.
    */
   public async append(record: unknown): Promise<void> {
     this.#ensureOpen();
-    await this.#ensureHeaderWritten();
 
     if (!this.#schemaType.isValid(record)) {
       throw new Error("Record does not conform to the schema.");
     }
 
-    const recordBytes = await this.#encodeRecord(record);
+    // Encoded before anything is awaited. Otherwise a call made in the meantime
+    // could overtake this one, or the caller could change the record.
+    const recordBytes = new Uint8Array(this.#schemaType.toSyncBuffer(record));
     this.#pendingRecords.push(recordBytes);
     this.#pendingBytes += recordBytes.length;
     this.#pendingCount += 1;
 
     if (this.#pendingBytes >= this.#blockSize) {
-      await this.flushBlock();
+      await this.#writePending();
+    } else {
+      await this.#startOutput();
     }
   }
 
   /**
    * Flush pending data and prevent further writes.
    */
-  public async close(): Promise<void> {
-    if (this.#closed) {
-      return;
-    }
-
-    await this.#ensureHeaderWritten();
-    await this.flushBlock();
-    this.#closed = true;
+  public close(): Promise<void> {
+    return this.#closing ??= this.#writePending();
   }
 
   /**
@@ -150,7 +155,7 @@ export class AvroFileWriter {
    * @throws Error if the writer is already closed.
    */
   #ensureOpen(): void {
-    if (this.#closed) {
+    if (this.#closing) {
       throw new Error("Avro writer is already closed.");
     }
   }
@@ -279,18 +284,11 @@ export class AvroFileWriter {
   }
 
   /**
-   * Ensures the header has been written to the output.
+   * Writes the header if that has not been done yet.
+   * @returns A promise for everything handed over so far.
    */
-  async #ensureHeaderWritten(): Promise<void> {
-    if (this.#headerWritten) {
-      return;
-    }
-
-    if (!this.#headerPromise) {
-      this.#headerPromise = this.#writeHeader();
-    }
-
-    await this.#headerPromise;
+  #startOutput(): Promise<void> {
+    return this.#output ??= this.#writeHeader();
   }
 
   /**
@@ -303,17 +301,6 @@ export class AvroFileWriter {
       sync: this.#syncMarker,
     };
     await HEADER_TYPE.write(this.#tap, header);
-    this.#headerWritten = true;
-  }
-
-  /**
-   * Encodes a record to bytes using the schema.
-   * @param record The record to encode.
-   * @returns The encoded record bytes.
-   */
-  async #encodeRecord(record: unknown): Promise<Uint8Array> {
-    const buffer = await this.#schemaType.toBuffer(record);
-    return new Uint8Array(buffer);
   }
 
   /**
@@ -322,24 +309,37 @@ export class AvroFileWriter {
    */
   public async flushBlock(): Promise<void> {
     this.#ensureOpen();
-    await this.#ensureHeaderWritten();
+    await this.#writePending();
+  }
 
+  /**
+   * Writes the pending records as a block, once earlier writes are done.
+   * @returns A promise for everything handed over so far.
+   */
+  #writePending(): Promise<void> {
+    const earlier = this.#startOutput();
     if (this.#pendingCount === 0) {
-      return;
+      return earlier;
     }
 
-    const combined = this.#combinePending();
-    const encoded = await this.#encoder.encode(combined);
-    const block = {
-      count: BigInt(this.#pendingCount),
-      data: encoded,
-      sync: this.#syncMarker,
-    };
-    await BLOCK_TYPE.write(this.#tap, block);
-
+    // Taken now, so that records appended while this block waits or is being
+    // written go into the next one.
+    const records = this.#combinePending();
+    const count = this.#pendingCount;
     this.#pendingRecords = [];
     this.#pendingBytes = 0;
     this.#pendingCount = 0;
+
+    return this.#output = earlier.then(() => this.#writeBlock(records, count));
+  }
+
+  async #writeBlock(records: Uint8Array, count: number): Promise<void> {
+    const block = {
+      count: BigInt(count),
+      data: await this.#encoder.encode(records),
+      sync: this.#syncMarker,
+    };
+    await BLOCK_TYPE.write(this.#tap, block);
   }
 
   /**

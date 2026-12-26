@@ -33,7 +33,7 @@ export interface AvroWriterInstance {
 class AvroWriterInstanceImpl implements AvroWriterInstance {
   #writer: AvroFileWriter;
   #closeHook?: () => Promise<void> | void;
-  #closed = false;
+  #closing?: Promise<void>;
 
   constructor(
     writer: AvroFileWriter,
@@ -51,16 +51,13 @@ class AvroWriterInstanceImpl implements AvroWriterInstance {
     await this.#writer.flushBlock();
   }
 
-  async close(): Promise<void> {
-    if (this.#closed) {
-      return;
-    }
+  close(): Promise<void> {
+    return this.#closing ??= this.#close();
+  }
+
+  async #close(): Promise<void> {
     await this.#writer.close();
-    if (this.#closeHook) {
-      await this.#closeHook();
-      this.#closeHook = undefined;
-    }
-    this.#closed = true;
+    await this.#closeHook?.();
   }
 }
 
