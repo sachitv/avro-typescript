@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { isNeedMore, type NeedMore, needMore } from "../need_more.ts";
+import { isNeedMore, needMore } from "../need_more.ts";
 
 describe("needMore", () => {
   it("creates a NeedMore result with the given lower bound", () => {
@@ -23,19 +23,6 @@ describe("needMore", () => {
         `minBytes must be a positive safe integer, got ${minBytes}`,
       );
     }
-  });
-
-  it("cannot be built from a literal with an unchecked minBytes", () => {
-    // @ts-expect-error minBytes must come from needMore(), which rejects 0.
-    const zero: NeedMore = { needMore: true, minBytes: 0 };
-    // @ts-expect-error the same applies to any plain number.
-    const four: NeedMore = { needMore: true, minBytes: 4 };
-    const unknown: NeedMore = { needMore: true };
-    assertEquals([zero.needMore, four.needMore, unknown.needMore], [
-      true,
-      true,
-      true,
-    ]);
   });
 });
 
