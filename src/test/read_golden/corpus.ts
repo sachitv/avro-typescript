@@ -3,11 +3,11 @@ import {
   SyncInMemoryWritableBuffer,
 } from "../../serialization/buffers/in_memory_buffer_sync.ts";
 import { parseBlockHead } from "../../serialization/container/parse_block_head.ts";
-import { parseHeader } from "../../serialization/container/parse_header.ts";
 import { isNeedMore } from "../../serialization/container/need_more.ts";
 import {
   avroString,
   headerBytes,
+  parseHeader,
   varint,
 } from "../../serialization/container/test/container_fixtures.ts";
 import type { DecoderRegistry } from "../../serialization/decoders/decoder.ts";

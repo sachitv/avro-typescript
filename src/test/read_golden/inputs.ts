@@ -1,11 +1,5 @@
 import { AvroReader } from "../../avro_reader.ts";
 import { SyncAvroReader } from "../../avro_reader_sync.ts";
-import {
-  InMemoryReadableBuffer,
-} from "../../serialization/buffers/in_memory_buffer.ts";
-import {
-  SyncInMemoryReadableBuffer,
-} from "../../serialization/buffers/in_memory_buffer_sync.ts";
 import { SyncFixedSizeStreamReader } from "../../serialization/streams/fixed_size_stream_reader_sync.ts";
 import type { ParsedAvroHeader } from "../../serialization/avro_file_parser.ts";
 import { type GoldenCase, structureOffsets } from "./corpus.ts";
@@ -98,7 +92,7 @@ function syncOpener(
 /** Every reader input the corpus is read through, by name. */
 export const INPUTS: Readonly<Record<string, Opener>> = Object.freeze({
   "async-buffer": asyncOpener((c) =>
-    AvroReader.fromBuffer(new InMemoryReadableBuffer(toArrayBuffer(c.bytes)), {
+    AvroReader.fromBuffer(toArrayBuffer(c.bytes), {
       readerSchema: c.readerSchema,
       decoders: c.decoders,
     })
@@ -137,7 +131,7 @@ export const INPUTS: Readonly<Record<string, Opener>> = Object.freeze({
   ),
   "sync-buffer": syncOpener((c) =>
     SyncAvroReader.fromBuffer(
-      new SyncInMemoryReadableBuffer(toArrayBuffer(c.bytes)),
+      toArrayBuffer(c.bytes),
       { readerSchema: c.readerSchema, decoders: c.syncDecoders },
     )
   ),

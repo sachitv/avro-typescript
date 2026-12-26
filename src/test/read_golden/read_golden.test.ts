@@ -1,11 +1,5 @@
 import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import {
-  applyExpectedChanges,
-  applyExpectedLifecycleChanges,
-  type ExpectedChange,
-  type ExpectedLifecycleChange,
-} from "./expected_changes.ts";
 import { headerId } from "./encode.ts";
 import {
   assertOutcomeHeadersKnown,
@@ -14,27 +8,11 @@ import {
   type GoldenFile,
 } from "./read_golden.ts";
 
-/**
- * Changes the current read path is expected to make to the recorded results.
- * Add one entry per accepted change, citing the PR that makes it, instead of
- * regenerating the golden file; the file stays the record of the read path it
- * was generated from.
- */
-const EXPECTED_CHANGES: readonly ExpectedChange[] = [];
-
-/** Changes the current read path is expected to make to input lifecycles. */
-const EXPECTED_LIFECYCLE_CHANGES: readonly ExpectedLifecycleChange[] = [];
-
 describe("container read path golden results", () => {
   it("matches the recorded results for every case and input", async () => {
     const recorded = JSON.parse(
       await Deno.readTextFile(GOLDEN_PATH),
     ) as GoldenFile;
-    const expected = applyExpectedChanges(recorded.cases, EXPECTED_CHANGES);
-    const expectedLifecycle = applyExpectedLifecycleChanges(
-      recorded.lifecycle,
-      EXPECTED_LIFECYCLE_CHANGES,
-    );
 
     const actual = await computeGoldenResults();
 
@@ -46,7 +24,6 @@ describe("container read path golden results", () => {
       "case file SHA-256 digests",
     );
     assertOutcomeHeadersKnown(recorded.cases, recorded.headers);
-    assertOutcomeHeadersKnown(expected, recorded.headers);
 
     // Header IDs are derived from contents, so comparing IDs in the outcomes
     // compares headers; check the recorded table still matches its IDs.
@@ -54,9 +31,9 @@ describe("container read path golden results", () => {
       assertEquals(await headerId(header), id, `header ${id}`);
     }
 
-    assertEquals(Object.keys(actual.cases), Object.keys(expected));
+    assertEquals(Object.keys(actual.cases), Object.keys(recorded.cases));
     // Compare input by input so a failure names the case and input.
-    for (const [name, outcomes] of Object.entries(expected)) {
+    for (const [name, outcomes] of Object.entries(recorded.cases)) {
       assertEquals(
         Object.keys(actual.cases[name]),
         Object.keys(outcomes),
@@ -72,9 +49,9 @@ describe("container read path golden results", () => {
     }
     assertEquals(
       Object.keys(actual.lifecycle),
-      Object.keys(expectedLifecycle),
+      Object.keys(recorded.lifecycle),
     );
-    for (const [input, lifecycle] of Object.entries(expectedLifecycle)) {
+    for (const [input, lifecycle] of Object.entries(recorded.lifecycle)) {
       assertEquals(
         actual.lifecycle[input],
         lifecycle,

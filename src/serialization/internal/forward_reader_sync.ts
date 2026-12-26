@@ -29,6 +29,7 @@
  */
 
 import type { ISyncStreamReadableBuffer } from "../streams/streams_sync.ts";
+import { isUint8Array } from "./is_uint8_array.ts";
 
 const EMPTY = new Uint8Array(0);
 
@@ -38,6 +39,9 @@ const EMPTY = new Uint8Array(0);
  * buffer then doubles as bytes arrive, so up to half of it may still be unused.
  */
 const MAX_RESERVED_BYTES = 1024 * 1024;
+
+/** Sources that a reader was created for; weak, so it does not keep them. */
+const CLAIMED_SOURCES = new WeakSet<ISyncStreamReadableBuffer>();
 
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class SyncForwardReader {
@@ -60,8 +64,16 @@ export class SyncForwardReader {
    * ownership of `source` and closes it, but must not read from it or give it
    * to another reader, since each chunk is served only once.
    * @param source The chunk source to read.
+   * @throws Error when a reader was already created for `source`, even if that
+   * reader is finished. To read the data again, create a new source object.
    */
   constructor(source: ISyncStreamReadableBuffer) {
+    if (CLAIMED_SOURCES.has(source)) {
+      throw new Error(
+        "This source already has a reader; each chunk can be read only once",
+      );
+    }
+    CLAIMED_SOURCES.add(source);
     this.#source = source;
   }
 
@@ -241,7 +253,7 @@ function assertByteCount(method: string, count: number): void {
 
 /** Throws unless a source returned bytes, which untyped sources may not. */
 function assertChunk(chunk: unknown): void {
-  if (Object.prototype.toString.call(chunk) !== "[object Uint8Array]") {
+  if (!isUint8Array(chunk)) {
     throw new TypeError(
       `Expected Uint8Array chunks, got ${
         Object.prototype.toString.call(chunk)

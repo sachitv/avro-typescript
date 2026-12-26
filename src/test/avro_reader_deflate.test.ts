@@ -2,7 +2,6 @@ import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { AvroReader } from "../avro_reader.ts";
 import type { Decoder } from "../serialization/decoders/decoder.ts";
-import { InMemoryReadableBuffer } from "../serialization/buffers/in_memory_buffer.ts";
 
 /**
  * Expected weather records from the weather.avro test file.
@@ -37,10 +36,8 @@ describe("AvroReader deflate codec support", () => {
     const deflateFile = await Deno.readFile(
       "test-data/weather-deflate.avro",
     );
-    const buffer = new InMemoryReadableBuffer(deflateFile.buffer);
-
     // Create reader and read all records
-    const reader = AvroReader.fromBuffer(buffer);
+    const reader = AvroReader.fromBuffer(deflateFile);
     const records: unknown[] = [];
 
     for await (const record of reader.iterRecords()) {
@@ -63,11 +60,9 @@ describe("AvroReader deflate codec support", () => {
     const regularFile = await Deno.readFile(
       "test-data/weather.avro",
     );
-    const buffer = new InMemoryReadableBuffer(regularFile.buffer);
-
     // Should throw error when trying to override built-in decoder at construction time
     try {
-      AvroReader.fromBuffer(buffer, {
+      AvroReader.fromBuffer(regularFile, {
         decoders: {
           "null": passthroughDecoder, // This should throw since we can't override built-in
         },
@@ -91,9 +86,7 @@ describe("AvroReader deflate codec support", () => {
     const zstdFile = await Deno.readFile(
       "test-data/weather-zstd.avro",
     );
-    const buffer = new InMemoryReadableBuffer(zstdFile.buffer);
-
-    const reader = AvroReader.fromBuffer(buffer);
+    const reader = AvroReader.fromBuffer(zstdFile);
 
     try {
       for await (const _record of reader.iterRecords()) {
@@ -117,9 +110,7 @@ describe("AvroReader deflate codec support", () => {
     const regularFile = await Deno.readFile(
       "test-data/weather.avro",
     );
-    const buffer = new InMemoryReadableBuffer(regularFile.buffer);
-
-    const reader = AvroReader.fromBuffer(buffer);
+    const reader = AvroReader.fromBuffer(regularFile);
     const records: unknown[] = [];
 
     for await (const record of reader.iterRecords()) {

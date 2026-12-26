@@ -67,6 +67,16 @@ export type { SyncAvroFileParserOptions } from "./serialization/avro_file_parser
 export type { SyncAvroWriterOptions } from "./serialization/avro_file_writer_sync.ts";
 export { SyncAvroFileParser } from "./serialization/avro_file_parser_sync.ts";
 export { SyncAvroFileWriter } from "./serialization/avro_file_writer_sync.ts";
+export type { ContainerLimits } from "./serialization/container/limits.ts";
+export {
+  AvroContainerError,
+  InvalidBlockError,
+  InvalidHeaderError,
+  InvalidMagicError,
+  SyncMismatchError,
+  TruncatedFileError,
+  UnsupportedCodecError,
+} from "./serialization/container/errors.ts";
 export {
   BLOCK_TYPE,
   HEADER_TYPE,

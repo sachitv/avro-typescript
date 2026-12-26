@@ -2,14 +2,17 @@ import { assert, assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { isNeedMore } from "../../need_more.ts";
 import { parseBlockHead } from "../../parse_block_head.ts";
-import { parseHeader } from "../../parse_header.ts";
 import {
   findNextSync,
   findPrevSync,
   matchesSync,
   SYNC_SIZE,
 } from "../sync_marker.ts";
-import { SYNC, writeContainer } from "../../test/container_fixtures.ts";
+import {
+  parseHeader,
+  SYNC,
+  writeContainer,
+} from "../../test/container_fixtures.ts";
 
 /** `before` bytes of filler, the marker, then `after` bytes of filler. */
 function withSyncAt(before: number, after = 0): Uint8Array {

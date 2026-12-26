@@ -28,15 +28,18 @@ export function syncChunksFromBytes(
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
-  const size = chunkSize ?? bytes.length;
+  // Fixed here, since `bytes.length` changes if a decoder detaches the buffer or
+  // it shrinks. Reading then fails or ends, rather than ending early or looping.
+  const length = bytes.length;
+  const size = chunkSize ?? length;
   let offset = 0;
   return {
     readNext(): Uint8Array | undefined {
-      if (offset >= bytes.length) {
+      if (offset >= length) {
         return undefined;
       }
       const chunk = bytes.subarray(offset, offset + size);
-      offset += chunk.length;
+      offset += size;
       return chunk;
     },
     close(): void {},

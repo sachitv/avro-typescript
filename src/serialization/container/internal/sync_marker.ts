@@ -2,14 +2,10 @@
  * Sync marker checks and searches for Avro object container files.
  *
  * Every container file has a random 16-byte sync marker, stored at the end of
- * the header and repeated after every block. Readers use it in two ways:
- *
- * - To validate a block: the marker after its data must equal the header's
- *   (`matchesSync`).
- * - To find block boundaries without walking from the start of the file:
- *   scanning forward (`findNextSync`) resynchronizes from an arbitrary offset,
- *   and scanning backward from the end (`findPrevSync`) finds where the last
- *   block starts, such as a footer block that points to an index.
+ * the header and repeated after every block. Readers validate each block with
+ * `matchesSync`: the marker after its data must equal the header's.
+ * `findNextSync` and `findPrevSync` search for the marker forward from an
+ * arbitrary offset or backward from an end; no reader calls them yet.
  *
  * Record data or metadata can contain the marker bytes by chance, so a match
  * from a search is only a candidate until the block after it parses and ends

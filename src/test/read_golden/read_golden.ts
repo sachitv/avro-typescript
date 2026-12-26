@@ -6,22 +6,15 @@
  * what happened: a SHA-256 of each case's file bytes, the header (magic,
  * metadata, and sync marker), how many records were read, a digest of them,
  * and the error, if any. It also records how a reader behaves across iterations
- * (reading twice, stopping early). The results were generated from the read
- * path as it was before the move to `ForwardReader`, so a new read path can be
- * checked against them: it must produce the same results, except for the
- * changes its lists in `read_golden.test.ts` accept, applied with
- * `applyExpectedChanges` in `expected_changes.ts`.
+ * (reading twice, stopping early). A change to the read path must produce the
+ * same results. When it is meant to change one, regenerate them in the same
+ * commit, so the diff shows what changed.
  *
- * Differences between inputs that are recorded on purpose, so a change to them
- * shows up as a failure rather than going unnoticed:
- *
- * - The sync readers have no built-in deflate decoder (deflate uses
- *   `DecompressionStream`, which has no synchronous form), so deflate files
- *   fail on the sync inputs with "Unsupported codec: deflate" and read on the
- *   async ones.
- * - Error messages for the same failure differ between inputs (each buffer or
- *   stream adapter words its bounds errors its own way), so outcomes are kept
- *   per input.
+ * Outcomes are kept per input, so a difference between inputs shows up. Only
+ * one is expected: the sync readers have no built-in deflate decoder (deflate
+ * uses `DecompressionStream`, which has no synchronous form), so deflate files
+ * fail on the sync inputs with "Unsupported codec: deflate" and read on the
+ * async ones.
  *
  * Messages of errors the JavaScript engine builds (such as `JSON.parse`'s
  * `SyntaxError`, and engine-worded `TypeError`s) change between engine
@@ -32,8 +25,7 @@
  * codecs, file builders, `structureOffsets`, `goldenCases`, and the
  * `GoldenCase` type; `inputs.ts` holds the stream helpers, openers, and
  * `INPUTS`; `encode.ts` holds the value, header, and error encoders, header
- * IDs, and hashes; `expected_changes.ts` holds the expected-change types and
- * their appliers; and this file holds the result types,
+ * IDs, and hashes; and this file holds the result types,
  * `computeGoldenResults`, `readLifecycle`, and `assertOutcomeHeadersKnown`.
  *
  * Regenerate with `deno task golden:update` only when a behaviour change is

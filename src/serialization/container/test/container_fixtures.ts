@@ -1,5 +1,11 @@
 import { SyncAvroFileWriter } from "../../avro_file_writer_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../../buffers/in_memory_buffer_sync.ts";
+import {
+  type ContainerHeader,
+  HeaderParser,
+  type ParseHeaderOptions,
+} from "../parse_header.ts";
+import type { NeedMore } from "../need_more.ts";
 
 /** Container files from `test-data/` that the core is checked against. */
 export const FIXTURE_FILES = [
@@ -70,4 +76,12 @@ export function writeContainer(
   }
   file.close();
   return new Uint8Array(buffer.getBufferCopy());
+}
+
+/** Parses a header in one call. */
+export function parseHeader(
+  bytes: Uint8Array,
+  options?: ParseHeaderOptions,
+): ContainerHeader | NeedMore {
+  return new HeaderParser(options).parse(bytes);
 }

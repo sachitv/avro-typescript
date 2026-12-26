@@ -2,10 +2,7 @@ import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { SyncAvroWriter } from "../avro_writer_sync.ts";
 import { SyncAvroReader } from "../avro_reader_sync.ts";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../serialization/buffers/in_memory_buffer_sync.ts";
+import { SyncInMemoryWritableBuffer } from "../serialization/buffers/in_memory_buffer_sync.ts";
 import { SyncFixedSizeStreamWriter } from "../serialization/streams/fixed_size_stream_writer_sync.ts";
 
 const SIMPLE_SCHEMA = {
@@ -29,9 +26,7 @@ function toArrayBuffer(data: Uint8Array): ArrayBuffer {
 }
 
 function readAllRecords(buffer: ArrayBuffer): unknown[] {
-  const reader = SyncAvroReader.fromBuffer(
-    new SyncInMemoryReadableBuffer(buffer),
-  );
+  const reader = SyncAvroReader.fromBuffer(buffer);
   return Array.from(reader.iterRecords());
 }
 

@@ -1,16 +1,13 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType } from "../../type/create_type.ts";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer_sync.ts";
+import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
+import { TruncatedFileError } from "../container/errors.ts";
 import type { SyncAvroFileParserOptions } from "../avro_file_parser_sync.ts";
 import { SyncWritableTap } from "../tap_sync.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "../avro_constants.ts";
 import { SyncFixedSizeStreamReader } from "../streams/fixed_size_stream_reader_sync.ts";
-import { SyncStreamReadableBufferAdapter } from "../streams/stream_readable_buffer_adapter_sync.ts";
 
 const WEATHER_RECORDS = [
   { station: "011990-99999", time: -619524000000n, temp: 0 },
@@ -32,19 +29,12 @@ const WEATHER_READER_SCHEMA = {
 const BOOLEAN_TYPE = createType("boolean");
 const TEXT_ENCODER = new TextEncoder();
 
-function toArrayBuffer(data: Uint8Array): ArrayBuffer {
-  const copy = data.slice();
-  return copy.buffer;
+async function loadWeatherBuffer(): Promise<Uint8Array> {
+  return await Deno.readFile("test-data/weather.avro");
 }
 
-async function loadWeatherBuffer(): Promise<SyncInMemoryReadableBuffer> {
-  const fileData = await Deno.readFile("test-data/weather.avro");
-  return new SyncInMemoryReadableBuffer(toArrayBuffer(fileData));
-}
-
-async function loadWeatherZstdBuffer(): Promise<SyncInMemoryReadableBuffer> {
-  const fileData = await Deno.readFile("test-data/weather-zstd.avro");
-  return new SyncInMemoryReadableBuffer(toArrayBuffer(fileData));
+async function loadWeatherZstdBuffer(): Promise<Uint8Array> {
+  return await Deno.readFile("test-data/weather-zstd.avro");
 }
 
 function assertWeatherRecords(records: unknown[]): void {
@@ -94,7 +84,7 @@ interface BooleanBufferOptions {
 
 function createBooleanContainer(
   { codec, values = [true], includeBlock = true }: BooleanBufferOptions = {},
-): SyncInMemoryReadableBuffer {
+): ArrayBuffer {
   const arrayBuffer = new ArrayBuffer(2048);
   const writable = new SyncInMemoryWritableBuffer(arrayBuffer);
   const tap = new SyncWritableTap(writable);
@@ -119,10 +109,10 @@ function createBooleanContainer(
     };
     BLOCK_TYPE.writeSync(tap, block);
   }
-  return new SyncInMemoryReadableBuffer(writable.getBufferCopy());
+  return writable.getBufferCopy();
 }
 
-function createMultiBlockBuffer(): SyncInMemoryReadableBuffer {
+function createMultiBlockBuffer(): ArrayBuffer {
   const arrayBuffer = new ArrayBuffer(2048);
   const writable = new SyncInMemoryWritableBuffer(arrayBuffer);
   const tap = new SyncWritableTap(writable);
@@ -149,10 +139,10 @@ function createMultiBlockBuffer(): SyncInMemoryReadableBuffer {
   };
   BLOCK_TYPE.writeSync(tap, firstBlock);
   BLOCK_TYPE.writeSync(tap, secondBlock);
-  return new SyncInMemoryReadableBuffer(writable.getBufferCopy());
+  return writable.getBufferCopy();
 }
 
-function createHeaderWithoutSchema(): SyncInMemoryReadableBuffer {
+function createHeaderWithoutSchema(): ArrayBuffer {
   const arrayBuffer = new ArrayBuffer(256);
   const writable = new SyncInMemoryWritableBuffer(arrayBuffer);
   const tap = new SyncWritableTap(writable);
@@ -163,7 +153,7 @@ function createHeaderWithoutSchema(): SyncInMemoryReadableBuffer {
     sync: new Uint8Array(16),
   };
   HEADER_TYPE.writeSync(tap, header);
-  return new SyncInMemoryReadableBuffer(writable.getBufferCopy());
+  return writable.getBufferCopy();
 }
 
 describe("SyncAvroFileParser", () => {
@@ -250,8 +240,7 @@ describe("SyncAvroFileParser", () => {
     const corrupted = data.slice();
     corrupted[0] = 0;
     corrupted[1] = 0;
-    const buffer = new SyncInMemoryReadableBuffer(toArrayBuffer(corrupted));
-    const parser = new SyncAvroFileParser(buffer);
+    const parser = new SyncAvroFileParser(corrupted);
     assertThrows(() => parser.getHeader(), Error, "Invalid AVRO file");
   });
 
@@ -314,8 +303,7 @@ describe("SyncAvroFileParser", () => {
   it("supports reading via stream adapter", async () => {
     const file = await Deno.readFile("test-data/weather.avro");
     const reader = new SyncFixedSizeStreamReader(file, 128);
-    const adapter = new SyncStreamReadableBufferAdapter(reader);
-    const parser = new SyncAvroFileParser(adapter);
+    const parser = new SyncAvroFileParser(reader);
     const records = readAll(parser);
     assertWeatherRecords(records);
   });
@@ -323,11 +311,10 @@ describe("SyncAvroFileParser", () => {
   it("throws for truncated files", async () => {
     const data = await Deno.readFile("test-data/weather.avro");
     const truncated = data.slice(0, 256);
-    const buffer = new SyncInMemoryReadableBuffer(toArrayBuffer(truncated));
-    const parser = new SyncAvroFileParser(buffer);
+    const parser = new SyncAvroFileParser(truncated);
     // header may succeed but iterating should fail
     parser.getHeader();
-    assertThrows(() => readAll(parser));
+    assertThrows(() => readAll(parser), TruncatedFileError);
   });
 
   it("throws for unsupported codec", async () => {
@@ -368,9 +355,7 @@ describe("SyncAvroFileParser", () => {
   it("rejects a block whose sync marker does not match the header", async () => {
     const fileData = (await Deno.readFile("test-data/weather.avro")).slice();
     fileData[fileData.length - 1] ^= 0xff;
-    const parser = new SyncAvroFileParser(
-      new SyncInMemoryReadableBuffer(toArrayBuffer(fileData)),
-    );
+    const parser = new SyncAvroFileParser(fileData);
 
     assertThrows(
       () => {

@@ -19,6 +19,12 @@ import { type NeedMore, needMore } from "./need_more.ts";
 import { readSafeLong } from "./internal/varint.ts";
 
 /**
+ * The most bytes a block head can take: two varints of at most ten bytes each.
+ * The first this-many bytes of a block always hold its head.
+ */
+export const MAX_BLOCK_HEAD_BYTES = 20;
+
+/**
  * The prefix of a container data block. A block is laid out as
  * `[count][byteLength][data: byteLength bytes][sync marker: 16 bytes]`.
  */

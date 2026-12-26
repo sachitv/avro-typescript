@@ -613,4 +613,19 @@ describe("ForwardReader", () => {
       assert(view.every((byte, i) => byte === bytes[i]));
     }
   });
+
+  it("refuses a source that already has a reader", async () => {
+    const source = new ListSource([fileBytes(4)]);
+    const reader = new ForwardReader(source);
+
+    assertThrows(
+      () => new ForwardReader(source),
+      Error,
+      "This source already has a reader",
+    );
+
+    // The first reader still works.
+    assertEquals(await reader.ensure(4), true);
+    assertEquals(reader.peek(4), fileBytes(4));
+  });
 });

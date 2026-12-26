@@ -1,9 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../buffers/in_memory_buffer_sync.ts";
+import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 import {
   SyncAvroFileWriter,
   type SyncAvroWriterOptions,
@@ -32,10 +29,8 @@ function createWritableBuffer(size = 8192): SyncInMemoryWritableBuffer {
   return new SyncInMemoryWritableBuffer(new ArrayBuffer(size));
 }
 
-function toReadableBuffer(
-  buffer: SyncInMemoryWritableBuffer,
-): SyncInMemoryReadableBuffer {
-  return new SyncInMemoryReadableBuffer(buffer.getBufferCopy());
+function toBytes(buffer: SyncInMemoryWritableBuffer): ArrayBuffer {
+  return buffer.getBufferCopy();
 }
 
 function collectRecords(
@@ -43,7 +38,7 @@ function collectRecords(
   parserOptions?: SyncAvroFileParserOptions,
 ): unknown[] {
   const parser = new SyncAvroFileParser(
-    toReadableBuffer(buffer),
+    toBytes(buffer),
     parserOptions,
   );
   return Array.from(parser.iterRecords());
@@ -91,7 +86,7 @@ describe("SyncAvroFileWriter", () => {
     }
     writer.close();
 
-    const parser = new SyncAvroFileParser(toReadableBuffer(buffer));
+    const parser = new SyncAvroFileParser(toBytes(buffer));
     const embedded = JSON.parse(
       new TextDecoder().decode(parser.getHeader().meta.get("avro.schema")),
     );
@@ -121,7 +116,7 @@ describe("SyncAvroFileWriter", () => {
     }
     writer.close();
 
-    const parser = new SyncAvroFileParser(toReadableBuffer(buffer));
+    const parser = new SyncAvroFileParser(toBytes(buffer));
     const embedded = JSON.parse(
       new TextDecoder().decode(parser.getHeader().meta.get("avro.schema")),
     );
@@ -267,7 +262,7 @@ describe("SyncAvroFileWriter", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
       writer.close();
-      const parser = new SyncAvroFileParser(toReadableBuffer(buffer));
+      const parser = new SyncAvroFileParser(toBytes(buffer));
       const header = parser.getHeader();
       assertEquals(header.magic.length, 4);
       assertEquals(Array.from(parser.iterRecords()).length, 0);
@@ -284,7 +279,7 @@ describe("SyncAvroFileWriter", () => {
       writer.append(SAMPLE_RECORDS[0]);
       writer.close();
 
-      const parser = new SyncAvroFileParser(toReadableBuffer(buffer));
+      const parser = new SyncAvroFileParser(toBytes(buffer));
       const header = parser.getHeader();
       assertEquals(header.sync, marker);
     });
@@ -300,7 +295,7 @@ describe("SyncAvroFileWriter", () => {
       });
       writerMap.close();
 
-      const headerMap = new SyncAvroFileParser(toReadableBuffer(bufferMap))
+      const headerMap = new SyncAvroFileParser(toBytes(bufferMap))
         .getHeader();
       assertEquals(
         new TextDecoder().decode(headerMap.meta.get("producer")),
@@ -314,7 +309,7 @@ describe("SyncAvroFileWriter", () => {
         metadata: { note: "object-meta" },
       });
       writerObj.close();
-      const headerObj = new SyncAvroFileParser(toReadableBuffer(bufferObj))
+      const headerObj = new SyncAvroFileParser(toBytes(bufferObj))
         .getHeader();
       assertEquals(
         new TextDecoder().decode(headerObj.meta.get("note")),
@@ -349,8 +344,7 @@ describe("SyncAvroFileWriter", () => {
       writer.close();
       adapter.close();
       const bytes = sink.toUint8Array().slice();
-      const readable = new SyncInMemoryReadableBuffer(bytes.buffer);
-      const parser = new SyncAvroFileParser(readable);
+      const parser = new SyncAvroFileParser(bytes);
       const records = Array.from(parser.iterRecords());
       assertEquals(records, [SAMPLE_RECORDS[0]]);
     });

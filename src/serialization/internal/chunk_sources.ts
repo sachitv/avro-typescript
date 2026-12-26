@@ -14,6 +14,7 @@
  */
 
 import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import { isUint8Array } from "./is_uint8_array.ts";
 
 /** Default chunk size for Blobs: 1 MiB. */
 export const DEFAULT_BLOB_CHUNK_SIZE = 1024 * 1024;
@@ -31,6 +32,25 @@ export function assertChunkSize(chunkSize: number): void {
 }
 
 /**
+ * Views in-memory input as bytes.
+ *
+ * @param input An `ArrayBuffer` or `Uint8Array`, from a caller that may not be
+ * type-checked.
+ * @throws TypeError for anything else, which would otherwise look like an
+ * empty file.
+ */
+export function viewBytes(input: ArrayBuffer | Uint8Array): Uint8Array {
+  if (isUint8Array(input)) {
+    return input;
+  }
+  const tag = Object.prototype.toString.call(input);
+  if (tag !== "[object ArrayBuffer]" && tag !== "[object SharedArrayBuffer]") {
+    throw new TypeError(`Expected an ArrayBuffer or Uint8Array, got ${tag}`);
+  }
+  return new Uint8Array(input);
+}
+
+/**
  * Serves `bytes` as views of at most `chunkSize` bytes, in order. The views
  * share `bytes`' memory, so `bytes` must not change while it is read.
  *
@@ -45,15 +65,18 @@ export function chunksFromBytes(
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
-  const size = chunkSize ?? bytes.length;
+  // Fixed here, since `bytes.length` changes if a decoder detaches the buffer or
+  // it shrinks. Reading then fails or ends, rather than ending early or looping.
+  const length = bytes.length;
+  const size = chunkSize ?? length;
   let offset = 0;
   return {
     readNext(): Promise<Uint8Array | undefined> {
-      if (offset >= bytes.length) {
+      if (offset >= length) {
         return Promise.resolve(undefined);
       }
       const chunk = bytes.subarray(offset, offset + size);
-      offset += chunk.length;
+      offset += size;
       return Promise.resolve(chunk);
     },
     close(): Promise<void> {

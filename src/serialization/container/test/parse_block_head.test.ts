@@ -1,13 +1,16 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { SyncAvroFileParser } from "../../avro_file_parser_sync.ts";
-import { SyncInMemoryReadableBuffer } from "../../buffers/in_memory_buffer_sync.ts";
 import { InvalidBlockError } from "../errors.ts";
 import { isNeedMore } from "../need_more.ts";
 import { type BlockHead, parseBlockHead } from "../parse_block_head.ts";
-import { parseHeader } from "../parse_header.ts";
 import { matchesSync, SYNC_SIZE } from "../internal/sync_marker.ts";
-import { FIXTURE_FILES, varint, writeContainer } from "./container_fixtures.ts";
+import {
+  FIXTURE_FILES,
+  parseHeader,
+  varint,
+  writeContainer,
+} from "./container_fixtures.ts";
 
 function head(bytes: Uint8Array, fileOffset = 0): BlockHead {
   const result = parseBlockHead(bytes, fileOffset);
@@ -70,9 +73,7 @@ describe("parseBlockHead", () => {
       const header = parseHeader(bytes);
       // The sync parser only decodes uncompressed files.
       if (isNeedMore(header) || header.codec !== "null") return;
-      const parser = new SyncAvroFileParser(
-        new SyncInMemoryReadableBuffer(bytes.slice().buffer),
-      );
+      const parser = new SyncAvroFileParser(bytes);
       assertEquals(records, [...parser.iterRecords()].length);
     });
   }

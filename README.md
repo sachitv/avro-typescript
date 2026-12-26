@@ -127,10 +127,10 @@ records:
 ```typescript ignore
 import { AvroReader } from "jsr:@sachitv/avro-typescript";
 
-const buffer = new ArrayBuffer(0);
+const bytes = new Uint8Array(0);
 const options = {};
 
-const reader = AvroReader.fromBuffer(buffer, options);
+const reader = AvroReader.fromBuffer(bytes, options);
 for await (const record of reader.iterRecords()) {
   // ...
 }
@@ -139,32 +139,65 @@ await reader.close();
 
 ### Buffer- or Blob-backed readers
 
-- `AvroReader.fromBuffer(buffer, options)` accepts any implementation of
-  `IReadableBuffer`. The `buffer` must implement `read(offset, size)` and is
-  random-access friendly.
-- `AvroReader.fromBlob(blob, options)` wraps the blob with `BlobReadableBuffer`
-  to provide random access without materializing the entire file.
+- `AvroReader.fromBuffer(bytes, options)` accepts an `ArrayBuffer` or
+  `Uint8Array`. The bytes are read in place, so they must not change while
+  reading.
+- `AvroReader.fromBlob(blob, options)` loads the blob one chunk at a time
+  instead of materializing the entire file.
+
+`SyncAvroReader.fromBuffer(bytes, options)` works the same way.
 
 ### Reading over a network
 
-- `AvroReader.fromUrl(url, options)` fetches the URL, cancels the stream on
-  close, and fully supports record- vs. schema-resolution via
-  `options.readerSchema`.
+- `AvroReader.fromUrl(url, options)` fetches the URL and reads the response as
+  it downloads, holding one block at a time. Closing the reader cancels the
+  download, then runs the caller's `closeHook`. It fully supports record- vs.
+  schema-resolution via `options.readerSchema`.
 - `AvroReader.fromStream(stream, options)` accepts any
-  `ReadableStream<Uint8Array>` and adapts it to a buffer using the `cacheSize`
-  setting:
-  - `cacheSize = 0` (default): unlimited buffering via
-    `ForwardOnlyStreamReadableBufferAdapter`.
-  - `cacheSize > 0`: limited rolling window via
-    `FixedSizeStreamReadableBufferAdapter`.
+  `ReadableStream<Uint8Array>`. The stream is read forward, holding only the
+  current block (plus the rest of the chunk it ends in), so files larger than
+  memory can be read. Closing the reader releases its lock on the stream, then
+  runs the caller's `closeHook`; it does not cancel the stream.
 
 ### Reader options
 
 - `readerSchema`: supply a second schema for schema evolution.
 - `decoders`: register custom codec decoders (must not include built-in `"null"`
-  or `"deflate"`).
-- `closeHook`: run cleanup once the reader is closed (e.g., canceling a stream).
+  or `"deflate"`). A decoder is given a view of the input, which it must not
+  modify; the view's `buffer` may hold more than the block.
+- `chunkSize`: how many bytes to take from the input at a time, for `fromBuffer`
+  and `fromBlob`. Defaults to all of the bytes for a buffer, and to 1 MiB for a
+  Blob.
+- `maxHeaderBytes`: largest header to accept, in bytes (default: 16 MiB).
+- `maxBlockBytes`: largest block to accept, in bytes of (possibly compressed)
+  data (default: 64 MiB).
+- `closeHook`: run cleanup once the reader is closed.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.
+
+### Reader errors
+
+A malformed file header or block throws one of the exported subclasses of
+`AvroContainerError`: `InvalidMagicError`, `InvalidHeaderError`,
+`InvalidBlockError`, `SyncMismatchError`, `UnsupportedCodecError`, and
+`TruncatedFileError` (the file ends partway through its header or a block).
+Catch `AvroContainerError` to handle any of them, or a subclass to react to one
+kind. Invalid schema JSON throws `InvalidHeaderError` with the `SyntaxError` as
+its `cause`; valid JSON that is not a valid Avro schema throws
+`InvalidHeaderError` with the original error as its `cause`. A mistake inside a
+nested record is only found when that record is first used, and throws a plain
+`Error`. A block with a negative count or length, or with data left over after
+its last record, throws `InvalidBlockError`.
+
+Problems inside record data keep their own errors: for example,
+`ReadBufferError` or `RangeError` for corrupt record data (an out-of-range enum
+index throws a plain `Error`), and whatever the decoder throws for corrupt
+compressed data.
+
+Iterating a parser (`AvroFileParser` or `SyncAvroFileParser`) again after a
+`SyncMismatchError` continues with the next block, skipping the mismatched one.
+That relies on the block's length being intact; the parser does not search for
+the next marker. The iterator of an `AvroReader` or `SyncAvroReader` does not go
+on after an error: its `next()` throws the same error each time.
 
 ## Writing Avro Files
 
@@ -203,23 +236,22 @@ await writer.close();
 
 ## Custom Readables and Writables
 
-- `IReadableBuffer`/`IWritableBuffer` are the extension points for integrating
-  Avro IO with your own buffer implementations.
-- For stream sources, the project provides `IStreamReadableBuffer` and
-  `IStreamWritableBuffer` along with helpers:
+- The container readers take bytes, a Blob, a stream, or a URL. To read a file
+  from other storage, expose it as a `ReadableStream<Uint8Array>` and pass it to
+  `AvroReader.fromStream`; with Deno, that is
+  `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes an
+  `ISyncStreamReadableBuffer`.
+- `IReadableBuffer`/`IWritableBuffer` are the extension points for reading and
+  writing single values through taps with your own buffer implementations.
+  `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.
+- For streams used with taps, the project provides:
   - `StreamReadableBuffer`, `StreamWritableBuffer`: wrap Web Streams.
-  - `ForwardOnlyStreamReadableBufferAdapter`: sequential buffer for unlimited
-    forward reads.
-  - `FixedSizeStreamReadableBufferAdapter`: sliding window buffer to bound
-    memory when reading large files.
-  - `StreamWritableBufferAdapter`: exposes an `IWritableBuffer` that writes to a
-    `WritableStream`.
+  - `StreamReadableBufferAdapter`, `StreamWritableBufferAdapter`: expose those
+    as an `IReadableBuffer` or `IWritableBuffer`.
 - Implementing your own bridge typically means:
   1. Implement `read(offset, size)` (and optionally `length()`) for
      `IReadableBuffer`, or `appendBytes`/`isValid` for `IWritableBuffer`.
-  2. Pass the implementation to `AvroReader.fromBuffer` / `AvroWriter.toBuffer`.
-  3. Combine with manual caching or thread-safe storage if you need to share the
-     buffer across readers/writers.
+  2. Pass the implementation to a tap (or to `AvroWriter.toBuffer`).
 
 <!--
 Deno.File can't be used in here for some reason.
@@ -227,7 +259,7 @@ Deno.File can't be used in here for some reason.
 
 ```typescript ignore
 import type { IReadableBuffer } from "jsr:@sachitv/avro-typescript";
-import { AvroReader } from "jsr:@sachitv/avro-typescript";
+import { ReadableTap } from "jsr:@sachitv/avro-typescript";
 
 const file = null as any;
 
@@ -244,12 +276,12 @@ class FileSystemReadableBuffer implements IReadableBuffer {
   }
 }
 
-const reader = AvroReader.fromBuffer(new FileSystemReadableBuffer(file));
+const tap = new ReadableTap(new FileSystemReadableBuffer(file));
 ```
 
-Use the stream adapters if you want to read from or write to the Web Streams
-API, or follow the buffer interfaces above to integrate with custom storage
-backends (filesystems, in-memory caches, etc.).
+Use the stream adapters with taps if you want to read from or write to the Web
+Streams API, or follow the buffer interfaces above to integrate with custom
+storage backends (filesystems, in-memory caches, etc.).
 
 # Avro Protocol Wire Format Support
 
