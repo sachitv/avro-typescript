@@ -11,7 +11,9 @@ import type { SyncReadableTapLike } from "./tap_sync.ts";
  * size-prefixed block, whose byte size is skipped here.
  *
  * Like the tap's own read methods, this consumes the header: the tap is left
- * positioned at the block's first item, ready for the caller to read it.
+ * positioned at the block's first item, ready for the caller to read it. A
+ * non-zero count is claimed against the tap's per-record item limit, when it
+ * has one, before any item is read.
  *
  * @param tap The tap positioned at a block header.
  * @param context Names the count in the RangeError raised when it is outside
@@ -22,10 +24,13 @@ export function readBlockCountSync(
   tap: SyncReadableTapLike,
   context: string,
 ): number {
-  const count = tap.readLength(context);
+  let count = tap.readLength(context);
   if (count < 0) {
     tap.skipLong();
-    return -count;
+    count = -count;
+  }
+  if (count !== 0) {
+    tap.claimItems(count);
   }
   return count;
 }

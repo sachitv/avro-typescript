@@ -24,7 +24,7 @@ import {
 } from "./internal/header_sections.ts";
 import { MAGIC_BYTES } from "../avro_constants.ts";
 import { resolveCodecName } from "./codec.ts";
-import { checkByteLimit, DEFAULT_MAX_HEADER_BYTES } from "./limits.ts";
+import { checkLimit, DEFAULT_MAX_HEADER_BYTES } from "./limits.ts";
 import { isNeedMore, type NeedMore } from "./need_more.ts";
 
 /** The parsed header of an Avro object container file. */
@@ -80,7 +80,7 @@ export class HeaderParser {
    * @throws RangeError when `maxHeaderBytes` is not a positive safe integer.
    */
   constructor(options?: ParseHeaderOptions) {
-    this.#maxHeaderBytes = checkByteLimit(
+    this.#maxHeaderBytes = checkLimit(
       "maxHeaderBytes",
       options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES,
     );

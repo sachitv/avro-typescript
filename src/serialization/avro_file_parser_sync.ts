@@ -17,7 +17,7 @@ import {
 import { matchesSync, SYNC_SIZE } from "./container/internal/sync_marker.ts";
 import {
   assertBlockWithinLimit,
-  checkByteLimit,
+  checkLimit,
   type ContainerLimits,
   DEFAULT_MAX_BLOCK_BYTES,
 } from "./container/limits.ts";
@@ -57,6 +57,7 @@ export class SyncAvroFileParser {
   #header: AvroHeaderWithDecoder | undefined;
   #headerParser: HeaderParser;
   #maxBlockBytes: number;
+  #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
   #resolver: Resolver | undefined;
   #decoders: SyncDecoderRegistry;
@@ -68,7 +69,7 @@ export class SyncAvroFileParser {
    * @param source The file's bytes, which must not change while they are read,
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
-   * @throws RangeError when a size limit is not a positive safe integer.
+   * @throws RangeError when a limit is not a positive safe integer.
    * @throws Error when a parser was already created for the same chunk source.
    */
   public constructor(
@@ -76,10 +77,13 @@ export class SyncAvroFileParser {
     options?: SyncAvroFileParserOptions,
   ) {
     this.#headerParser = new HeaderParser(options);
-    this.#maxBlockBytes = checkByteLimit(
+    this.#maxBlockBytes = checkLimit(
       "maxBlockBytes",
       options?.maxBlockBytes ?? DEFAULT_MAX_BLOCK_BYTES,
     );
+    this.#maxItemsPerRecord = options?.maxItemsPerRecord === undefined
+      ? undefined
+      : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
 
     this.#builtInDecoders = {
@@ -136,6 +140,9 @@ export class SyncAvroFileParser {
       const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
 
       for (let i = 0; i < count; i++) {
+        if (this.#maxItemsPerRecord !== undefined) {
+          recordTap.limitItems(this.#maxItemsPerRecord);
+        }
         yield resolver
           ? resolver.readSync(recordTap)
           : schemaType.readSync(recordTap);

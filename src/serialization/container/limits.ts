@@ -25,16 +25,28 @@ export interface ContainerLimits {
    * to 64 MiB. It does not bound what a compressed block expands to.
    */
   maxBlockBytes?: number;
+  /**
+   * Most array items and map entries to read in one record, counted over all
+   * its arrays and maps, nested ones included. A positive safe integer; no
+   * limit by default. Useful for untrusted files because items such as nulls
+   * take no space in the file.
+   *
+   * It counts the record as written, so fields the reader schema drops count
+   * too. The exception is a dropped array or map block stored with its byte
+   * size: it is skipped whole, so its own items count but not those nested in
+   * them. Reading a record over the limit throws a `RangeError`.
+   */
+  maxItemsPerRecord?: number;
 }
 
 /**
- * Checks a byte limit option.
+ * Checks a limit option.
  * @param name The option's name, for the error.
  * @param limit The option's value.
  * @returns `limit`.
  * @throws RangeError when `limit` is not a positive safe integer.
  */
-export function checkByteLimit(name: string, limit: number): number {
+export function checkLimit(name: string, limit: number): number {
   if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw new RangeError(
       `${name} must be a positive safe integer, got ${limit}`,
