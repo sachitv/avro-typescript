@@ -105,6 +105,22 @@ describe("one-shot buffers", () => {
     assertEquals(await type.toBuffer(VALUE), buffer);
   });
 
+  it("write nested values that outgrow the tap's first array", () => {
+    // Takes several times the 1 KB the tap starts with, so it has to grow in
+    // the middle of the children, more than once.
+    const children = Array.from({ length: 500 }, (_, n) => ({
+      n,
+      next: { Child: { n: -n, next: null } },
+    }));
+    const value = { ...VALUE, children };
+    const buffer = type.toSyncBuffer(value);
+
+    const expected = new ArrayBuffer(buffer.byteLength);
+    type.writeSync(new SyncWritableTap(expected), value);
+    assertEquals(buffer, expected);
+    assertEquals(type.fromSyncBuffer(buffer), value);
+  });
+
   it("do not share memory between calls", () => {
     const strings = createType("string");
     const first = strings.toSyncBuffer("first");
