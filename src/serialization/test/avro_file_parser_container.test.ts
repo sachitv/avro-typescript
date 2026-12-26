@@ -471,7 +471,9 @@ describe("file parsers and the container", () => {
     }
   });
 
-  // The second block has data left over, which a released parser never reports.
+  // Each file has one block: its record count, its size in bytes, the booleans,
+  // and the sync marker. The second has a byte left over after its only record,
+  // which a released parser never reports.
   for (const block of [[true, false], [true]]) {
     const extra = block.length === 1 ? [0] : [];
     const data = [...block.map(Number), ...extra];

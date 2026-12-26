@@ -22,7 +22,8 @@ import {
 import { StreamReadableBuffer } from "../serialization/streams/stream_readable_buffer.ts";
 
 const BYTES = writeContainer(50, { blockSize: 128 });
-// One boolean record, in a codec the test supplies the decoder for.
+// A file in a codec that the test supplies the decoder for. It has one block:
+// a count of 1 record, a size of 1 byte, the record `false`, and the sync marker.
 const CUSTOM_BYTES = Uint8Array.from([
   ...headerBytes([["avro.schema", '"boolean"'], ["avro.codec", "custom"]]),
   ...varint(1),
