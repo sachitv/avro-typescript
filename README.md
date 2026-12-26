@@ -249,6 +249,7 @@ await writer.close();
   `AvroReader.fromStream`; with Deno, that is
   `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes a
   `SyncChunkSource`: extend that class and implement `readNext()` and `close()`.
+  - Closing the reader also closes the source.
   - The class provides a lock, which a reader holds until it is closed, so two
     readers cannot share one source. The lock only stops a second Avro reader:
     do not call `readNext()` yourself while a reader has it.

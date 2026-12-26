@@ -198,9 +198,10 @@ export class AvroFileParser {
    * returned, so a chunk source must be back at its start before it is used
    * again. Does not close the source.
    *
-   * Later calls for records throw, even partway through a decoded block. A read
-   * or decode in progress fails. The source is unlocked at once, or once a read
-   * in progress has finished.
+   * Later calls for records throw, even partway through a decoded block, but an
+   * iterator that had already finished stays finished. A read or decode in
+   * progress fails. The source is unlocked at once, or once a read in progress
+   * has finished.
    */
   public releaseLock(): void {
     this.#reader.releaseLock();
