@@ -49,12 +49,6 @@ export interface SyncAvroFileParserOptions extends ContainerLimits {
 type AvroHeaderWithDecoder = AvroHeader & { decoder: SyncDecoder };
 
 /**
- * Tells whether an iteration of `parser` has thrown since the last call. Used
- * by the readers, and not part of the public API.
- */
-export let takeSyncIterationFailure: (parser: SyncAvroFileParser) => boolean;
-
-/**
  * Parser for Avro object container files that operates purely synchronously.
  * It is the synchronous port of {@link AvroFileParser}; keep the two in step.
  */
@@ -62,21 +56,12 @@ export class SyncAvroFileParser {
   #reader: SyncForwardReader;
   #header: AvroHeaderWithDecoder | undefined;
   #headerProgress = startHeader();
-  #iterationFailed = false;
   #maxHeaderBytes: number;
   #maxBlockBytes: number;
   #readerSchema: unknown;
   #resolver: Resolver | undefined;
   #decoders: SyncDecoderRegistry;
   #builtInDecoders: SyncDecoderRegistry;
-
-  static {
-    takeSyncIterationFailure = (parser) => {
-      const failed = parser.#iterationFailed;
-      parser.#iterationFailed = false;
-      return failed;
-    };
-  }
 
   /**
    * Creates a parser that reads `source` forward, once.
@@ -144,32 +129,27 @@ export class SyncAvroFileParser {
    * @throws AvroContainerError if the file is corrupted or ends early.
    */
   public *iterRecords(): IterableIterator<unknown> {
-    try {
-      const { schemaType, sync, decoder } = this.#readHeader();
-      const resolver = this.#getResolver(schemaType);
-      const reader = this.#reader;
+    const { schemaType, sync, decoder } = this.#readHeader();
+    const resolver = this.#getResolver(schemaType);
+    const reader = this.#reader;
 
-      while (reader.ensure(1)) {
-        const { offset, count, data } = this.#readBlock(sync, decoder);
-        const arrayBuffer = new ArrayBuffer(data.length);
-        new Uint8Array(arrayBuffer).set(data);
-        const recordTap = new SyncReadableTap(arrayBuffer);
+    while (reader.ensure(1)) {
+      const { offset, count, data } = this.#readBlock(sync, decoder);
+      const arrayBuffer = new ArrayBuffer(data.length);
+      new Uint8Array(arrayBuffer).set(data);
+      const recordTap = new SyncReadableTap(arrayBuffer);
 
-        for (let i = 0; i < count; i++) {
-          yield resolver
-            ? resolver.readSync(recordTap)
-            : schemaType.readSync(recordTap);
-        }
-        if (recordTap.canReadMore()) {
-          throw new InvalidBlockError(
-            offset,
-            `data left over after its ${count} records`,
-          );
-        }
+      for (let i = 0; i < count; i++) {
+        yield resolver
+          ? resolver.readSync(recordTap)
+          : schemaType.readSync(recordTap);
       }
-    } catch (error) {
-      this.#iterationFailed = true;
-      throw error;
+      if (recordTap.canReadMore()) {
+        throw new InvalidBlockError(
+          offset,
+          `data left over after its ${count} records`,
+        );
+      }
     }
   }
 

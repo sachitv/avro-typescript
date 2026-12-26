@@ -192,11 +192,11 @@ Problems inside record data keep their own errors: for example,
 index throws a plain `Error`), and whatever the decoder throws for corrupt
 compressed data.
 
-Iterating a parser (`AvroFileParser` or `SyncAvroFileParser`) again after a
-`SyncMismatchError` continues with the next block, skipping the mismatched one.
-That relies on the block's length being intact; the parser does not search for
-the next marker. An `AvroReader` or `SyncAvroReader` iterator instead ends at
-the error.
+After an error, call `iterRecords()` again to go on from the same position, on a
+reader or a parser: a read that failed is tried again, and after a
+`SyncMismatchError` or bad record data the rest of that block is skipped.
+Skipping relies on the block's length being intact, since the next marker is not
+searched for.
 
 ## Writing Avro Files
 

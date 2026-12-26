@@ -231,3 +231,21 @@ describe("syncChunksFromBytes", () => {
     }
   });
 });
+
+it("chunksFromBytes ends when the bytes' buffer shrinks", async () => {
+  const buffer = new ArrayBuffer(8, { maxByteLength: 8 });
+  const chunks = chunksFromBytes(new Uint8Array(buffer), 4);
+  await chunks.readNext();
+  buffer.resize(2);
+  await chunks.readNext();
+  assertEquals(await chunks.readNext(), undefined);
+});
+
+it("syncChunksFromBytes ends when the bytes' buffer shrinks", () => {
+  const buffer = new ArrayBuffer(8, { maxByteLength: 8 });
+  const chunks = syncChunksFromBytes(new Uint8Array(buffer), 4);
+  chunks.readNext();
+  buffer.resize(2);
+  chunks.readNext();
+  assertEquals(chunks.readNext(), undefined);
+});

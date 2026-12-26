@@ -64,8 +64,8 @@ export function chunksFromBytes(
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
-  // Read once: a decoder that detaches the bytes sets `bytes.length` to 0, which
-  // would look like the end of the file.
+  // Fixed here, since `bytes.length` changes if a decoder detaches the buffer or
+  // it shrinks. Reading then fails or ends, rather than ending early or looping.
   const length = bytes.length;
   const size = chunkSize ?? length;
   let offset = 0;
@@ -75,7 +75,7 @@ export function chunksFromBytes(
         return Promise.resolve(undefined);
       }
       const chunk = bytes.subarray(offset, offset + size);
-      offset += chunk.length;
+      offset += size;
       return Promise.resolve(chunk);
     },
     close(): Promise<void> {

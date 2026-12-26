@@ -399,6 +399,7 @@ describe("fromBuffer", () => {
 
 describe("iterating again after an error", () => {
   it("reads on after a failed read, wherever it was", async () => {
+    const ids = Array.from({ length: 50 }, (_, i) => BigInt(i));
     // Fails in the header, then partway through the blocks.
     for (const failAt of [0, 3]) {
       let calls = 0;
@@ -411,15 +412,15 @@ describe("iterating again after an error", () => {
         return slice(start, end);
       };
       const reader = AvroReader.fromBlob(blob, { chunkSize: 100 });
-      let records = 0;
+      const records: unknown[] = [];
       const readOn = async () => {
-        for await (const _ of reader.iterRecords()) {
-          records++;
+        for await (const record of reader.iterRecords()) {
+          records.push((record as { id: bigint }).id);
         }
       };
       await assertRejects(readOn, Error, "read failed");
       await readOn();
-      assertEquals(records, 50);
+      assertEquals(records, ids);
 
       let syncCalls = 0;
       let at = 0;
@@ -434,21 +435,39 @@ describe("iterating again after an error", () => {
         },
         close() {},
       });
-      let syncRecords = 0;
+      const syncRecords: unknown[] = [];
       const syncReadOn = () => {
-        for (const _ of sync.iterRecords()) {
-          syncRecords++;
+        for (const record of sync.iterRecords()) {
+          syncRecords.push((record as { id: bigint }).id);
         }
       };
       assertThrows(syncReadOn, Error, "read failed");
       syncReadOn();
-      assertEquals(syncRecords, 50);
+      assertEquals(syncRecords, ids);
     }
   });
 
   it("reports damage that cannot be skipped each time", async () => {
     const reader = AvroReader.fromBuffer(BYTES.subarray(0, BYTES.length - 1));
     await assertRejects(() => count(reader), TruncatedFileError);
-    await assertRejects(() => count(reader), TruncatedFileError);
+    // Straight away: the records before the damage are not read again.
+    await assertRejects(() => reader.iterRecords().next(), TruncatedFileError);
+  });
+
+  it("ends once every record is read, and stays ended", async () => {
+    const reader = AvroReader.fromBuffer(BYTES);
+    assertEquals([await count(reader), await count(reader)], [50, 0]);
+    const sync = SyncAvroReader.fromBuffer(BYTES);
+    assertEquals(Array.from(sync.iterRecords()).length, 50);
+    assertEquals(Array.from(sync.iterRecords()).length, 0);
+  });
+
+  it("keeps the same iterator while there is no error", async () => {
+    const reader = AvroReader.fromBuffer(BYTES);
+    await reader.iterRecords().next();
+    assertEquals(await count(reader), 49);
+    const sync = SyncAvroReader.fromBuffer(BYTES);
+    sync.iterRecords().next();
+    assertEquals(Array.from(sync.iterRecords()).length, 49);
   });
 });

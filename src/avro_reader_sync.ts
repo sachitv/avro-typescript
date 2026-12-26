@@ -1,7 +1,6 @@
 import {
   SyncAvroFileParser,
   type SyncAvroFileParserOptions,
-  takeSyncIterationFailure,
 } from "./serialization/avro_file_parser_sync.ts";
 import type { ParsedAvroHeader } from "./serialization/avro_file_parser.ts";
 import type {
@@ -48,22 +47,54 @@ export interface SyncAvroReaderInstance {
   /** Closes the reader and releases any resources. */
   close(): void;
   /**
-   * Returns an iterator over the Avro records. Later calls return the same
-   * iterator, unless it has thrown: an error ends an iterator, so the next call
-   * returns a new one that reads on. A read that failed is then tried again,
-   * and the rest of a block whose data was bad is skipped.
+   * Returns an iterator over the Avro records. Every call returns
+   * the same iterator. An error does not end it: reading on tries a failed read
+   * again, and skips the rest of a block whose data was bad. If it cannot go
+   * on, as with a malformed block or a failed stream, it throws again.
    */
   iterRecords(): IterableIterator<unknown>;
 }
 
-class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
+/**
+ * Iterates over a parser's records, and can go on after an error. The parser's
+ * own iterators finish when they throw, which would then look like the end of
+ * the file.
+ */
+class SyncRecordIterator implements IterableIterator<unknown> {
   #parser: SyncAvroFileParser;
   #records: IterableIterator<unknown>;
+
+  constructor(parser: SyncAvroFileParser) {
+    this.#parser = parser;
+    this.#records = parser.iterRecords();
+  }
+
+  next(): IteratorResult<unknown> {
+    try {
+      return this.#records.next();
+    } catch (error) {
+      this.#records = this.#parser.iterRecords();
+      throw error;
+    }
+  }
+
+  return(): IteratorResult<unknown> {
+    return this.#records.return!();
+  }
+
+  [Symbol.iterator](): this {
+    return this;
+  }
+}
+
+class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
+  #parser: SyncAvroFileParser;
+  #records: SyncRecordIterator;
   #closeHook?: () => void;
 
   constructor(parser: SyncAvroFileParser, closeHook?: () => void) {
     this.#parser = parser;
-    this.#records = parser.iterRecords();
+    this.#records = new SyncRecordIterator(parser);
     this.#closeHook = closeHook;
   }
 
@@ -72,10 +103,6 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   }
 
   public iterRecords(): IterableIterator<unknown> {
-    // A finished iterator would look like the end of the file.
-    if (takeSyncIterationFailure(this.#parser)) {
-      this.#records = this.#parser.iterRecords();
-    }
     return this.#records;
   }
 
