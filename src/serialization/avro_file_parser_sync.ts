@@ -176,6 +176,10 @@ export class SyncAvroFileParser {
     const data = decoder.decode(
       block.subarray(head.headLength, dataEnd),
     );
+    // Copying anything else could make zeros, which would read as records.
+    if (Object.prototype.toString.call(data) !== "[object Uint8Array]") {
+      throw new TypeError("The decoder must return a Uint8Array");
+    }
     return { offset: blockOffset, count: head.count, data };
   }
 

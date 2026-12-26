@@ -679,3 +679,47 @@ it("a decoder that detaches its input does not end the file early", async () => 
   assertEquals(syncRecords.next().value, true);
   assertThrows(() => syncRecords.next(), TypeError);
 });
+
+it("refuses a decoder result that is not a Uint8Array", async () => {
+  const bytes = Uint8Array.from([
+    ...headerBytes([["avro.schema", '"int"'], ["avro.codec", "custom"]]),
+    ...varint(3),
+    ...varint(3),
+    ...[1, 2, 3],
+    ...SYNC,
+  ]);
+  for (const result of [3, new ArrayBuffer(3)]) {
+    const output = result as unknown as Uint8Array;
+    const message = "The decoder must return a Uint8Array";
+    const parser = new AvroFileParser(bytes, {
+      decoders: { custom: { decode: () => Promise.resolve(output) } },
+    });
+    await assertRejects(() => collect(parser), TypeError, message);
+    const sync = new SyncAvroFileParser(bytes, {
+      decoders: { custom: { decode: () => output } },
+    });
+    assertThrows(() => Array.from(sync.iterRecords()), TypeError, message);
+  }
+});
+
+it("refuses a negative length in a dropped field", async () => {
+  // Skipping it as given would go back and read the same bytes forever.
+  const fields = [
+    { name: "a", type: { type: "map", values: "string" } },
+    { name: "x", type: "int" },
+  ];
+  const schema = JSON.stringify({ type: "record", name: "R", fields });
+  const data = [...varint(1), ...varint(0), ...varint(-3), 0, ...varint(7)];
+  const bytes = Uint8Array.from([
+    ...headerBytes([["avro.schema", schema]]),
+    ...varint(1),
+    ...varint(data.length),
+    ...data,
+    ...SYNC,
+  ]);
+  const readerSchema = { type: "record", name: "R", fields: [fields[1]] };
+  const parser = new AvroFileParser(bytes, { readerSchema });
+  await assertRejects(() => collect(parser), RangeError, "negative");
+  const sync = new SyncAvroFileParser(bytes, { readerSchema });
+  assertThrows(() => Array.from(sync.iterRecords()), RangeError, "negative");
+});
