@@ -11,6 +11,7 @@ import { UnionType } from "../../schemas/complex/union_type.ts";
 import { resolveNames } from "../../schemas/complex/resolve_names.ts";
 import { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type { SyncWritableTapLike } from "../../serialization/tap_sync.ts";
+import { WritableTap, type WritableTapLike } from "../../serialization/tap.ts";
 import {
   CompiledWriterStrategy,
   InterpretedWriterStrategy,
@@ -202,8 +203,14 @@ describe("checking while writing", () => {
     assertThrows(() => point.toSyncBuffer(value), TypeError, "getter failed");
   });
 
-  it("obeys a type that only overrides the write", () => {
+  it("obeys a type that only overrides the write", async () => {
     class UpperCaseType extends StringType {
+      public override async writeUnchecked(
+        tap: WritableTapLike,
+        value: string,
+      ): Promise<void> {
+        await super.writeUnchecked(tap, value.toUpperCase());
+      }
       public override writeSyncUnchecked(
         tap: SyncWritableTapLike,
         value: string,
@@ -214,7 +221,7 @@ describe("checking while writing", () => {
     const upper = new UpperCaseType();
     assertEquals(upper.fromSyncBuffer(upper.toSyncBuffer("abc")), "ABC");
 
-    // As a record field too, on the sync paths.
+    // As a record field too, on every path.
     for (const validate of [true, false]) {
       const record = new RecordType({
         ...resolveNames({ name: "Shouting" }),
@@ -226,6 +233,9 @@ describe("checking while writing", () => {
       const buffer = record.toSyncBuffer({ text: "abc" });
       assertEquals(record.fromSyncBuffer(buffer), { text: "ABC" });
       assertEquals(new Uint8Array(buffer), viaTap.toUint8Array());
+      const viaAsyncTap = new ArrayBuffer(buffer.byteLength);
+      await record.write(new WritableTap(viaAsyncTap), { text: "abc" });
+      assertEquals(viaAsyncTap, buffer);
     }
   });
 
