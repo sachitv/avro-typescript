@@ -27,6 +27,7 @@ import {
 import { HeaderParser } from "./container/parse_header.ts";
 import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
+import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { IStreamReadableBuffer } from "./streams/streams.ts";
 
@@ -211,7 +212,7 @@ export class AvroFileParser {
       block.subarray(head.headLength, dataEnd),
     );
     // Copying anything else could make zeros, which would read as records.
-    if (Object.prototype.toString.call(data) !== "[object Uint8Array]") {
+    if (!isUint8Array(data)) {
       throw new TypeError("The decoder must return a Uint8Array");
     }
     return { offset: blockOffset, count: head.count, data };

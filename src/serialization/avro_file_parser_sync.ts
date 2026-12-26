@@ -31,6 +31,7 @@ import { HeaderParser } from "./container/parse_header.ts";
 import { viewBytes } from "./internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
+import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ISyncStreamReadableBuffer } from "./streams/streams_sync.ts";
 
@@ -177,7 +178,7 @@ export class SyncAvroFileParser {
       block.subarray(head.headLength, dataEnd),
     );
     // Copying anything else could make zeros, which would read as records.
-    if (Object.prototype.toString.call(data) !== "[object Uint8Array]") {
+    if (!isUint8Array(data)) {
       throw new TypeError("The decoder must return a Uint8Array");
     }
     return { offset: blockOffset, count: head.count, data };
