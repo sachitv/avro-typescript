@@ -97,7 +97,7 @@ export class ForwardReader {
    * @throws Error when called while another `ensure` is still reading; the
    * reader has a single consumer.
    * @throws Error when the lock on the source was released, before the read or
-   * during it; this replaces an error from the source.
+   * during it; this replaces any error from the source.
    */
   async ensure(minLength: number): Promise<boolean> {
     assertByteCount("ensure", minLength);
@@ -125,9 +125,13 @@ export class ForwardReader {
       return this.length >= minLength;
     } finally {
       this.#reading = false;
-      this.#unlockIfReleased();
-      // Closing a stream can make the read in progress fail with its own error.
-      this.assertNotReleased();
+      try {
+        this.#unlockIfReleased();
+      } finally {
+        // Closing can make the read in progress or the unlock fail. That the
+        // reader was closed is what the caller needs to know.
+        this.assertNotReleased();
+      }
     }
   }
 

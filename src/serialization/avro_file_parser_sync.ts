@@ -7,6 +7,7 @@ import type {
   SyncDecoderRegistry,
 } from "./decoders/decoder_sync.ts";
 import { NullDecoderSync } from "./decoders/decoder_null_sync.ts";
+import { SyncIsolatedDecoder } from "./decoders/isolated_decoder_sync.ts";
 import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
 import {
@@ -31,7 +32,6 @@ import { HeaderParser } from "./container/parse_header.ts";
 import { viewBytes } from "./internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
-import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ISyncLockableStreamReadableBuffer } from "./streams/streams_sync.ts";
 
@@ -92,7 +92,11 @@ export class SyncAvroFileParser {
     };
     const customDecoders = options?.decoders ?? {};
     assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
-    this.#decoders = { ...customDecoders };
+    this.#decoders = Object.fromEntries(
+      Object.entries(customDecoders).map((
+        [codec, decoder],
+      ) => [codec, new SyncIsolatedDecoder(decoder)]),
+    );
 
     // Last, so that options refused above leave the source free to use again.
     this.#reader = new SyncForwardReader(toChunks(source));
@@ -175,7 +179,8 @@ export class SyncAvroFileParser {
   }
 
   /**
-   * Reads, validates, and decodes the block at the reader's current offset.
+   * Reads, validates, and decodes the block at the reader's current offset. The
+   * data is the block's own, as records read from it later may be views of it.
    */
   #readBlock(
     sync: Uint8Array,
@@ -199,36 +204,15 @@ export class SyncAvroFileParser {
       throw new SyncMismatchError(blockOffset);
     }
 
-    const data = this.#decode(
-      decoder,
-      block.subarray(head.headLength, dataEnd),
-    );
-    return { offset: blockOffset, count: head.count, data };
-  }
-
-  /**
-   * Decompresses a block. The result is a copy that nothing else can change:
-   * records are read from it later, and bytes values are views of it.
-   */
-  #decode(decoder: SyncDecoder, block: Uint8Array): Uint8Array {
-    // `block` is a view of the source's buffer. Closing the reader lets others
-    // overwrite that buffer, even while a decoder is running. A custom decoder
-    // may cache what it makes of its input, so it gets its own copy. A built-in
-    // one keeps nothing, and its result is dropped below if that happened.
-    const isBuiltIn = Object.values(this.#builtInDecoders).includes(decoder);
-    const input = isBuiltIn ? block : new Uint8Array(block);
-    let decoded: Uint8Array;
+    let data: Uint8Array;
     try {
-      decoded = decoder.decode(input);
+      data = decoder.decode(block.subarray(head.headLength, dataEnd));
     } finally {
-      this.#reader.assertNotReleased();
+      // If the reader was closed meanwhile, that is what to report, whether the
+      // decoder succeeded or failed.
+      reader.assertNotReleased();
     }
-    // Copying anything else could make zeros, which would read as records.
-    if (!isUint8Array(decoded)) {
-      throw new TypeError("The decoder must return a Uint8Array");
-    }
-    // Copied at once, as the decoder may reuse this array for another reader.
-    return new Uint8Array(decoded);
+    return { offset: blockOffset, count: head.count, data };
   }
 
   /** Reads the header once and caches it. */

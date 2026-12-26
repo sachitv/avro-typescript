@@ -712,6 +712,23 @@ describe("ForwardReader", () => {
     assertThrows(() => reader.peek(0), Error, "This reader was closed");
   });
 
+  it("reports being closed even if the source's own unlock fails", async () => {
+    const source = new class extends ListSource {
+      override lock(): () => void {
+        return () => {
+          throw new Error("unlock failure");
+        };
+      }
+    }([fileBytes(4)]);
+    const reader = new ForwardReader(source);
+    const pending = reader.ensure(4);
+
+    // Unlocks once the read in progress has finished.
+    reader.releaseLock();
+
+    await assertRejects(() => pending, Error, "This reader was closed");
+  });
+
   it("reports being closed when that made the read fail", async () => {
     const source: ChunkSource = new class extends ChunkSource {
       readNext() {

@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertNotStrictEquals } from "@std/assert";
 import { NullDecoder } from "../null_decoder.ts";
 
 Deno.test("NullDecoder", async () => {
@@ -20,7 +20,7 @@ Deno.test("NullDecoder", async () => {
       "NullDecoder should return input data unchanged",
     );
     assertEquals(result.length, data.length, "Length should be preserved");
-    assertEquals(result.buffer, data.buffer, "Buffer should be the same");
+    assertNotStrictEquals(result.buffer, data.buffer);
   }
 });
 

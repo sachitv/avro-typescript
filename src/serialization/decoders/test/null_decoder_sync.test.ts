@@ -17,15 +17,16 @@ describe("NullDecoderSync", () => {
       const result = decoder.decode(data);
       assertEquals(result, data);
       assertEquals(result.length, data.length);
-      assertEquals(result.buffer, data.buffer);
     }
   });
 
-  it("does not allocate a new backing buffer", () => {
+  it("returns a copy, which changes to the input do not reach", () => {
     const decoder = new NullDecoderSync();
     const data = new Uint8Array([7, 8, 9]);
     const result = decoder.decode(data);
 
-    assertEquals(result.buffer, data.buffer);
+    data.fill(0);
+
+    assertEquals(result, Uint8Array.of(7, 8, 9));
   });
 });

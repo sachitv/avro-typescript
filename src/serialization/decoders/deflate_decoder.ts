@@ -21,7 +21,9 @@ export class DeflateDecoder implements Decoder {
 
     const stream = new ReadableStream({
       start(controller) {
-        controller.enqueue(compressedData);
+        // Copied because closing the reader lets others overwrite the input while
+        // this is still running.
+        controller.enqueue(new Uint8Array(compressedData));
         controller.close();
       },
     });

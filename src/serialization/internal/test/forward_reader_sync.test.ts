@@ -676,6 +676,25 @@ describe("SyncForwardReader", () => {
     assertThrows(() => reader.peek(0), Error, "This reader was closed");
   });
 
+  it("reports being closed even if the source's own unlock fails", () => {
+    const source = new class extends SyncListSource {
+      override lock(): () => void {
+        return () => {
+          throw new Error("unlock failure");
+        };
+      }
+
+      override readNext(): Uint8Array | undefined {
+        // Unlocks once this read has finished.
+        reader.releaseLock();
+        return super.readNext();
+      }
+    }([fileBytes(4)]);
+    const reader: SyncForwardReader = new SyncForwardReader(source);
+
+    assertThrows(() => reader.ensure(4), Error, "This reader was closed");
+  });
+
   it("reports being closed when that made the read fail", () => {
     const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext(): undefined {
