@@ -189,30 +189,43 @@ describe("parseHeader", () => {
   });
 
   it("continues on one parser as the header arrives byte by byte", () => {
+    // A header is the magic bytes, the metadata map, and the sync marker. The
+    // map is a series of blocks, each a count followed by that many key and
+    // value pairs, and ends with a count of 0. This one has two blocks, so the
+    // parser has to stop and continue both inside a block and between blocks.
     const secondBlock = [
       ...avroString("k"),
+      // Long enough for the size of this block to take two bytes, so that one
+      // prefix ends in the middle of the size.
       ...avroString("v".repeat(100)),
       ...avroString("k2"),
       ...avroString("v2"),
     ];
     const bytes = Uint8Array.from([
       ...MAGIC_PREFIX,
+
+      // First block: a count of 1, then avro.schema and its value.
       ...varint(1),
       ...avroString("avro.schema"),
       ...avroString(SCHEMA_JSON),
-      // A negative count is followed by the block's size, here two bytes long.
+
+      // Second block: 2 entries. Avro may write the count as a negative number,
+      // and then the size of the entries in bytes comes before them.
       ...varint(-2),
       ...varint(secondBlock.length),
       ...secondBlock,
+
+      // The count of 0 that ends the map.
       0,
       ...SYNC,
     ]);
+
     const parser = new HeaderParser();
     for (let end = 0; end < bytes.length; end++) {
       const prefix = bytes.subarray(0, end);
       const result = parser.parse(prefix);
       assert(isNeedMore(result));
-      // The same request as from a parser that starts over.
+      // Continuing must ask for the same bytes as a new parser starting over.
       assertEquals(result, parseHeader(prefix));
     }
     assertEquals(parser.parse(bytes), parsed(bytes));
