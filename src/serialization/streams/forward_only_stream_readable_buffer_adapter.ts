@@ -148,7 +148,8 @@ export class ForwardOnlyStreamReadableBufferAdapter implements IReadableBuffer {
 
       // Expand buffer to accommodate new chunk
       if (this.#bufferedData === null) {
-        this.#bufferedData = chunk;
+        // Copied because the source may reuse the chunk for the next one.
+        this.#bufferedData = new Uint8Array(chunk);
       } else {
         const currentLength: number = this.#bufferedData.length;
         const newBuffer: Uint8Array = new Uint8Array(
