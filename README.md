@@ -214,7 +214,8 @@ on after an error: its `next()` throws the same error each time.
 - `AvroWriter.toBuffer(buffer, options)`: accepts any `IWritableBuffer` that
   implements `appendBytes(data)` and `isValid()`.
 - `AvroWriter.toStream(stream, options)`: writes to a
-  `WritableStream<Uint8Array>` through `StreamChunkSink` + `ChunkSinkBuffer`.
+  `WritableStream<Uint8Array>`. `close()` closes the stream, or aborts it if not
+  everything was written.
 
 Writer options (`AvroWriterOptions`) allow you to provide:
 

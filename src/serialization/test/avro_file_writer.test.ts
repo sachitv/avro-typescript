@@ -333,6 +333,7 @@ describe("AvroFileWriter", () => {
         Error,
         "Record does not conform to the schema.",
       );
+      assertEquals(buffer.toArrayBuffer().byteLength, 0);
     });
 
     it("accepts custom encoders", async () => {
@@ -368,6 +369,121 @@ describe("AvroFileWriter", () => {
       });
       const records = await collectRecords(parser);
       assertEquals(records, SAMPLE_RECORDS);
+    });
+  });
+
+  describe("Overlapping calls", () => {
+    const RECORDS = Array.from({ length: 50 }, (_, i) => ({
+      id: i,
+      name: `record ${i}`,
+    }));
+
+    for (const codec of ["null", "deflate"]) {
+      // From one record per block to all records in the last block.
+      for (const blockSize of [1, 40, 64000]) {
+        it(`keeps records in order (${codec}, blocks of ${blockSize})`, async () => {
+          const buffer = new CollectingWritableBuffer();
+          const writer = new AvroFileWriter(buffer, {
+            schema: SIMPLE_SCHEMA,
+            codec,
+            blockSize,
+          });
+          await Promise.all([
+            ...RECORDS.map((record) => writer.append(record)),
+            writer.flushBlock(),
+            writer.close(),
+            writer.close(),
+          ]);
+          assertEquals(await collectRecords(createParser(buffer)), RECORDS);
+        });
+      }
+    }
+
+    it("writes a record as it was when it was appended", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
+      const reused = { id: 0, name: "reused" };
+      const appends = [];
+      for (reused.id = 1; reused.id <= 3; reused.id++) {
+        appends.push(writer.append(reused));
+      }
+      await Promise.all(appends);
+      await writer.close();
+      assertEquals(
+        await collectRecords(createParser(buffer)),
+        [1, 2, 3].map((id) => ({ id, name: "reused" })),
+      );
+    });
+
+    it("rejects records once closing has started", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
+      const closing = writer.close();
+      await assertRejects(
+        () => writer.append(SAMPLE_RECORDS[0]),
+        Error,
+        "Avro writer is already closed.",
+      );
+      await closing;
+    });
+
+    it("writes nothing more after the header failed", async () => {
+      const buffer = new CollectingWritableBuffer();
+      let failures = 1;
+      const flaky: IWritableBuffer = {
+        appendBytes: async (data) => {
+          if (failures-- > 0) {
+            throw new Error("output failed");
+          }
+          await buffer.appendBytes(data);
+        },
+        isValid: () => Promise.resolve(true),
+        canAppendMore: () => Promise.resolve(true),
+      };
+      const writer = new AvroFileWriter(flaky, { schema: SIMPLE_SCHEMA });
+      const [record] = SAMPLE_RECORDS;
+      await assertRejects(() => writer.append(record), Error, "output failed");
+      await assertRejects(() => writer.close(), Error, "output failed");
+      await assertRejects(() => writer.append(record), Error, "output failed");
+      assertEquals(buffer.toArrayBuffer().byteLength, 0);
+    });
+
+    it("writes nothing more after a block failed", async () => {
+      const buffer = new CollectingWritableBuffer();
+      let encoded = 0;
+      const writer = new AvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        codec: "flaky",
+        encoders: {
+          flaky: {
+            // deno-lint-ignore require-await
+            encode: async (data) => {
+              if (++encoded === 2) {
+                throw new Error("encoder failed");
+              }
+              return data;
+            },
+          },
+        },
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      const { byteLength } = buffer.toArrayBuffer();
+      const calls = [
+        writer.append(SAMPLE_RECORDS[1]),
+        writer.append(SAMPLE_RECORDS[2]),
+        writer.close(),
+      ];
+      for (const call of calls) {
+        await assertRejects(() => call, Error, "encoder failed");
+      }
+      // Still the case once the failure is over, although it is closed as well.
+      const [record] = SAMPLE_RECORDS;
+      await assertRejects(() => writer.append(record), Error, "encoder failed");
+      await assertRejects(() => writer.flushBlock(), Error, "encoder failed");
+      await assertRejects(() => writer.close(), Error, "encoder failed");
+      assertEquals(encoded, 2);
+      assertEquals(buffer.toArrayBuffer().byteLength, byteLength);
     });
   });
 

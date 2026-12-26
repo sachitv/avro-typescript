@@ -248,6 +248,66 @@ describe("SyncAvroFileWriter", () => {
       );
     });
 
+    it("writes nothing more after a block failed", () => {
+      const buffer = createWritableBuffer();
+      let encoded = 0;
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        codec: "flaky",
+        encoders: {
+          flaky: {
+            encode: (data) => {
+              if (++encoded === 2) {
+                throw new Error("encoder failed");
+              }
+              return data;
+            },
+          },
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      const { byteLength } = toBytes(buffer);
+      const calls = [
+        () => writer.append(SAMPLE_RECORDS[1]),
+        () => writer.append(SAMPLE_RECORDS[2]),
+        () => writer.flushBlock(),
+        () => writer.close(),
+      ];
+      for (const call of calls) {
+        assertThrows(call, Error, "encoder failed");
+      }
+      assertEquals(encoded, 2);
+      assertEquals(toBytes(buffer).byteLength, byteLength);
+    });
+
+    it("writes nothing more after the header failed", () => {
+      const buffer = createWritableBuffer();
+      let failures = 1;
+      const flaky = {
+        appendBytes: (data: Uint8Array) => {
+          if (failures-- > 0) {
+            throw new Error("output failed");
+          }
+          buffer.appendBytes(data);
+        },
+        appendBytesFrom: (data: Uint8Array, offset: number, length: number) =>
+          flaky.appendBytes(data.subarray(offset, offset + length)),
+        isValid: () => true,
+        canAppendMore: () => true,
+      };
+      const writer = new SyncAvroFileWriter(flaky, { schema: SIMPLE_SCHEMA });
+      for (let i = 0; i < 2; i++) {
+        assertThrows(
+          () => writer.append(SAMPLE_RECORDS[0]),
+          Error,
+          "output failed",
+        );
+      }
+      assertThrows(() => writer.close(), Error, "output failed");
+      assertEquals(toBytes(buffer).byteLength, 0);
+    });
+
     it("rejects invalid records", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
@@ -256,6 +316,7 @@ describe("SyncAvroFileWriter", () => {
         Error,
         "Record does not conform",
       );
+      assertEquals(toBytes(buffer).byteLength, 0);
     });
 
     it("writes header when no records appended", () => {

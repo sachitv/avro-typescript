@@ -51,6 +51,11 @@ export class SyncAvroFileWriter {
   #pendingCount = 0;
   #headerWritten = false;
   #closed = false;
+  /**
+   * Set when a write fails. All later ones then fail with the same error: the
+   * file is broken at that point, so nothing should follow.
+   */
+  #failure?: { error: unknown };
   #builtInEncoders: SyncEncoderRegistry;
   #customEncoders: SyncEncoderRegistry;
 
@@ -91,11 +96,11 @@ export class SyncAvroFileWriter {
    */
   public append(record: unknown): void {
     this.#ensureOpen();
-    this.#ensureHeaderWritten();
 
     if (!this.#schemaType.isValid(record)) {
       throw new Error("Record does not conform to the schema.");
     }
+    this.#ensureHeaderWritten();
 
     const recordBytes = this.#encodeRecord(record);
     this.#pendingRecords.push(recordBytes);
@@ -115,7 +120,6 @@ export class SyncAvroFileWriter {
       return;
     }
 
-    this.#ensureHeaderWritten();
     this.flushBlock();
     this.#closed = true;
   }
@@ -131,23 +135,40 @@ export class SyncAvroFileWriter {
       return;
     }
 
-    const combined = this.#combinePending();
-    const encoded = this.#encoder.encode(combined);
-    const block = {
-      count: BigInt(this.#pendingCount),
-      data: encoded,
-      sync: this.#syncMarker,
-    };
-    BLOCK_TYPE.writeSync(this.#tap, block);
-
+    const records = this.#combinePending();
+    const count = this.#pendingCount;
     this.#pendingRecords = [];
     this.#pendingBytes = 0;
     this.#pendingCount = 0;
+
+    this.#output(() => this.#writeBlock(records, count));
+  }
+
+  #writeBlock(records: Uint8Array, count: number): void {
+    const block = {
+      count: BigInt(count),
+      data: this.#encoder.encode(records),
+      sync: this.#syncMarker,
+    };
+    BLOCK_TYPE.writeSync(this.#tap, block);
+  }
+
+  /** Runs a write to the output, remembering its error if it fails. */
+  #output(write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      this.#failure = { error };
+      throw error;
+    }
   }
 
   #ensureOpen(): void {
     if (this.#closed) {
       throw new Error("Avro writer is already closed.");
+    }
+    if (this.#failure) {
+      throw this.#failure.error;
     }
   }
 
@@ -155,7 +176,7 @@ export class SyncAvroFileWriter {
     if (this.#headerWritten) {
       return;
     }
-    this.#writeHeader();
+    this.#output(() => this.#writeHeader());
   }
 
   #writeHeader(): void {

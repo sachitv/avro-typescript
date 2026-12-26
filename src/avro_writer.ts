@@ -3,7 +3,6 @@ import {
   AvroFileWriter,
   type AvroWriterOptions,
 } from "./serialization/avro_file_writer.ts";
-import { StreamChunkSink } from "./serialization/streams/stream_chunk_sink.ts";
 import { ChunkSinkBuffer } from "./serialization/streams/chunk_sink_buffer.ts";
 
 export type { AvroWriterOptions } from "./serialization/avro_file_writer.ts";
@@ -30,17 +29,22 @@ export interface AvroWriterInstance {
   close(): Promise<void>;
 }
 
+/** What to do with the destination when the writer is done with it. */
+interface CloseHooks {
+  /** Everything has been written. */
+  close(): Promise<void>;
+  /** The output is incomplete. Must not throw. */
+  abort(reason: unknown): void;
+}
+
 class AvroWriterInstanceImpl implements AvroWriterInstance {
   #writer: AvroFileWriter;
-  #closeHook?: () => Promise<void> | void;
-  #closed = false;
+  #closeHooks?: CloseHooks;
+  #closing?: Promise<void>;
 
-  constructor(
-    writer: AvroFileWriter,
-    closeHook?: () => Promise<void> | void,
-  ) {
+  constructor(writer: AvroFileWriter, closeHooks?: CloseHooks) {
     this.#writer = writer;
-    this.#closeHook = closeHook;
+    this.#closeHooks = closeHooks;
   }
 
   async append(record: unknown): Promise<void> {
@@ -51,16 +55,18 @@ class AvroWriterInstanceImpl implements AvroWriterInstance {
     await this.#writer.flushBlock();
   }
 
-  async close(): Promise<void> {
-    if (this.#closed) {
-      return;
+  close(): Promise<void> {
+    return this.#closing ??= this.#close();
+  }
+
+  async #close(): Promise<void> {
+    try {
+      await this.#writer.close();
+      await this.#closeHooks?.close();
+    } catch (error) {
+      this.#closeHooks?.abort(error);
+      throw error;
     }
-    await this.#writer.close();
-    if (this.#closeHook) {
-      await this.#closeHook();
-      this.#closeHook = undefined;
-    }
-    this.#closed = true;
   }
 }
 
@@ -117,7 +123,9 @@ export class AvroWriter {
   }
 
   /**
-   * Creates an Avro writer that emits data to a {@link WritableStream}.
+   * Creates an Avro writer that emits data to a {@link WritableStream}. Closing
+   * the writer closes the stream, or aborts it if not everything was written.
+   * The abort is not waited for.
    *
    * @param stream Writable stream that will receive chunked Avro data.
    * @param options Writer configuration including schema, codec, metadata, etc.
@@ -126,11 +134,29 @@ export class AvroWriter {
     stream: WritableStream<Uint8Array>,
     options: AvroWriterOptions,
   ): AvroWriterInstance {
-    const sink = new StreamChunkSink(stream);
-    const buffer = new ChunkSinkBuffer(sink);
+    // Not a StreamChunkSink, as that has no way to abort the stream.
+    const output = stream.getWriter();
+    const buffer = new ChunkSinkBuffer({
+      writeBytes: async (data) => {
+        if (data.length > 0) {
+          // The stream keeps what it is given, so it gets a copy.
+          await output.write(new Uint8Array(data));
+        }
+      },
+      close: async () => {
+        await output.close();
+        output.releaseLock();
+      },
+    });
     const writer = new AvroFileWriter(buffer, options);
-    return new AvroWriterInstanceImpl(writer, async () => {
-      await buffer.close();
+    return new AvroWriterInstanceImpl(writer, {
+      close: () => buffer.close(),
+      abort: (reason) => {
+        // Not awaited, so that the caller gets the reason, whatever the stream
+        // does: aborting it could fail as well, or never finish.
+        output.abort(reason).catch(() => {});
+        output.releaseLock();
+      },
     });
   }
 }

@@ -1,6 +1,6 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { AvroWriter } from "../avro_writer.ts";
+import { AvroWriter, type AvroWriterOptions } from "../avro_writer.ts";
 import { AvroReader } from "../avro_reader.ts";
 import {
   InMemoryWritableBuffer,
@@ -72,6 +72,108 @@ describe("AvroWriter", () => {
     const totalBytes = concatChunks(chunks);
     const records = await readAllRecords(totalBytes.buffer);
     assertEquals(records, SAMPLE_RECORDS);
+  });
+
+  it("closes a WritableStream once when calls overlap", async () => {
+    const chunks: Uint8Array[] = [];
+    let closes = 0;
+    let isClosed = false;
+    const stream = new WritableStream<Uint8Array>({
+      write(chunk) {
+        chunks.push(chunk.slice());
+      },
+      async close() {
+        closes++;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        isClosed = true;
+      },
+    });
+    const writer = AvroWriter.toStream(stream, {
+      schema: SIMPLE_SCHEMA,
+      blockSize: 1,
+    });
+    await Promise.all([
+      ...SAMPLE_RECORDS.map((record) => writer.append(record)),
+      writer.close(),
+      // Must not be done before the stream is.
+      writer.close().then(() => assert(isClosed)),
+    ]);
+    assertEquals(closes, 1);
+    assertEquals(stream.locked, false);
+    assertEquals(
+      await readAllRecords(concatChunks(chunks).buffer),
+      SAMPLE_RECORDS,
+    );
+  });
+
+  describe("when a WritableStream cannot be completed", () => {
+    const encoderError = new Error("encoder failed");
+    const failingEncoder: AvroWriterOptions = {
+      schema: SIMPLE_SCHEMA,
+      codec: "failing",
+      encoders: { failing: { encode: () => Promise.reject(encoderError) } },
+    };
+
+    it("aborts and unlocks the stream when writing fails", async () => {
+      const abortReasons: unknown[] = [];
+      const stream = new WritableStream<Uint8Array>({
+        abort(reason) {
+          abortReasons.push(reason);
+        },
+      });
+      const writer = AvroWriter.toStream(stream, failingEncoder);
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      const error = await assertRejects(() => writer.close());
+
+      assertEquals(error, encoderError);
+      assertEquals(abortReasons, [encoderError]);
+      assertEquals(stream.locked, false);
+    });
+
+    it("reports the write error when aborting fails too", async () => {
+      const stream = new WritableStream<Uint8Array>({
+        abort() {
+          throw new Error("abort failed");
+        },
+      });
+      const writer = AvroWriter.toStream(stream, failingEncoder);
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      const error = await assertRejects(() => writer.close());
+
+      assertEquals(error, encoderError);
+      assertEquals(stream.locked, false);
+    });
+
+    it("does not wait for an abort that never finishes", async () => {
+      const stream = new WritableStream<Uint8Array>({
+        abort: () => new Promise(() => {}),
+      });
+      const writer = AvroWriter.toStream(stream, failingEncoder);
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      const error = await assertRejects(() => writer.close());
+
+      assertEquals(error, encoderError);
+      assertEquals(stream.locked, false);
+    });
+
+    it("unlocks the stream when closing it fails", async () => {
+      const closeError = new Error("stream failed to close");
+      const stream = new WritableStream<Uint8Array>({
+        close() {
+          throw closeError;
+        },
+      });
+      const writer = AvroWriter.toStream(stream, { schema: SIMPLE_SCHEMA });
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      const error = await assertRejects(() => writer.close());
+
+      assertEquals(error, closeError);
+      assertEquals(stream.locked, false);
+    });
   });
 
   it("supports manual flushBlock calls", async () => {
