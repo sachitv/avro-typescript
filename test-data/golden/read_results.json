@@ -1,0 +1,2882 @@
+{
+  "caseFileSha256": {
+    "weather": "9298fc50cd99571b8480af60886cd6b10c5dd1cc0aea2d91b444e1c66befd25f",
+    "weather-deflate": "aa0e92d1f64d86405a5ce96e52c29919832b9c79f1d5717eba4bb57f766a0a44",
+    "weather-zstd": "46c50f7a8928b1ef576b8defae7504d14a166afc745a616e3fba6322ecf0b36c",
+    "sync-in-meta": "e93c13df236563d85da309754f459b186b42d89d35fc5403a9ebaa20fab3a633",
+    "weather-reader-schema": "9298fc50cd99571b8480af60886cd6b10c5dd1cc0aea2d91b444e1c66befd25f",
+    "multi-block": "cd13ab97fe842f9a4760c15f9ad7eb6056cabcbc82d14a5a8aea47cd57edc593",
+    "multi-block-reader-schema": "cd13ab97fe842f9a4760c15f9ad7eb6056cabcbc82d14a5a8aea47cd57edc593",
+    "multi-block-deflate": "4c8025db16acdd2c92fac4c82d0a6da408c1c362846f6d2ac2080a0e3b989bf5",
+    "multi-block-deflate-reader-schema": "4c8025db16acdd2c92fac4c82d0a6da408c1c362846f6d2ac2080a0e3b989bf5",
+    "large-block": "f5ecd9114a87b44013bf71952837d8d70c5a3ae37b70d5721384f439f1579736",
+    "header-only": "dbabb04173ab61dce63a8186c2ffa01c80c9783a2f258a69a805df12633da5c1",
+    "zero-record-blocks": "e2e52dc32e157ceaaeed42ae70ac29d17d9c38fef21ac90d6b41dc03d621abe0",
+    "negative-block-count": "81d34d14987bb9c393d60e81e854b4113baf17e2d50849ca0c5256d785e4ed15",
+    "negative-block-length": "f02377d4361723227eaf35215d15982dab5f73550c38d7210dbb6f4255b280a6",
+    "oversized-block-length": "438d840edab8af6343f13eba0076421cf15aef0afccaed02e5f403b2818d559c",
+    "truncated-in-magic": "3dd93c516a24c3ad8483be91438db90efddfdb2c2d50272b5b0bf5ae3d805213",
+    "truncated-in-header": "d90e4ffd14508d661997aca458ae7ec582e134f1c94082b70ee34673a3987712",
+    "truncated-at-header-end": "abde4cbbaefbfa9c9b6ce2caaad0ff4e86a99a204963cf7a3ecbe88137348aec",
+    "truncated-in-block-head": "5de27ed0b23cf3ef8e8ef4e302899687bae6fac652258895872a3ef1c6fb7296",
+    "truncated-in-block-data": "1d8ca6ee3d92b3593808439676442121a73476948bd5ecd2b740f148559a4ade",
+    "truncated-in-block-sync": "bf6a09fb0671c4beb13ba8d789511b811cefa7c0beeb3c725ace83707e7e7ca0",
+    "truncated-last-byte": "f335fef9c1fd36da5f2c609f722070f1b734de17b35da50a330becf941cc245f",
+    "corrupted-sync": "483a636a52624a32505cc6e38503111aeae1998e13151d70e842d01289cae3e5",
+    "bad-magic": "f6cac20f67566390302f141ba33de440a39fa9d260b54f0973bc707e67a421ca",
+    "empty-metadata": "ea41e8c66379369571a93856dfcd47694a5b6b2b913ab165dc0b40adc39e79f2",
+    "missing-schema": "ee0f885054d56972864ae51e43a7ba2813b6cee340c366cfa5aa58a4e697aaba",
+    "duplicate-metadata-key": "bb4449c637edfd66ba149e8357fc71175ea6ced6dfe7d70437381bc268c78929",
+    "non-utf8-metadata": "2d044d292588e619b75d74038f057e6f664854461d85addf22a9784f70df91a0",
+    "empty-codec": "e9a82d890f100f3e40743036f946522a59fa473062eba63e11e60dac4f7cf5ea",
+    "invalid-schema-json": "a2336fd4747749c1bd2390a6c6af342bd0f3f01dc7fbadf4d3d4469eb414aa14",
+    "unknown-codec": "188a1e33ad528367278474344045ac299d70006dbd7df6332a547cd7397e965c",
+    "trailing-garbage": "77be0e6a7bc7adc0f9080a9fcd7789eebe7168afa0b302f557e1ebd789110b24",
+    "all-primitives": "9f4304337ce7dd967a9136b7baee56de082596028f83a14afed53c22948208b1",
+    "all-primitives-reader-schema": "9f4304337ce7dd967a9136b7baee56de082596028f83a14afed53c22948208b1",
+    "primitive-arrays": "cbcaa36762c9d12167372a7d503545b78f4fe15be3fdd03cc94612ec7e0cb15f",
+    "negative-count-blocks": "df7d1095878913690a8c23d4350de13f58cef4378af3ae24dbec2c5ac9d52d48",
+    "negative-count-blocks-reader-schema": "df7d1095878913690a8c23d4350de13f58cef4378af3ae24dbec2c5ac9d52d48",
+    "custom-codec": "00c57d050d9e152bb3efc168239b1f88bbecb5f9f28aa8b65aa88952dfb80c56",
+    "header-negative-count": "697d7a8e8f0dd9f2c4a74932f6962914f6f0392e394c96fb7862664c3bbbd0ee",
+    "header-negative-size": "d23c856894f986b06925a6159fcb733d7d444693898d8965e6ac5878f0ad7cd6",
+    "proto-metadata-key": "9e5066d2a18a560f7ab70d494fc958371c2fac1ba65544a32ae526f7e2c4594c",
+    "short-non-avro": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "codec-to-string": "04cd98d92993ef37a329b73217bc65913d962f20af4b0603e0622776ad633a50"
+  },
+  "headers": {
+    "c06636d9808ca377": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "6e756c6c",
+        "avro.schema": "7b2274797065223a227265636f7264222c226e616d65223a2257656174686572222c226e616d657370616365223a2274657374222c226669656c6473223a5b7b226e616d65223a2273746174696f6e222c2274797065223a22737472696e67227d2c7b226e616d65223a2274696d65222c2274797065223a226c6f6e67227d2c7b226e616d65223a2274656d70222c2274797065223a22696e74227d5d2c22646f63223a224120776561746865722072656164696e672e227d"
+      },
+      "sync": "b081b3c40a0cf662fac938fd7e5200a7"
+    },
+    "c7de4aa7f0ad0e21": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "6465666c617465",
+        "avro.schema": "7b2274797065223a227265636f7264222c226e616d65223a2257656174686572222c226e616d657370616365223a2274657374222c22646f63223a224120776561746865722072656164696e672e222c226669656c6473223a5b7b226e616d65223a2273746174696f6e222c2274797065223a22737472696e67227d2c7b226e616d65223a2274696d65222c2274797065223a226c6f6e67227d2c7b226e616d65223a2274656d70222c2274797065223a22696e74227d5d7d"
+      },
+      "sync": "dd415f1682f621a70a7549c2f3bf0792"
+    },
+    "399cd5527e513f0f": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "6465666c617465",
+        "avro.schema": "7b2274797065223a227265636f7264222c226e616d65223a22506572736f6e222c226669656c6473223a5b7b226e616d65223a224944222c2274797065223a7b2274797065223a226c6f6e67227d7d2c7b226e616d65223a224669727374222c2274797065223a7b2274797065223a22737472696e67227d7d2c7b226e616d65223a224c617374222c2274797065223a7b2274797065223a22737472696e67227d7d2c7b226e616d65223a2250686f6e65222c2274797065223a7b2274797065223a22737472696e67227d7d2c7b226e616d65223a22416765222c2274797065223a7b2274797065223a22696e74227d7d5d7d",
+        "avro.sync": "d7519805a1ab7b9873fa3473fc0af5de"
+      },
+      "sync": "d7519805a1ab7b9873fa3473fc0af5de"
+    },
+    "012089eac5fa7566": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "7b226e616d65223a22526f77222c2274797065223a227265636f7264222c226669656c6473223a5b7b226e616d65223a226964222c2274797065223a226c6f6e67227d2c7b226e616d65223a226c6162656c222c2274797065223a22737472696e67227d2c7b226e616d65223a227061796c6f6164222c2274797065223a226279746573227d2c7b226e616d65223a2274616773222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22737472696e67227d7d2c7b226e616d65223a226174747273222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22696e74227d7d2c7b226e616d65223a2273636f7265222c2274797065223a5b226e756c6c222c22646f75626c65225d7d2c7b226e616d65223a226b696e64222c2274797065223a7b226e616d65223a224b696e64222c2274797065223a22656e756d222c2273796d626f6c73223a5b2241222c2242225d7d7d2c7b226e616d65223a2268617368222c2274797065223a7b226e616d65223a2248617368222c2274797065223a226669786564222c2273697a65223a347d7d2c7b226e616d65223a2270726576696f7573222c2274797065223a5b226e756c6c222c2248617368225d7d2c7b226e616d65223a2262696756616c7565222c2274797065223a226c6f6e67222c2264656661756c74223a333030303030303030307d2c7b226e616d65223a226c696d697473222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22696e74227d2c2264656661756c74223a7b226d6178223a317d7d2c7b226e616d65223a22637265617465644174222c2274797065223a7b2274797065223a226c6f6e67222c226c6f676963616c54797065223a2274696d657374616d702d6d696c6c6973227d7d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "4736d2b181d7d0c2": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "6465666c617465",
+        "avro.schema": "7b226e616d65223a22526f77222c2274797065223a227265636f7264222c226669656c6473223a5b7b226e616d65223a226964222c2274797065223a226c6f6e67227d2c7b226e616d65223a226c6162656c222c2274797065223a22737472696e67227d2c7b226e616d65223a227061796c6f6164222c2274797065223a226279746573227d2c7b226e616d65223a2274616773222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22737472696e67227d7d2c7b226e616d65223a226174747273222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22696e74227d7d2c7b226e616d65223a2273636f7265222c2274797065223a5b226e756c6c222c22646f75626c65225d7d2c7b226e616d65223a226b696e64222c2274797065223a7b226e616d65223a224b696e64222c2274797065223a22656e756d222c2273796d626f6c73223a5b2241222c2242225d7d7d2c7b226e616d65223a2268617368222c2274797065223a7b226e616d65223a2248617368222c2274797065223a226669786564222c2273697a65223a347d7d2c7b226e616d65223a2270726576696f7573222c2274797065223a5b226e756c6c222c2248617368225d7d2c7b226e616d65223a2262696756616c7565222c2274797065223a226c6f6e67222c2264656661756c74223a333030303030303030307d2c7b226e616d65223a226c696d697473222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22696e74227d2c2264656661756c74223a7b226d6178223a317d7d2c7b226e616d65223a22637265617465644174222c2274797065223a7b2274797065223a226c6f6e67222c226c6f676963616c54797065223a2274696d657374616d702d6d696c6c6973227d7d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "57eaf9deab2cef9e": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "22696e7422"
+      },
+      "sync": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+    },
+    "67ed3afa6d8ca5be": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "22696e7422"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "f5ae167b6219d472": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "22696e7422",
+        "user.bin": "fffe0080"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "5e239cfe2333dd77": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "",
+        "avro.schema": "22696e7422"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "1d9b1f43cc2bf1af": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "7b226e616d65223a22416c6c5072696d697469766573222c2274797065223a227265636f7264222c226669656c6473223a5b7b226e616d65223a226e6f7468696e67222c2274797065223a226e756c6c227d2c7b226e616d65223a22666c6167222c2274797065223a22626f6f6c65616e227d2c7b226e616d65223a22636f756e74222c2274797065223a22696e74227d2c7b226e616d65223a22636f756e7444726f70706564222c2274797065223a22696e74227d2c7b226e616d65223a22626967222c2274797065223a226c6f6e67227d2c7b226e616d65223a22726174696f222c2274797065223a22666c6f6174227d2c7b226e616d65223a22726174696f44726f70706564222c2274797065223a22666c6f6174227d2c7b226e616d65223a226d656173757265222c2274797065223a22646f75626c65227d2c7b226e616d65223a22626c6f62222c2274797065223a226279746573227d2c7b226e616d65223a2274657874222c2274797065223a22737472696e67227d2c7b226e616d65223a22636f6c6f72222c2274797065223a7b226e616d65223a22436f6c6f72222c2274797065223a22656e756d222c2273796d626f6c73223a5b22524544222c22475245454e222c22424c5545225d7d7d2c7b226e616d65223a22646967657374222c2274797065223a7b226e616d65223a22446967657374222c2274797065223a226669786564222c2273697a65223a347d7d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "e539f7fe66547738": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "7b226e616d65223a225072696d6974697665417272617973222c2274797065223a227265636f7264222c226669656c6473223a5b7b226e616d65223a22696e7473222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22696e74227d7d2c7b226e616d65223a226c6f6e6773222c2274797065223a7b2274797065223a226172726179222c226974656d73223a226c6f6e67227d7d2c7b226e616d65223a22666c6f617473222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22666c6f6174227d7d2c7b226e616d65223a22646f75626c6573222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22646f75626c65227d7d2c7b226e616d65223a22666c616773222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22626f6f6c65616e227d7d2c7b226e616d65223a227465787473222c2274797065223a7b2274797065223a226172726179222c226974656d73223a22737472696e67227d7d2c7b226e616d65223a22626c6f6273222c2274797065223a7b2274797065223a226172726179222c226974656d73223a226279746573227d7d2c7b226e616d65223a2262794c6f6e67222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a226c6f6e67227d7d2c7b226e616d65223a22627954657874222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22737472696e67227d7d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "e93926a5f56718ac": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.schema": "7b2274797065223a227265636f7264222c226e616d65223a224e65676174697665426c6f636b73222c226669656c6473223a5b7b226e616d65223a226964222c2274797065223a226c6f6e67227d2c7b226e616d65223a226e756d73222c2274797065223a7b2274797065223a226172726179222c226974656d73223a226c6f6e67227d7d2c7b226e616d65223a226c6f6f6b7570222c2274797065223a7b2274797065223a226d6170222c2276616c756573223a22737472696e67227d7d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "411e532fc49085ea": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "786f72",
+        "avro.schema": "7b226e616d65223a22437573746f6d436f646563222c2274797065223a227265636f7264222c226669656c6473223a5b7b226e616d65223a226964222c2274797065223a226c6f6e67227d2c7b226e616d65223a22666c6167222c2274797065223a22626f6f6c65616e227d2c7b226e616d65223a22726174696f222c2274797065223a22666c6f6174227d2c7b226e616d65223a226c6162656c222c2274797065223a22737472696e67227d5d7d"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "73ec67f3a9498c9a": {
+      "magic": "4f626a01",
+      "meta": {
+        "__proto__": "6b657074",
+        "avro.schema": "22696e7422"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    },
+    "3f580a7ea7d8d1e4": {
+      "magic": "4f626a01",
+      "meta": {
+        "avro.codec": "746f537472696e67",
+        "avro.schema": "22696e7422"
+      },
+      "sync": "303132333435363738393a3b3c3d3e3f"
+    }
+  },
+  "cases": {
+    "weather": {
+      "async-buffer": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "async-blob": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-1": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-7": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-aligned": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-64k": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "sync-buffer": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "sync-stream-1": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      },
+      "sync-stream-7": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c06636d9808ca377"
+      }
+    },
+    "weather-deflate": {
+      "async-buffer": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "async-blob": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "async-stream-1": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "async-stream-7": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "async-stream-aligned": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "async-stream-64k": {
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      }
+    },
+    "weather-zstd": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: zstandard. Provide a custom decoder."
+        }
+      }
+    },
+    "sync-in-meta": {
+      "async-buffer": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "async-blob": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "async-stream-1": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "async-stream-7": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "async-stream-aligned": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "async-stream-64k": {
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      }
+    },
+    "weather-reader-schema": {
+      "async-buffer": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "async-blob": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-1": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-7": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-aligned": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "async-stream-64k": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "sync-buffer": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "sync-stream-1": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      },
+      "sync-stream-7": {
+        "recordCount": 5,
+        "recordsDigest": "af7dc09c8eaea23529e94fad57b678dd9ca770c4f7cf4ec1655f0b914df59e73",
+        "header": "c06636d9808ca377"
+      }
+    },
+    "multi-block": {
+      "async-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "async-blob": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-aligned": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-64k": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "sync-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566"
+      }
+    },
+    "multi-block-reader-schema": {
+      "async-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "async-blob": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-aligned": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-64k": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "sync-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "5b85f1bf69563099c5c63c2e9e2dd5275f239f45d2c0310dda97a3a23481ee50",
+        "header": "012089eac5fa7566"
+      }
+    },
+    "multi-block-deflate": {
+      "async-buffer": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-blob": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-1": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-7": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-aligned": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-64k": {
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      }
+    },
+    "multi-block-deflate-reader-schema": {
+      "async-buffer": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-blob": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-1": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-7": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-aligned": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "async-stream-64k": {
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: deflate. Provide a custom decoder."
+        }
+      }
+    },
+    "large-block": {
+      "async-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "async-blob": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-aligned": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-64k": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "sync-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "a6184e4486a9a7658fa690124997aaf97e1e2891aa34accb0dccdd1f5e80ba9f",
+        "header": "012089eac5fa7566"
+      }
+    },
+    "header-only": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "57eaf9deab2cef9e"
+      }
+    },
+    "zero-record-blocks": {
+      "async-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-blob": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-aligned": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-64k": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      }
+    },
+    "negative-block-count": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      }
+    },
+    "negative-block-length": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative. Got offset=42, size=-1"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative. Got offset=42, size=-1"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative. Got offset=42, size=-1"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative. Got offset=42, size=-1"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Offset and size must be non-negative. Got offset=42, size=-1"
+        }
+      }
+    },
+    "oversized-block-length": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=44, size=1000000, bufferLength=61"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=44, size=1000000, bufferLength=61"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=44, size=1000000, bufferLength=61"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=44, size=1000000, bufferLength=61"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=44, size=1000000, bufferLength=61"
+        }
+      }
+    },
+    "truncated-in-magic": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=0, size=4, bufferLength=2"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=0, size=4, bufferLength=2"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=0, size=4, bufferLength=2"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=0, size=4, bufferLength=2"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=0, size=4, bufferLength=2"
+        }
+      }
+    },
+    "truncated-in-header": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=695, size=16, bufferLength=706"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=695, size=16, bufferLength=706"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=695, size=16, bufferLength=706"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=695, size=16, bufferLength=706"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=695, size=16, bufferLength=706"
+        }
+      }
+    },
+    "truncated-at-header-end": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566"
+      }
+    },
+    "truncated-in-block-head": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=712, size=1, bufferLength=712"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=712, size=1, bufferLength=712"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=712, size=1, bufferLength=712"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=712, size=1, bufferLength=712"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=712, size=1, bufferLength=712"
+        }
+      }
+    },
+    "truncated-in-block-data": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=714, size=544, bufferLength=719"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=714, size=544, bufferLength=719"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=714, size=544, bufferLength=719"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=714, size=544, bufferLength=719"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=714, size=544, bufferLength=719"
+        }
+      }
+    },
+    "truncated-in-block-sync": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=1258, size=16, bufferLength=1271"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=1258, size=16, bufferLength=1271"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=1258, size=16, bufferLength=1271"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=1258, size=16, bufferLength=1271"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=1258, size=16, bufferLength=1271"
+        }
+      }
+    },
+    "truncated-last-byte": {
+      "async-buffer": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42310, size=16, bufferLength=42325"
+        }
+      },
+      "async-blob": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42310, size=16, bufferLength=42325"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42310, size=16, bufferLength=42325"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=42310, size=16, bufferLength=42325"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 599,
+        "recordsDigest": "999894c3215636ae26010ad85b6a8e8d8b4bb6362be6f1cc6432749060a46a7a",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=42310, size=16, bufferLength=42325"
+        }
+      }
+    },
+    "corrupted-sync": {
+      "async-buffer": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "async-blob": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 9,
+        "recordsDigest": "0ad91b581d459109e8eb3ad261afc0a380953011a2fc716d016fdb3181d8292b",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: sync marker mismatch for block at offset 1274"
+        }
+      }
+    },
+    "bad-magic": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Invalid AVRO file: incorrect magic bytes"
+        }
+      }
+    },
+    "empty-metadata": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      }
+    },
+    "missing-schema": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "AVRO schema not found in metadata"
+        }
+      }
+    },
+    "duplicate-metadata-key": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "67ed3afa6d8ca5be"
+      }
+    },
+    "non-utf8-metadata": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "f5ae167b6219d472"
+      }
+    },
+    "empty-codec": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "5e239cfe2333dd77"
+      }
+    },
+    "invalid-schema-json": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "SyntaxError",
+          "message": "(engine message)"
+        }
+      }
+    },
+    "unknown-codec": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "Error",
+          "message": "Unsupported codec: snappy. Provide a custom decoder."
+        }
+      }
+    },
+    "trailing-garbage": {
+      "async-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42328, size=52, bufferLength=42345"
+        }
+      },
+      "async-blob": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42328, size=52, bufferLength=42345"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=42328, size=52, bufferLength=42345"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=42328, size=52, bufferLength=42345"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 600,
+        "recordsDigest": "90f20b16be0789402530efc7ac804af368c5f3b671730a29d0c8b976d1dab948",
+        "header": "012089eac5fa7566",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=42328, size=52, bufferLength=42345"
+        }
+      }
+    },
+    "all-primitives": {
+      "async-buffer": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-blob": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-1": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-7": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-aligned": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-64k": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-buffer": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-stream-1": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-stream-7": {
+        "recordCount": 20,
+        "recordsDigest": "b6538e90075b990e5ea96d557b5e68f782c73e7fba47c178d4e9dd98f7c35dad",
+        "header": "1d9b1f43cc2bf1af"
+      }
+    },
+    "all-primitives-reader-schema": {
+      "async-buffer": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-blob": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-1": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-7": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-aligned": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "async-stream-64k": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-buffer": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-stream-1": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      },
+      "sync-stream-7": {
+        "recordCount": 20,
+        "recordsDigest": "d8b40dce5f05f88bc682ef1f04a29cd2b56461edbd39223a614a0bf7d6f18fe9",
+        "header": "1d9b1f43cc2bf1af"
+      }
+    },
+    "primitive-arrays": {
+      "async-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "async-blob": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "async-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "async-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "async-stream-aligned": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "async-stream-64k": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "sync-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "sync-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      },
+      "sync-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "8759fa8370d6232660290d2a427d57291ba70699f3aaeaf17e3fa84bcf4fb872",
+        "header": "e539f7fe66547738"
+      }
+    },
+    "negative-count-blocks": {
+      "async-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "async-blob": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-aligned": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-64k": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "33b5c1744071ac740d1bdb82fbddf77ce90cad921c9c9445d5ea8c9865c384e9",
+        "header": "e93926a5f56718ac"
+      }
+    },
+    "negative-count-blocks-reader-schema": {
+      "async-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "async-blob": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-aligned": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "async-stream-64k": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      },
+      "sync-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "0bdba86789eae252fb11ad755c347b0251cf00954c69a5140007df7082f57bf3",
+        "header": "e93926a5f56718ac"
+      }
+    },
+    "custom-codec": {
+      "async-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "async-blob": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "async-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "async-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "async-stream-aligned": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "async-stream-64k": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "sync-buffer": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "sync-stream-1": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      },
+      "sync-stream-7": {
+        "recordCount": 3,
+        "recordsDigest": "f43d4bc90a896195e42a04df9db9d3a2bad19d71f83b3f97a7334460121832bb",
+        "header": "411e532fc49085ea"
+      }
+    },
+    "header-negative-count": {
+      "async-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-blob": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-aligned": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-64k": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      }
+    },
+    "header-negative-size": {
+      "async-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-blob": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-aligned": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "async-stream-64k": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-buffer": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-1": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      },
+      "sync-stream-7": {
+        "recordCount": 2,
+        "recordsDigest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+        "header": "67ed3afa6d8ca5be"
+      }
+    },
+    "proto-metadata-key": {
+      "async-buffer": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "async-blob": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "async-stream-1": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "async-stream-7": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "async-stream-aligned": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "async-stream-64k": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "sync-buffer": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "sync-stream-1": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      },
+      "sync-stream-7": {
+        "recordCount": 1,
+        "recordsDigest": "b86b1ea11b28136fe5224b9d1e3017b7efb68d4fae0b90c4940e0c0f89b3907a",
+        "header": "73ec67f3a9498c9a"
+      }
+    },
+    "short-non-avro": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=5, size=1, bufferLength=5"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=5, size=1, bufferLength=5"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Operation exceeds buffer bounds. offset=5, size=1, bufferLength=5"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=5, size=1, bufferLength=5"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "error": {
+          "name": "ReadBufferError",
+          "message": "Requested range exceeds buffered data. offset=5, size=1, bufferLength=5"
+        }
+      }
+    },
+    "codec-to-string": {
+      "async-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "async-blob": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-aligned": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "async-stream-64k": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-buffer": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-stream-1": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      },
+      "sync-stream-7": {
+        "recordCount": 0,
+        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "header": "3f580a7ea7d8d1e4",
+        "error": {
+          "name": "TypeError",
+          "message": "(engine message)"
+        }
+      }
+    }
+  },
+  "lifecycle": {
+    "async-buffer": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "async-blob": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "async-stream-1": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "async-stream-7": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "async-stream-aligned": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "async-stream-64k": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "sync-buffer": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "sync-stream-1": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    },
+    "sync-stream-7": {
+      "readTwice": [
+        600,
+        0
+      ],
+      "stopEarly": {
+        "again": 0,
+        "header": true
+      }
+    }
+  }
+}

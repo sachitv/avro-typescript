@@ -37,6 +37,21 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
       assertEquals(result, new Uint8Array([1, 2, 3]));
     });
 
+    it("reads across chunks from a source that reuses one buffer", async () => {
+      const chunk = new Uint8Array(2);
+      let next = 1;
+      const adapter = new ForwardOnlyStreamReadableBufferAdapter({
+        readNext: () => {
+          assert(next <= 4, "read more chunks than needed");
+          chunk.set([next++, next++]);
+          return Promise.resolve(chunk);
+        },
+        close: () => Promise.resolve(),
+      });
+
+      assertEquals(await adapter.read(0, 4), new Uint8Array([1, 2, 3, 4]));
+    });
+
     it("throws error for reading backwards", async () => {
       const chunks = [new Uint8Array([1, 2, 3, 4, 5])];
       let chunkIndex = 0;

@@ -54,7 +54,7 @@ describe("DeflateDecoder", () => {
     assertEquals(typeof decoder.decode, "function");
   });
 
-  it("handles error cases", () => {
+  it("handles error cases", async () => {
     if (typeof DecompressionStream === "undefined") {
       // Skip test if DecompressionStream is not available
       return;
@@ -70,8 +70,8 @@ describe("DeflateDecoder", () => {
       "decode should return a Promise",
     );
 
-    // The actual decompression may succeed or fail with invalid data
-    // We don't assert on the outcome, just that it returns a Promise
+    // The bytes are a truncated deflate stream.
+    await assertRejects(() => result, TypeError);
   });
 
   it("fails to decode garbage data", async () => {
