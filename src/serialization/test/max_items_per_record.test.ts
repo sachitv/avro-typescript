@@ -26,6 +26,8 @@ const NULL_MAP = { type: "map", values: "null" } as const;
 function fileBytes(schema: unknown, recordPayloads: number[][]): Uint8Array {
   const header = headerBytes([["avro.schema", JSON.stringify(schema)]]);
   const data = recordPayloads.flat();
+  // A block is its record count, its size in bytes, the records, and the sync
+  // marker.
   const block = [
     ...varint(recordPayloads.length),
     ...varint(data.length),
@@ -35,7 +37,12 @@ function fileBytes(schema: unknown, recordPayloads: number[][]): Uint8Array {
   return Uint8Array.from([...header, ...block]);
 }
 
-/** Bytes for blocks of `counts` nulls in one array, then its terminator. */
+/**
+ * An encoded array of nulls, with one block for each of `counts`.
+ *
+ * An array is a series of blocks, each a count followed by that many items, and
+ * ends with a count of 0. A null takes no bytes, so only the counts are left.
+ */
 function nullArrayBytes(...counts: number[]): number[] {
   return [...counts.flatMap((count) => varint(count)), 0];
 }
@@ -154,6 +161,8 @@ describe("maxItemsPerRecord", () => {
       type: "array",
       items: { type: "array", items: "null" },
     };
+    // The outer array: a count of 2, two inner arrays of 3 nulls, and the
+    // count of 0 that ends it. That is 2 outer items and 6 inner ones.
     const payload = [
       ...varint(2),
       ...nullArrayBytes(3),
@@ -169,6 +178,8 @@ describe("maxItemsPerRecord", () => {
   });
 
   it("counts map entries", async () => {
+    // A map is laid out like an array, with a key before each value. The values
+    // are nulls, so an entry is only its key.
     const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
     const payload = [...varint(3), ...entries, 0];
     const expected = [
@@ -195,8 +206,10 @@ describe("maxItemsPerRecord", () => {
         fields: [{ name: "tags", type: NULL_MAP }],
       },
     };
-    // Two records with two map entries each: 2 items and 4 entries.
+    // One map with 2 entries: the count, two keys with null values, and the 0
+    // that ends it.
     const map = [...varint(2), ...avroString("a"), ...avroString("b"), 0];
+    // An array of 2 records, each holding that map: 2 items and 4 entries.
     const bytes = fileBytes(schema, [[...varint(2), ...map, ...map, 0]]);
     const tags = new Map([["a", null], ["b", null]]);
     await assertBothRead(
@@ -234,6 +247,9 @@ describe("maxItemsPerRecord", () => {
   });
 
   it("counts negative, size-prefixed block counts", async () => {
+    // A block's count may be negative, and then the size of its items in bytes
+    // comes before them. Here: 4 nulls, taking 0 bytes, and the 0 that ends the
+    // array.
     const arrayPayload = [...varint(-4), ...varint(0), 0];
     await assertBothRead(fileBytes(NULL_ARRAY, [arrayPayload]), {
       maxItemsPerRecord: 4,
@@ -243,6 +259,7 @@ describe("maxItemsPerRecord", () => {
     }, 3);
 
     const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
+    // The same for a map: 3 entries, their size, the entries, and the final 0.
     const mapPayload = [
       ...varint(-3),
       ...varint(entries.length),
@@ -306,6 +323,8 @@ describe("maxItemsPerRecord", () => {
       name: "DropSizedArray",
       fields: [{ name: "keep", type: "int" }],
     };
+    // `items`: a block of 3 nulls with its size of 0 bytes, then the 0 that ends
+    // the array. `keep`: 7.
     const payload = [...varint(-3), ...varint(0), 0, ...varint(7)];
     await assertBothRead(fileBytes(writerSchema, [payload]), {
       readerSchema,
@@ -331,7 +350,8 @@ describe("maxItemsPerRecord", () => {
       name: "DropNested",
       fields: [{ name: "keep", type: "int" }],
     };
-    // Two arrays of 3 nulls: 2 outer items and 6 inner ones.
+    // Two arrays of 3 nulls: 2 outer items and 6 inner ones. In the records
+    // below, a 0 ends the outer array, and 7 is the value of `keep`.
     const inner = [...nullArrayBytes(3), ...nullArrayBytes(3)];
     const plain = fileBytes(writerSchema, [
       [...varint(2), ...inner, 0, ...varint(7)],
@@ -366,6 +386,8 @@ describe("maxItemsPerRecord", () => {
       fields: [{ name: "keep", type: "int" }],
     };
     const entries = ["a", "b", "c"].flatMap((key) => avroString(key));
+    // `entries`: a count of 3, the entries, and the 0 that ends the map.
+    // `keep`: 7.
     const plain = [...varint(3), ...entries, 0, ...varint(7)];
     await assertBothRead(fileBytes(writerSchema, [plain]), {
       readerSchema,
@@ -376,6 +398,7 @@ describe("maxItemsPerRecord", () => {
       maxItemsPerRecord: 2,
     }, 2);
 
+    // The same, with a negative count and the size of the entries in bytes.
     const sized = [
       ...varint(-3),
       ...varint(entries.length),
@@ -466,6 +489,7 @@ describe("maxItemsPerRecord", () => {
     // limit. Skipping needs only the size, so the 3 bytes need not be entries.
     const count = 2n ** 53n + 1n;
     const block = [...varint(-count), ...varint(3), 0xff, 0xff, 0xff];
+    // Then the 0 that ends the map, and 7 for `keep`.
     const payload = [...block, 0, ...varint(7)];
     const bytes = fileBytes(writerSchema, [payload]);
     await assertBothRead(bytes, { readerSchema }, [{ keep: 7 }]);
