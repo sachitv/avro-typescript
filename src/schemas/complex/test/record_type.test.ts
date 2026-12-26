@@ -13,6 +13,8 @@ import {
   SyncReadableTap,
   SyncWritableTap,
 } from "../../../serialization/tap_sync.ts";
+import { ArrayType } from "../array_type.ts";
+import { MapType } from "../map_type.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
 import { LongType } from "../../primitive/long_type.ts";
@@ -249,7 +251,7 @@ describe("RecordType", () => {
       // Invalid record without errorHook should return false
       assert(!type.check({ id: "not a number", name: "Ann" }));
 
-      // Invalid record with errorHook should return true (error handled)
+      // The hook reports the error; the record is still invalid.
       const errors: Array<{ path: string[]; value: unknown; schema: Type }> =
         [];
       const result = type.check(
@@ -258,11 +260,64 @@ describe("RecordType", () => {
           errors.push({ path, value, schema });
         },
       );
-      assert(result); // should return true when errorHook handles errors
+      assert(!result);
       assertEquals(errors.length, 1);
       assertEquals(errors[0].path, ["id"]);
       assertEquals(errors[0].value, "not a number");
       assert(errors[0].schema instanceof IntType); // schema is the field's type
+    });
+
+    it("reports every invalid field, nested ones included", () => {
+      const inner = createRecord({
+        name: "example.Inner",
+        fields: [{ name: "n", type: new IntType() }],
+      });
+      const type = createRecord({
+        name: "example.Outer",
+        fields: [
+          { name: "missing", type: new IntType() },
+          { name: "id", type: new IntType() },
+          { name: "ok", type: new IntType() },
+          { name: "inner", type: inner },
+        ],
+      });
+
+      const paths: string[][] = [];
+      const errorHook = (path: string[]) => {
+        paths.push(path);
+      };
+      const value = { id: "x", ok: 1, inner: { n: "y" } };
+      assertEquals(type.isValid(value, { errorHook }), false);
+      assertEquals(paths, [["missing"], ["id"], ["inner", "n"]]);
+    });
+
+    it("is invalid when only a record inside a field is", () => {
+      const inner = createRecord({
+        name: "example.Inner",
+        fields: [{ name: "n", type: new IntType() }],
+      });
+      const bad = { n: "y" };
+      const cases: [Type, unknown, string[]][] = [
+        [inner, bad, ["field", "n"]],
+        [new ArrayType({ items: inner }), [bad], ["field", "0", "n"]],
+        [
+          new MapType({ values: inner }),
+          new Map([["k", bad]]),
+          ["field", "k", "n"],
+        ],
+      ];
+      for (const [fieldType, value, expected] of cases) {
+        const type = createRecord({
+          name: "example.Outer",
+          fields: [{ name: "field", type: fieldType }],
+        });
+        const paths: string[][] = [];
+        const valid = type.check({ field: value }, (path) => {
+          paths.push(path);
+        });
+        assertEquals(valid, false);
+        assertEquals(paths, [expected]);
+      }
     });
 
     it("rejects non-record values in check", () => {
