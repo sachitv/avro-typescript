@@ -1,5 +1,5 @@
-import type { IStreamReadableBuffer } from "../../streams/streams.ts";
-import type { ISyncStreamReadableBuffer } from "../../streams/streams_sync.ts";
+import { ChunkSource } from "../../streams/chunk_source.ts";
+import { SyncChunkSource } from "../../streams/chunk_source_sync.ts";
 
 /** Bytes whose values are their offsets (mod 256). */
 export function fileBytes(length: number): Uint8Array<ArrayBuffer> {
@@ -19,11 +19,12 @@ export function split(bytes: Uint8Array, ...sizes: number[]): Uint8Array[] {
 }
 
 /** Serves `chunks` in order, counting `readNext` calls. */
-export class ListSource implements IStreamReadableBuffer {
+export class ListSource extends ChunkSource {
   calls = 0;
   #chunks: Uint8Array[];
 
   constructor(chunks: Uint8Array[]) {
+    super();
     this.#chunks = [...chunks];
   }
 
@@ -38,11 +39,12 @@ export class ListSource implements IStreamReadableBuffer {
 }
 
 /** Synchronous port of {@link ListSource}. */
-export class SyncListSource implements ISyncStreamReadableBuffer {
+export class SyncListSource extends SyncChunkSource {
   calls = 0;
   #chunks: Uint8Array[];
 
   constructor(chunks: Uint8Array[]) {
+    super();
     this.#chunks = [...chunks];
   }
 
@@ -61,10 +63,10 @@ export class SyncListSource implements ISyncStreamReadableBuffer {
 export function reusingSource(
   bytes: Uint8Array,
   size: number,
-): IStreamReadableBuffer {
+): ChunkSource {
   const buffer = new Uint8Array(size);
   let at = 0;
-  return {
+  return new class extends ChunkSource {
     readNext(): Promise<Uint8Array | undefined> {
       const chunk = bytes.subarray(at, at + size);
       at += chunk.length;
@@ -73,11 +75,12 @@ export function reusingSource(
       return Promise.resolve(
         chunk.length === 0 ? undefined : buffer.subarray(0, chunk.length),
       );
-    },
+    }
+
     close(): Promise<void> {
       return Promise.resolve();
-    },
-  };
+    }
+  }();
 }
 
 /**
@@ -87,17 +90,18 @@ export function reusingSource(
 export function syncReusingSource(
   bytes: Uint8Array,
   size: number,
-): ISyncStreamReadableBuffer {
+): SyncChunkSource {
   const buffer = new Uint8Array(size);
   let at = 0;
-  return {
+  return new class extends SyncChunkSource {
     readNext(): Uint8Array | undefined {
       const chunk = bytes.subarray(at, at + size);
       at += chunk.length;
       buffer.fill(0xee);
       buffer.set(chunk);
       return chunk.length === 0 ? undefined : buffer.subarray(0, chunk.length);
-    },
-    close(): void {},
-  };
+    }
+
+    close(): void {}
+  }();
 }

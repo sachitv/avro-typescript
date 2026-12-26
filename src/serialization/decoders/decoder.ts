@@ -10,6 +10,9 @@ export interface Decoder {
    * modified or transferred, and is only valid until the returned promise
    * settles.
    *
+   * Return a new array from each call if readers share this decoder. Decodes can
+   * overlap, so one that reuses its output may overwrite another's result.
+   *
    * @param compressedData The compressed data from the Avro file block
    * @returns Promise that resolves to the decompressed data
    */

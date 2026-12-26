@@ -7,7 +7,7 @@ import {
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import vm from "node:vm";
-import type { IStreamReadableBuffer } from "../../streams/streams.ts";
+import { ChunkSource } from "../../streams/chunk_source.ts";
 import { ForwardReader } from "../forward_reader.ts";
 import { fileBytes, ListSource, reusingSource, split } from "./fixtures.ts";
 
@@ -180,13 +180,16 @@ describe("ForwardReader", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       async readNext() {
         await gate;
         return fileBytes(4);
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     const reader = new ForwardReader(source);
 
     const first = reader.ensure(4);
@@ -204,7 +207,7 @@ describe("ForwardReader", () => {
 
   it("rejects an ensure made from inside the source's readNext", async () => {
     let inner: Promise<unknown> | undefined;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         inner = assertRejects(
           () => reader.ensure(4),
@@ -212,9 +215,12 @@ describe("ForwardReader", () => {
           "ensure called while already reading",
         );
         return Promise.resolve(fileBytes(4));
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     // readNext uses `reader`, which is declared below it. That works because the
     // constructor does not call readNext; only ensure does, once `reader` is set.
     const reader = new ForwardReader(source);
@@ -226,16 +232,19 @@ describe("ForwardReader", () => {
 
   it("allows ensure again after a read fails", async () => {
     let fail = true;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         if (fail) {
           fail = false;
           return Promise.reject(new TypeError("network"));
         }
         return Promise.resolve(fileBytes(2));
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     const reader = new ForwardReader(source);
 
     await assertRejects(() => reader.ensure(2), TypeError, "network");
@@ -284,16 +293,19 @@ describe("ForwardReader", () => {
 
   it("keeps the chunks that arrived before a read fails", async () => {
     let reads = 0;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         reads++;
         if (reads === 1) {
           return Promise.resolve(fileBytes(3));
         }
         return Promise.reject(new TypeError("network"));
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     const reader = new ForwardReader(source);
 
     // The first read delivers 3 bytes, then the second fails.
@@ -395,15 +407,20 @@ describe("ForwardReader", () => {
     // About 5.3 MB, over the 1 MiB cap, ending inside the last chunk.
     const total = chunkCount * chunk.length - 7;
     let served = 0;
-    const reader = new ForwardReader({
-      readNext() {
-        assert(served < chunkCount, "read past the range");
-        // One reused buffer, filled with the chunk's number (1, 2, ...).
-        chunk.fill(++served);
-        return Promise.resolve(chunk);
-      },
-      close: () => Promise.resolve(),
-    });
+    const reader = new ForwardReader(
+      new class extends ChunkSource {
+        readNext() {
+          assert(served < chunkCount, "read past the range");
+          // One reused buffer, filled with the chunk's number (1, 2, ...).
+          chunk.fill(++served);
+          return Promise.resolve(chunk);
+        }
+
+        close() {
+          return Promise.resolve();
+        }
+      }(),
+    );
 
     assertEquals(await reader.ensure(total), true);
 
@@ -424,16 +441,21 @@ describe("ForwardReader", () => {
 
   it("grows geometrically over the reservation cap", async () => {
     const buffers = new Set<ArrayBufferLike>();
-    const reader: ForwardReader = new ForwardReader({
-      readNext() {
-        assert(reader.length < 5_300_000, "read past the range");
-        // All held bytes are in the reader's buffer by now, so this records
-        // each buffer it grows through.
-        buffers.add(reader.peek(reader.length).buffer);
-        return Promise.resolve(new Uint8Array(100_000));
-      },
-      close: () => Promise.resolve(),
-    });
+    const reader: ForwardReader = new ForwardReader(
+      new class extends ChunkSource {
+        readNext() {
+          assert(reader.length < 5_300_000, "read past the range");
+          // All held bytes are in the reader's buffer by now, so this records
+          // each buffer it grows through.
+          buffers.add(reader.peek(reader.length).buffer);
+          return Promise.resolve(new Uint8Array(100_000));
+        }
+
+        close() {
+          return Promise.resolve();
+        }
+      }(),
+    );
     assertEquals(await reader.ensure(5_300_000), true);
     // Growing to fit each of the 53 chunks would use about 53 buffers.
     assert(buffers.size < 8, `${buffers.size} buffers`);
@@ -527,15 +549,18 @@ describe("ForwardReader", () => {
     });
     const bytes = fileBytes(30);
     const chunks = split(bytes, 10, 10);
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       async readNext() {
         if (chunks.length === 2) {
           await gate;
         }
         return chunks.shift();
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     const reader = new ForwardReader(source);
     await reader.ensure(10);
 
@@ -570,7 +595,7 @@ describe("ForwardReader", () => {
     const mib = 1024 * 1024;
     const chunkSize = 64 * 1024;
     let reads = 0;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         reads++;
         // 3 MiB is 48 chunks, plus the read that failed.
@@ -579,9 +604,12 @@ describe("ForwardReader", () => {
           return Promise.reject(new TypeError("network"));
         }
         return Promise.resolve(new Uint8Array(chunkSize).fill(reads));
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     const reader = new ForwardReader(source);
     await assertRejects(() => reader.ensure(10 * mib), TypeError, "network");
 
@@ -614,18 +642,111 @@ describe("ForwardReader", () => {
     }
   });
 
-  it("refuses a source that already has a reader", async () => {
+  it("refuses a source that is locked by another reader", async () => {
     const source = new ListSource([fileBytes(4)]);
     const reader = new ForwardReader(source);
 
     assertThrows(
       () => new ForwardReader(source),
       Error,
-      "This source already has a reader",
+      "This source is locked by another reader",
     );
 
     // The first reader still works.
     assertEquals(await reader.ensure(4), true);
     assertEquals(reader.peek(4), fileBytes(4));
+  });
+
+  it("frees its source for another reader when released", async () => {
+    const source = new ListSource(split(fileBytes(12), 4, 4));
+    const first = new ForwardReader(source);
+    await first.ensure(6);
+    first.consume(1);
+
+    first.releaseLock();
+    first.releaseLock();
+
+    // The first reader is finished, and dropped the 7 bytes it still held.
+    assertEquals([first.offset, first.length], [1, 0]);
+    await assertRejects(() => first.ensure(0), Error, "This reader was closed");
+    // The next reader starts at the source's next chunk.
+    const second = new ForwardReader(source);
+    assertEquals(await second.ensure(4), true);
+    assertEquals(second.peek(4), fileBytes(12).subarray(8));
+    // Releasing the first again must not unlock the second.
+    first.releaseLock();
+    assertThrows(() => new ForwardReader(source), Error, "locked");
+  });
+
+  it("stays locked until a read in progress has finished", async () => {
+    let release!: () => void;
+    // Holds the read until the test has released the lock.
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const source: ChunkSource = new class extends ChunkSource {
+      async readNext() {
+        await gate;
+        return fileBytes(4);
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
+    const first = new ForwardReader(source);
+    const pending = first.ensure(4);
+
+    first.releaseLock();
+
+    assertThrows(() => new ForwardReader(source), Error, "locked");
+    release();
+    await assertRejects(() => pending, Error, "This reader was closed");
+    assertEquals(first.length, 0);
+    new ForwardReader(source);
+  });
+
+  it("refuses to show bytes once released", () => {
+    const reader = new ForwardReader(new ListSource([]));
+    reader.releaseLock();
+    assertThrows(() => reader.peek(0), Error, "This reader was closed");
+  });
+
+  it("reports being closed even if the source's own unlock fails", async () => {
+    const source = new class extends ListSource {
+      override lock(): () => void {
+        return () => {
+          throw new Error("unlock failure");
+        };
+      }
+    }([fileBytes(4)]);
+    const reader = new ForwardReader(source);
+    const pending = reader.ensure(4);
+
+    // Unlocks once the read in progress has finished.
+    reader.releaseLock();
+
+    await assertRejects(() => pending, Error, "This reader was closed");
+  });
+
+  it("reports being closed when that made the read fail", async () => {
+    const source: ChunkSource = new class extends ChunkSource {
+      readNext() {
+        reader.releaseLock();
+        return Promise.reject(new Error("aborted"));
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
+    const reader = new ForwardReader(source);
+
+    await assertRejects(
+      () => reader.ensure(1),
+      Error,
+      "This reader was closed",
+    );
+    new ForwardReader(source);
   });
 });

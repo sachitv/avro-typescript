@@ -4,6 +4,7 @@
  * errors for files that are cut short or malformed.
  */
 import {
+  assert,
   assertEquals,
   assertInstanceOf,
   assertRejects,
@@ -31,8 +32,12 @@ import {
 } from "../container/test/container_fixtures.ts";
 import { chunksFromBytes } from "../internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "../internal/chunk_sources_sync.ts";
-import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import { ChunkSource } from "../streams/chunk_source.ts";
+import { SyncChunkSource } from "../streams/chunk_source_sync.ts";
 import { reusingSource, syncReusingSource } from "../internal/test/fixtures.ts";
+
+/** Metadata naming a codec that a test supplies the decoder for. */
+const CUSTOM_CODEC: [string, string][] = [["avro.codec", "custom"]];
 
 type Limits = Pick<AvroFileParserOptions, "maxHeaderBytes" | "maxBlockBytes">;
 
@@ -102,7 +107,7 @@ function booleanBlock(values: boolean[]): number[] {
 }
 
 /** A chunk source fed by hand, like a stream whose producer pauses. */
-class ManualSource implements IStreamReadableBuffer {
+class ManualSource extends ChunkSource {
   #ready: (Uint8Array | undefined | Error)[] = [];
   #waiting: (() => void) | undefined;
 
@@ -319,6 +324,232 @@ describe("file parsers and the container", () => {
     assertEquals(
       Array.from(new SyncAvroFileParser(syncSource).iterRecords()),
       [true, false],
+    );
+  });
+
+  it("free their source for another parser when released", async () => {
+    const bytes = booleanFile([booleanBlock([true]), booleanBlock([false])]);
+    const source = chunksFromBytes(bytes);
+    const syncSource = syncChunksFromBytes(bytes);
+    const parser = new AvroFileParser(source);
+    const syncParser = new SyncAvroFileParser(syncSource);
+    assertThrows(() => new AvroFileParser(source), Error, "locked");
+    assertThrows(() => new SyncAvroFileParser(syncSource), Error, "locked");
+
+    parser.releaseLock();
+    syncParser.releaseLock();
+
+    new AvroFileParser(source);
+    new SyncAvroFileParser(syncSource);
+    await assertRejects(() => collect(parser), Error, "was closed");
+    assertThrows(
+      () => Array.from(syncParser.iterRecords()),
+      Error,
+      "was closed",
+    );
+  });
+
+  for (const outcome of ["succeeds", "rejects"]) {
+    it(`free the source while a released decoder ${outcome}`, async () => {
+      const bytes = booleanFile([booleanBlock([false])], CUSTOM_CODEC);
+      // One chunk, so that the block is a view of the source's buffer.
+      const source = reusingSource(bytes, bytes.length);
+      const decoding = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      let input!: Uint8Array;
+      const parser = new AvroFileParser(source, {
+        decoders: {
+          custom: {
+            async decode(data) {
+              input = data;
+              decoding.resolve();
+              await gate.promise;
+              if (outcome === "rejects") {
+                throw new Error("bad data");
+              }
+              return data;
+            },
+          },
+        },
+      });
+      const pending = assertRejects(
+        () => parser.iterRecords().next(),
+        Error,
+        "was closed",
+      );
+      await decoding.promise;
+
+      parser.releaseLock();
+      parser.releaseLock();
+
+      new AvroFileParser(source);
+      // Overwrites the source's buffer, but not what the decoder was given: the
+      // block's one record, `false`.
+      await source.readNext();
+      assertEquals(input, Uint8Array.of(0));
+      gate.resolve();
+      await pending;
+      // The released parser must not unlock the next one.
+      parser.releaseLock();
+      assertThrows(() => new AvroFileParser(source), Error, "locked");
+    });
+  }
+
+  it("free the source when a decoder releases it and then throws", async () => {
+    const bytes = booleanFile([booleanBlock([false])], CUSTOM_CODEC);
+    const source = chunksFromBytes(bytes);
+    const parser: AvroFileParser = new AvroFileParser(source, {
+      decoders: {
+        custom: {
+          decode() {
+            parser.releaseLock();
+            throw new Error("bad data");
+          },
+        },
+      },
+    });
+
+    await assertRejects(() => collect(parser), Error, "was closed");
+
+    new AvroFileParser(source);
+  });
+
+  it("fail with the closed error wherever a read is released", async () => {
+    const bytes = booleanFile([booleanBlock([false])]);
+    const closed = "This reader was closed and cannot read any more";
+    // Releases after 0, 1, 2, ... microtasks, to hit every point in the read,
+    // with the header still to be read and already read, and with a file that
+    // is whole and one that is cut short.
+    const cases = [
+      { end: bytes.length, chunkSize: bytes.length, expected: false },
+      { end: bytes.length, chunkSize: 7, expected: false },
+      {
+        end: bytes.length - 1,
+        chunkSize: 7,
+        expected: `data ends at offset ${bytes.length - 1}`,
+      },
+    ];
+    for (const { end, chunkSize, expected } of cases) {
+      for (const readHeader of [true, false]) {
+        for (let ticks = 0; ticks < 60; ticks++) {
+          const source = reusingSource(bytes.subarray(0, end), chunkSize);
+          const parser = new AvroFileParser(source);
+          if (readHeader) {
+            await parser.getHeader();
+          }
+          const next = parser.iterRecords().next();
+          const released = (async () => {
+            for (let i = 0; i < ticks; i++) {
+              await null;
+            }
+            parser.releaseLock();
+            try {
+              new AvroFileParser(source).releaseLock();
+            } catch {
+              return; // Still locked, so nothing can overwrite the chunk.
+            }
+            // Overwrites the buffer, as the next parser's first read would.
+            await source.readNext();
+          })();
+          const result = await next.then(
+            ({ value }) => value,
+            (error: Error) => error.message,
+          );
+          await released;
+          assert(
+            result === closed || result === expected ||
+              String(result).includes(`${expected}, inside`),
+            `after ${ticks} ticks: ${result}`,
+          );
+        }
+      }
+    }
+  });
+
+  // Each file has one block: its record count, its size in bytes, the booleans,
+  // and the sync marker. The second has a byte left over after its only record,
+  // which a released parser never reports.
+  for (const block of [[true, false], [true]]) {
+    const extra = block.length === 1 ? [0] : [];
+    const data = [...block.map(Number), ...extra];
+    const bytes = booleanFile([[
+      ...varint(block.length),
+      ...varint(data.length),
+      ...data,
+      ...SYNC,
+    ]]);
+
+    it(`stop at the next record of ${block.length} once released`, async () => {
+      const parser = new AvroFileParser(bytes);
+      const records = parser.iterRecords();
+      assertEquals(await records.next(), { done: false, value: true });
+      parser.releaseLock();
+      await assertRejects(() => records.next(), Error, "was closed");
+
+      const syncParser = new SyncAvroFileParser(bytes);
+      const syncRecords = syncParser.iterRecords();
+      assertEquals(syncRecords.next(), { done: false, value: true });
+      syncParser.releaseLock();
+      assertThrows(() => syncRecords.next(), Error, "was closed");
+    });
+  }
+
+  for (const outcome of ["returns", "throws"]) {
+    it(`free the source while a released sync decoder ${outcome}`, () => {
+      const bytes = booleanFile([booleanBlock([false])], CUSTOM_CODEC);
+      // One chunk, so that the block is a view of the source's buffer.
+      const source = syncReusingSource(bytes, bytes.length);
+      let input!: Uint8Array;
+      const parser: SyncAvroFileParser = new SyncAvroFileParser(source, {
+        decoders: {
+          custom: {
+            decode(data) {
+              input = data;
+              parser.releaseLock();
+              parser.releaseLock();
+              new SyncAvroFileParser(source);
+              // Overwrites the source's buffer.
+              source.readNext();
+              if (outcome === "throws") {
+                throw new Error("bad data");
+              }
+              return data;
+            },
+          },
+        },
+      });
+
+      assertThrows(
+        () => parser.iterRecords().next(),
+        Error,
+        "was closed",
+      );
+      // The decoder's input was not overwritten: the block's one record, `false`.
+      assertEquals(input, Uint8Array.of(0));
+      // The released parser must not unlock the next one.
+      parser.releaseLock();
+      assertThrows(() => new SyncAvroFileParser(source), Error, "locked");
+    });
+  }
+
+  it("report being released rather than a reader schema problem", async () => {
+    const bytes = booleanFile([booleanBlock([false])]);
+    // A boolean cannot be read as a string.
+    const options = { readerSchema: "string" };
+    const parser = new AvroFileParser(bytes, options);
+    const syncParser = new SyncAvroFileParser(bytes, options);
+    // Reads the header, which is then cached.
+    await parser.getHeader();
+    syncParser.getHeader();
+
+    parser.releaseLock();
+    syncParser.releaseLock();
+
+    await assertRejects(() => collect(parser), Error, "was closed");
+    assertThrows(
+      () => Array.from(syncParser.iterRecords()),
+      Error,
+      "was closed",
     );
   });
 
@@ -551,6 +782,38 @@ describe("file parsers and the container", () => {
     assertEquals(values, [1, 11, 2, 12]);
   });
 
+  it("read correctly when overlapping decodes share one output", async () => {
+    // A file with one block of one boolean, encoded in one byte.
+    const file = (value: boolean) =>
+      booleanFile([booleanBlock([value])], CUSTOM_CODEC);
+    // Returned by every call, so each decode overwrites the one before it.
+    const output = new Uint8Array(1);
+    const gates = [0, 1].map(() => Promise.withResolvers<void>());
+    let calls = 0;
+    const custom = {
+      async decode(data: Uint8Array) {
+        await gates[calls++].promise;
+        output.set(data);
+        return output;
+      },
+    };
+    const reads = [false, true].map((value) =>
+      collect(new AvroFileParser(file(value), { decoders: { custom } }))
+    );
+    // Waits for both decodes to start.
+    while (calls < 2) {
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+
+    // The second decode finishes right behind the first, two microtasks later.
+    gates[0].resolve();
+    await null;
+    await null;
+    gates[1].resolve();
+
+    assertEquals(await Promise.all(reads), [[false], [true]]);
+  });
+
   it("copy header values, even from a Node Buffer", async () => {
     const bytes = Buffer.from(booleanFile([], [["note", "hi"]]));
     const headers = [
@@ -568,7 +831,7 @@ describe("file parsers and the container", () => {
     const blocks = 20;
     let served = 0;
     let read = 0;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         // Chunk 0 is the header; chunk n + 1 is block n, of two records.
         assertEquals(read, Math.max(0, served - 1) * 2);
@@ -576,9 +839,12 @@ describe("file parsers and the container", () => {
           ? booleanFile([])
           : Uint8Array.from(booleanBlock([true, false]));
         return Promise.resolve(served++ <= blocks ? chunk : undefined);
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     for await (const _ of new AvroFileParser(source).iterRecords()) {
       read++;
     }
@@ -608,14 +874,19 @@ describe("a source that fails once", () => {
       for (let failAt = 0; failAt < reads; failAt++) {
         const chunks = chunksFromBytes(bytes, chunkSize);
         const check = failOnce(failAt);
-        const parser = new AvroFileParser({
-          // deno-lint-ignore require-await
-          readNext: async () => {
-            check();
-            return chunks.readNext();
-          },
-          close: () => chunks.close(),
-        });
+        const parser = new AvroFileParser(
+          new class extends ChunkSource {
+            // deno-lint-ignore require-await
+            async readNext() {
+              check();
+              return chunks.readNext();
+            }
+
+            close() {
+              return chunks.close();
+            }
+          }(),
+        );
         const read: unknown[] = [];
         const readOn = async () => {
           for await (const record of parser.iterRecords()) {
@@ -634,13 +905,18 @@ describe("a source that fails once", () => {
       for (let failAt = 0; failAt < reads; failAt++) {
         const chunks = syncChunksFromBytes(bytes, chunkSize);
         const check = failOnce(failAt);
-        const parser = new SyncAvroFileParser({
-          readNext: () => {
-            check();
-            return chunks.readNext();
-          },
-          close: () => chunks.close(),
-        });
+        const parser = new SyncAvroFileParser(
+          new class extends SyncChunkSource {
+            readNext() {
+              check();
+              return chunks.readNext();
+            }
+
+            close() {
+              return chunks.close();
+            }
+          }(),
+        );
         const read: unknown[] = [];
         const readOn = () => {
           for (const record of parser.iterRecords()) {
@@ -657,7 +933,7 @@ describe("a source that fails once", () => {
   }
 });
 
-it("a decoder that detaches its input does not end the file early", async () => {
+it("a decoder that detaches its input does not affect the rest of the file", async () => {
   const header = headerBytes([
     ["avro.schema", '"boolean"'],
     ["avro.codec", "custom"],
@@ -666,6 +942,7 @@ it("a decoder that detaches its input does not end the file early", async () => 
   const bytes = Uint8Array.from([...header, ...block, ...block]);
   // The first chunk ends exactly where the first block does.
   const chunkSize = header.length + block.length;
+  // Each decoder has its own copy of the block, so the chunk stays readable.
   const decode = (data: Uint8Array) => {
     const copy = data.slice();
     structuredClone(data.buffer, { transfer: [data.buffer as ArrayBuffer] });
@@ -676,16 +953,12 @@ it("a decoder that detaches its input does not end the file early", async () => 
     // deno-lint-ignore require-await
     decoders: { custom: { decode: async (data) => decode(data) } },
   });
-  const records = parser.iterRecords();
-  assertEquals((await records.next()).value, true);
-  await assertRejects(() => records.next(), TypeError);
+  assertEquals(await collect(parser), [true, true]);
   const sync = new SyncAvroFileParser(
     syncChunksFromBytes(bytes.slice(), chunkSize),
     { decoders: { custom: { decode } } },
   );
-  const syncRecords = sync.iterRecords();
-  assertEquals(syncRecords.next().value, true);
-  assertThrows(() => syncRecords.next(), TypeError);
+  assertEquals(Array.from(sync.iterRecords()), [true, true]);
 });
 
 it("refuses a decoder result that is not a Uint8Array", async () => {

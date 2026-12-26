@@ -1,19 +1,18 @@
 // Example: synchronously read an Avro file using the SyncAvroReader and a Deno FsFile.
 import { SyncAvroReader } from "../src/avro_reader_sync.ts";
-import type {
-  ISyncStreamReadableBuffer,
-} from "../src/serialization/streams/streams_sync.ts";
+import { SyncChunkSource } from "../src/serialization/streams/chunk_source_sync.ts";
 
 /**
  * Minimal synchronous stream reader backed by a Deno.FsFile.
- * It implements the ISyncStreamReadableBuffer interface expected by SyncAvroReader.
+ * It extends SyncChunkSource, which SyncAvroReader needs to lock its input.
  */
-class FsSyncStreamReader implements ISyncStreamReadableBuffer {
+class FsSyncStreamReader extends SyncChunkSource {
   #file: Deno.FsFile;
   #chunkSize: number;
   #closed = false;
 
   constructor(path: string, chunkSize = 1024) {
+    super();
     this.#file = Deno.openSync(path, { read: true });
     this.#chunkSize = chunkSize;
   }

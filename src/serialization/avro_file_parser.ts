@@ -4,6 +4,7 @@ import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import type { Decoder, DecoderRegistry } from "./decoders/decoder.ts";
 import { DeflateDecoder } from "./decoders/deflate_decoder.ts";
 import { NullDecoder } from "./decoders/null_decoder.ts";
+import { IsolatedDecoder } from "./decoders/isolated_decoder.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "./avro_constants.ts";
 import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
 import {
@@ -27,9 +28,8 @@ import {
 import { HeaderParser } from "./container/parse_header.ts";
 import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
-import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
-import type { IStreamReadableBuffer } from "./streams/streams.ts";
+import type { ILockableStreamReadableBuffer } from "./streams/streams.ts";
 
 // Re-export types for backward compatibility
 export type { Decoder, DecoderRegistry };
@@ -99,10 +99,11 @@ export class AvroFileParser {
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
    * @throws RangeError when a limit is not a positive safe integer.
-   * @throws Error when a parser was already created for the same chunk source.
+   * @throws Error when the chunk source is locked by another parser; see
+   * {@link AvroFileParser.releaseLock}.
    */
   public constructor(
-    source: ArrayBuffer | Uint8Array | IStreamReadableBuffer,
+    source: ArrayBuffer | Uint8Array | ILockableStreamReadableBuffer,
     options?: AvroFileParserOptions,
   ) {
     this.#headerParser = new HeaderParser(options);
@@ -121,7 +122,11 @@ export class AvroFileParser {
     };
     const customDecoders = options?.decoders ?? {};
     assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
-    this.#decoders = { ...customDecoders };
+    this.#decoders = Object.fromEntries(
+      Object.entries(customDecoders).map((
+        [codec, decoder],
+      ) => [codec, new IsolatedDecoder(decoder)]),
+    );
 
     // Last, so that options refused above leave the source free to use again.
     this.#reader = new ForwardReader(toChunks(source));
@@ -161,19 +166,19 @@ export class AvroFileParser {
    */
   public async *iterRecords(): AsyncIterableIterator<unknown> {
     const { schemaType, sync, decoder } = await this.#readHeader();
-    const resolver = this.#getResolver(schemaType);
     const reader = this.#reader;
+    // First, so that a closed parser does not report a reader schema problem.
+    reader.assertNotReleased();
+    const resolver = this.#getResolver(schemaType);
 
     while (await reader.ensure(1)) {
       const { offset, count, data } = await this.#readBlock(sync, decoder);
       // The whole block is in memory, so decode it synchronously; awaiting
       // per byte here would only add microtask overhead.
-      //
-      // Copied because records are read from it later: bytes values are views of
-      // it, and a decoder may reuse the array it returned.
-      const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
+      const recordTap = new DirectSyncReadableTap(data);
 
       for (let i = 0; i < count; i++) {
+        reader.assertNotReleased();
         if (this.#maxItemsPerRecord !== undefined) {
           recordTap.limitItems(this.#maxItemsPerRecord);
         }
@@ -181,6 +186,7 @@ export class AvroFileParser {
           ? resolver.readSync(recordTap)
           : schemaType.readSync(recordTap);
       }
+      reader.assertNotReleased();
       if (recordTap.canReadMore()) {
         throw new InvalidBlockError(
           offset,
@@ -191,7 +197,23 @@ export class AvroFileParser {
   }
 
   /**
-   * Reads, validates, and decodes the block at the reader's current offset.
+   * Gives up the source, so that another parser can read it. This parser cannot
+   * read any more of the file. It has usually read past the last record it
+   * returned, so a chunk source must be back at its start before it is used
+   * again. Does not close the source.
+   *
+   * Later calls for records throw, even partway through a decoded block, but an
+   * iterator that had already finished stays finished. A read or decode in
+   * progress fails. The source is unlocked at once, or once a read in progress
+   * has finished.
+   */
+  public releaseLock(): void {
+    this.#reader.releaseLock();
+  }
+
+  /**
+   * Reads, validates, and decodes the block at the reader's current offset. The
+   * data is the block's own, as records read from it later may be views of it.
    */
   async #readBlock(
     sync: Uint8Array,
@@ -215,12 +237,13 @@ export class AvroFileParser {
       throw new SyncMismatchError(blockOffset);
     }
 
-    const data = await decoder.decode(
-      block.subarray(head.headLength, dataEnd),
-    );
-    // Copying anything else could make zeros, which would read as records.
-    if (!isUint8Array(data)) {
-      throw new TypeError("The decoder must return a Uint8Array");
+    let data: Uint8Array;
+    try {
+      data = await decoder.decode(block.subarray(head.headLength, dataEnd));
+    } finally {
+      // If the reader was closed meanwhile, that is what to report, whether the
+      // decoder succeeded or failed.
+      reader.assertNotReleased();
     }
     return { offset: blockOffset, count: head.count, data };
   }
@@ -291,6 +314,8 @@ export class AvroFileParser {
 
   /** The error for a source that ended inside `section`. */
   #truncated(section: string): TruncatedFileError {
+    // A release drops the bytes that say where the source ended.
+    this.#reader.assertNotReleased();
     const end = this.#reader.offset + this.#reader.length;
     return new TruncatedFileError(end, section);
   }
@@ -312,7 +337,7 @@ export class AvroFileParser {
 
 /** Serves in-memory bytes as one chunk; chunk sources pass through. */
 function toChunks(
-  source: ArrayBuffer | Uint8Array | IStreamReadableBuffer,
-): IStreamReadableBuffer {
+  source: ArrayBuffer | Uint8Array | ILockableStreamReadableBuffer,
+): ILockableStreamReadableBuffer {
   return "readNext" in source ? source : chunksFromBytes(viewBytes(source));
 }

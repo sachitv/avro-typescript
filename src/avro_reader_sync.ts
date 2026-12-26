@@ -10,7 +10,7 @@ import type { ContainerLimits } from "./serialization/container/limits.ts";
 import { viewBytes } from "./serialization/internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./serialization/internal/chunk_sources_sync.ts";
 import type {
-  ISyncStreamReadableBuffer,
+  ISyncLockableStreamReadableBuffer,
 } from "./serialization/streams/streams_sync.ts";
 
 /**
@@ -44,7 +44,11 @@ export type SyncFromStreamOptions = SyncReaderSchemaOptions;
 export interface SyncAvroReaderInstance {
   /** Returns the parsed Avro file header. */
   getHeader(): ParsedAvroHeader;
-  /** Closes the reader and releases any resources. */
+  /**
+   * Closes the reader and releases any resources. A closed reader returns no
+   * more records: reading on throws, unless the iterator had already finished,
+   * by reaching the end or by leaving a loop early. It then stays finished.
+   */
   close(): void;
   /**
    * Returns an iterator over the Avro records. Every call returns
@@ -94,11 +98,23 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   #parser: SyncAvroFileParser;
   #records: SyncRecordIterator;
   #closeHook?: () => void;
+  #release?: () => void;
+  #closed = false;
 
-  constructor(parser: SyncAvroFileParser, closeHook?: () => void) {
+  /**
+   * @param parser The parser to read with.
+   * @param closeHook The caller's close hook.
+   * @param release Closes the input stream. Runs before the close hook.
+   */
+  constructor(
+    parser: SyncAvroFileParser,
+    closeHook?: () => void,
+    release?: () => void,
+  ) {
     this.#parser = parser;
     this.#records = new SyncRecordIterator(parser.iterRecords());
     this.#closeHook = closeHook;
+    this.#release = release;
   }
 
   public getHeader(): ParsedAvroHeader {
@@ -110,15 +126,24 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   }
 
   public close(): void {
-    const hook = this.#closeHook;
-    this.#closeHook = undefined;
-    if (!hook) {
+    if (this.#closed) {
       return;
     }
-    try {
-      hook();
-    } catch {
-      // Ignore close hook errors to keep shutdown best-effort.
+    // Set before the hook runs, in case the hook calls close().
+    this.#closed = true;
+    const steps = [
+      this.#release,
+      () => this.#parser.releaseLock(),
+      this.#closeHook,
+    ];
+    this.#release = undefined;
+    this.#closeHook = undefined;
+    for (const step of steps) {
+      try {
+        step?.();
+      } catch {
+        // The rest of closing still has to happen.
+      }
     }
   }
 }
@@ -147,24 +172,26 @@ export class SyncAvroReader {
   /**
    * Creates a reader from a synchronous stream buffer. The stream is read
    * forward and only the current block is kept, plus the rest of the chunk it
-   * ends in. Closing the reader closes the stream, before `closeHook` runs.
+   * ends in. The reader locks the stream, so no other reader can use it until
+   * this one is closed.
    *
-   * Each reader needs its own stream object, even after an earlier reader is
-   * closed. To read the data again, create a new one rather than rewinding it.
+   * Closing the reader closes the stream, unlocks it, then runs `closeHook`,
+   * even if one of these fails. Closing from inside `readNext()` runs the hook
+   * before the stream is unlocked. To read the same stream object again, return
+   * it to its start first: the closed reader has usually read past the last
+   * record it returned.
    *
-   * @throws Error when a reader was already created for `stream`.
+   * @throws Error when `stream` is locked by another reader.
    */
   public static fromStream(
-    stream: ISyncStreamReadableBuffer,
+    stream: ISyncLockableStreamReadableBuffer,
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
     const closeHook = options?.closeHook?.bind(options);
     return new SyncAvroReaderInstanceImpl(
       new SyncAvroFileParser(stream, options),
-      () => {
-        stream.close();
-        closeHook?.();
-      },
+      closeHook,
+      () => stream.close(),
     );
   }
 }

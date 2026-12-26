@@ -3,6 +3,23 @@ import { describe, it } from "@std/testing/bdd";
 import { DeflateDecoder } from "../deflate_decoder.ts";
 
 describe("DeflateDecoder", () => {
+  it("is not affected by changes to its input while it runs", async () => {
+    const text = new TextEncoder().encode("some text");
+    const compressed = new Uint8Array(
+      await new Response(
+        new Blob([text]).stream().pipeThrough(
+          new CompressionStream("deflate-raw"),
+        ),
+      ).arrayBuffer(),
+    );
+
+    const decoding = new DeflateDecoder().decode(compressed);
+    // As the source's next reader may do once this one is closed.
+    compressed.fill(0);
+
+    assertEquals(await decoding, text);
+  });
+
   it("requires DecompressionStream API", async () => {
     const decoder = new DeflateDecoder();
 

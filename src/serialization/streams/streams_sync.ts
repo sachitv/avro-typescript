@@ -24,6 +24,22 @@ export interface ISyncStreamReadableBuffer {
 }
 
 /**
+ * A readable buffer that one reader at a time can lock. The container readers
+ * need this, since each chunk is served only once. Extend `SyncChunkSource` to
+ * get the locking, rather than writing it yourself.
+ */
+export interface ISyncLockableStreamReadableBuffer
+  extends ISyncStreamReadableBuffer {
+  /**
+   * Locks this source for one reader.
+   * @returns A function that unlocks it. Calling it again must do nothing, even
+   * if another reader has locked the source since.
+   * @throws Error when the source is already locked.
+   */
+  lock(): () => void;
+}
+
+/**
  * Interface describing a writable buffer backed by a synchronous stream-like sink.
  * This provides sequential writing capabilities.
  */

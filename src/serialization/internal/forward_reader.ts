@@ -6,8 +6,8 @@
  * block in order, and a block's bytes are not needed once it is decoded. So a
  * reader only has to hold the current block and whatever part of the next
  * chunk has already arrived. `ForwardReader` pulls whole chunks from an
- * {@link IStreamReadableBuffer} until the caller has the bytes it asked for,
- * and drops them once consumed.
+ * {@link ILockableStreamReadableBuffer} until the caller has the bytes
+ * it asked for, and drops them once consumed.
  *
  * It never guesses how much to read and never reads past what it needs by more
  * than the chunk it is in: the source decides chunk sizes, and the end of the
@@ -28,7 +28,7 @@
  * @module
  */
 
-import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import type { ILockableStreamReadableBuffer } from "../streams/streams.ts";
 import { isUint8Array } from "./is_uint8_array.ts";
 
 const EMPTY = new Uint8Array(0);
@@ -40,12 +40,12 @@ const EMPTY = new Uint8Array(0);
  */
 const MAX_RESERVED_BYTES = 1024 * 1024;
 
-/** Sources that a reader was created for; weak, so it does not keep them. */
-const CLAIMED_SOURCES = new WeakSet<IStreamReadableBuffer>();
-
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class ForwardReader {
-  #source: IStreamReadableBuffer;
+  // Both dropped once unlocked, so a finished reader does not keep the source
+  // alive.
+  #source: ILockableStreamReadableBuffer | undefined;
+  #unlock: (() => void) | undefined;
   /** Bytes kept from earlier chunks: `#owned[#ownedStart, #ownedEnd)`. */
   #owned: Uint8Array = EMPTY;
   #ownedStart = 0;
@@ -58,22 +58,18 @@ export class ForwardReader {
   #offset = 0;
   #eof = false;
   #reading = false;
+  #released = false;
 
   /**
-   * Creates a reader positioned at the start of `source`. The caller keeps
-   * ownership of `source` and closes it, but must not read from it or give it
-   * to another reader, since each chunk is served only once.
+   * Creates a reader positioned at the start of `source`, and locks `source`
+   * until {@link ForwardReader.releaseLock}, since each chunk is served only once.
+   * The caller keeps ownership of `source` and closes it, but must not read
+   * from it while it is locked.
    * @param source The chunk source to read.
-   * @throws Error when a reader was already created for `source`, even if that
-   * reader is finished. To read the data again, create a new source object.
+   * @throws Error when `source` is locked by another reader.
    */
-  constructor(source: IStreamReadableBuffer) {
-    if (CLAIMED_SOURCES.has(source)) {
-      throw new Error(
-        "This source already has a reader; each chunk can be read only once",
-      );
-    }
-    CLAIMED_SOURCES.add(source);
+  constructor(source: ILockableStreamReadableBuffer) {
+    this.#unlock = source.lock();
     this.#source = source;
   }
 
@@ -100,22 +96,28 @@ export class ForwardReader {
    * `Uint8Array` or `undefined`.
    * @throws Error when called while another `ensure` is still reading; the
    * reader has a single consumer.
+   * @throws Error when the lock on the source was released, before the read or
+   * during it; this replaces any error from the source.
    */
   async ensure(minLength: number): Promise<boolean> {
     assertByteCount("ensure", minLength);
     if (this.#reading) {
       throw new Error("ForwardReader: ensure called while already reading");
     }
+    this.assertNotReleased();
     this.#reading = true;
     try {
       while (this.length < minLength && !this.#eof) {
         // The source may overwrite the chunk once it is asked for another.
         this.#own(this.length, minLength);
-        const chunk = await this.#source.readNext();
+        const chunk = await this.#source!.readNext();
+        if (chunk !== undefined) {
+          assertChunk(chunk);
+        }
+        this.assertNotReleased();
         if (chunk === undefined) {
           this.#eof = true;
         } else {
-          assertChunk(chunk);
           this.#chunk = chunk;
           this.#chunkStart = 0;
         }
@@ -123,6 +125,13 @@ export class ForwardReader {
       return this.length >= minLength;
     } finally {
       this.#reading = false;
+      try {
+        this.#unlockIfReleased();
+      } finally {
+        // Closing can make the read in progress or the unlock fail. That the
+        // reader was closed is what the caller needs to know.
+        this.assertNotReleased();
+      }
     }
   }
 
@@ -136,9 +145,12 @@ export class ForwardReader {
    * {@link ForwardReader.length}.
    * @throws RangeError when `length` is not a non-negative integer or is more
    * than is unconsumed.
+   * @throws Error when the lock on the source was released.
    */
   peek(length: number): Uint8Array {
     assertByteCount("peek", length);
+    // It may have been released since the `ensure` that read these bytes.
+    this.assertNotReleased();
     if (length > this.length) {
       throw new RangeError(
         `peek(${length}) outside the ${this.length} unconsumed bytes`,
@@ -173,12 +185,54 @@ export class ForwardReader {
       this.#ownedStart += length;
       return;
     }
-    // A new buffer is used next time, so views of this one stay valid.
+    this.#dropOwned();
+    this.#advanceChunk(length - owned);
+  }
+
+  /**
+   * Gives up the source, so that another reader can be created for it. This
+   * reader cannot read any more, and drops the bytes it has not consumed, so
+   * the source must be back at its start before a file is read from it again.
+   *
+   * A read in progress fails, and the source is unlocked once it has finished.
+   * Releasing again does nothing.
+   */
+  releaseLock(): void {
+    if (this.#released) {
+      return;
+    }
+    this.#released = true;
+    // The next reader may make the source overwrite these bytes.
+    this.#dropOwned();
+    this.#chunk = EMPTY;
+    this.#chunkStart = 0;
+    this.#unlockIfReleased();
+  }
+
+  /** Unlocks a released source, unless a read from it is still in progress. */
+  #unlockIfReleased(): void {
+    if (this.#released && !this.#reading) {
+      const unlock = this.#unlock!;
+      // Dropped first, in case a source's own unlock function throws.
+      this.#unlock = undefined;
+      this.#source = undefined;
+      unlock();
+    }
+  }
+
+  /** Throws the closed-reader error once the lock has been released. */
+  assertNotReleased(): void {
+    if (this.#released) {
+      throw new Error("This reader was closed and cannot read any more");
+    }
+  }
+
+  /** Forgets the owned bytes; views of their buffer stay valid. */
+  #dropOwned(): void {
     this.#owned = EMPTY;
     this.#ownedStart = 0;
     this.#ownedEnd = 0;
     this.#wanted = 0;
-    this.#advanceChunk(length - owned);
   }
 
   /**

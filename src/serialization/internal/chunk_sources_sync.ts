@@ -1,7 +1,7 @@
 /**
  * A synchronous chunk source over in-memory bytes, so in-memory input reaches
- * the synchronous parser through the same {@link ISyncStreamReadableBuffer}
- * path as a stream.
+ * the synchronous parser through the same {@link SyncChunkSource} path as a
+ * stream.
  *
  * This is the synchronous port of `chunksFromBytes` in `chunk_sources.ts`;
  * keep the two in step. There is no synchronous Blob source, since Blobs can
@@ -10,7 +10,7 @@
  * @module
  */
 
-import type { ISyncStreamReadableBuffer } from "../streams/streams_sync.ts";
+import { SyncChunkSource } from "../streams/chunk_source_sync.ts";
 import { assertChunkSize } from "./chunk_sources.ts";
 
 /**
@@ -24,7 +24,7 @@ import { assertChunkSize } from "./chunk_sources.ts";
 export function syncChunksFromBytes(
   bytes: Uint8Array,
   chunkSize?: number,
-): ISyncStreamReadableBuffer {
+): SyncChunkSource {
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
@@ -33,7 +33,7 @@ export function syncChunksFromBytes(
   const length = bytes.length;
   const size = chunkSize ?? length;
   let offset = 0;
-  return {
+  return new class extends SyncChunkSource {
     readNext(): Uint8Array | undefined {
       if (offset >= length) {
         return undefined;
@@ -41,7 +41,8 @@ export function syncChunksFromBytes(
       const chunk = bytes.subarray(offset, offset + size);
       offset += size;
       return chunk;
-    },
-    close(): void {},
-  };
+    }
+
+    close(): void {}
+  }();
 }
