@@ -248,6 +248,39 @@ describe("SyncAvroFileWriter", () => {
       );
     });
 
+    it("writes nothing more after a block failed", () => {
+      const buffer = createWritableBuffer();
+      let encoded = 0;
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        codec: "flaky",
+        encoders: {
+          flaky: {
+            encode: (data) => {
+              if (++encoded === 2) {
+                throw new Error("encoder failed");
+              }
+              return data;
+            },
+          },
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      const { byteLength } = toBytes(buffer);
+      const calls = [
+        () => writer.append(SAMPLE_RECORDS[1]),
+        () => writer.append(SAMPLE_RECORDS[2]),
+        () => writer.flushBlock(),
+        () => writer.close(),
+      ];
+      for (const call of calls) {
+        assertThrows(call, Error, "encoder failed");
+      }
+      assertEquals(encoded, 2);
+      assertEquals(toBytes(buffer).byteLength, byteLength);
+    });
+
     it("rejects invalid records", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
