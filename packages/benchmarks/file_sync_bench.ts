@@ -5,8 +5,8 @@ import {
   SyncChunkSource,
 } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
-import avsc from "npm:avsc";
-import avrojs from "npm:avro-js";
+import avsc from "npm:avsc@5.7.9";
+import avrojs from "npm:avro-js@1.12.1";
 import { once } from "node:events";
 import type { Readable, Writable } from "node:stream";
 import type { BenchmarkLibrary } from "./library_targets.ts";

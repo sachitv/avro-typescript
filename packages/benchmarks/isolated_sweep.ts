@@ -1,14 +1,14 @@
 #!/usr/bin/env -S deno run --no-config --allow-read --allow-env --allow-run
 
 /**
- * Isolated cross-library read sweep.
+ * Isolated cross-library read and write sweep.
  *
  * Motivation: measuring every library and configuration inside one process
  * distorts avro-typescript's numbers. Its compiled readers are closures, and
  * V8 shares feedback vectors between closures created from the same source
  * literal, so mixing tap classes or schemas in one process makes hot call
  * sites polymorphic and keeps the reader chain under-tiered. avsc/avro-js
- * generate per-schema readers with `new Function`, which are immune to this.
+ * generate per-schema code with `new Function`, which are immune to this.
  * One (workload, variant) pair per process keeps every measurement clean.
  *
  * This is a script rather than a `*_bench.ts` file so `deno bench` discovery
@@ -16,18 +16,20 @@
  * `--allow-run`.
  *
  * Usage:
- *   deno run --allow-read --allow-env --allow-run isolated_read_sweep.ts
+ *   deno run --allow-read --allow-env --allow-run isolated_sweep.ts
  *     Runs the full sweep (every workload x variant in its own subprocess)
  *     and prints one TSV line per combination:
  *     workload variant median_ns best_ns rep_list
  *
- *   deno run --allow-read --allow-env isolated_read_sweep.ts <workload> <variant>
+ *   deno run --allow-read --allow-env isolated_sweep.ts <workload> <variant>
  *     Runs a single combination in this process.
  *
  * Workloads: depth1 | depth2 | depth3 | depth4 | nested-record | array-wide8 |
  *   array-wide16 | heterogeneous | record-with-array | int-arrays-shallow |
  *   int-arrays-deep | union-null | union-primitives | union-records
- * Variants:  avsc | avro-js | avrots-fsb | avrots-reused | avrots-direct
+ * Read variants:  avsc | avro-js | avrots-fsb | avrots-reused | avrots-direct
+ * Write variants: avsc-write | avro-js-write | avrots-write |
+ *   avrots-write-unchecked
  */
 
 import { Buffer } from "node:buffer";
@@ -56,6 +58,10 @@ const VARIANTS = [
   "avrots-fsb",
   "avrots-reused",
   "avrots-direct",
+  "avsc-write",
+  "avro-js-write",
+  "avrots-write",
+  "avrots-write-unchecked",
 ] as const;
 const TARGET_WARMUP_MS = 150;
 const TARGET_REPETITION_MS = 300;
@@ -497,6 +503,34 @@ async function measure(workload: string, variant: string): Promise<void> {
     case "avrots-direct": {
       const t = createType(schema);
       fn = () => t.readSync(new DirectSyncReadableTap(u8));
+      break;
+    }
+    // avsc and avro-js write the values they decode, in their own conventions.
+    // The source data already follows those of avro-typescript.
+    case "avsc-write": {
+      const avsc = (await import("npm:avsc@5.7.9")).default;
+      const t = avsc.Type.forSchema(
+        schema as Parameters<typeof avsc.Type.forSchema>[0],
+      );
+      const value = t.fromBuffer(Buffer.from(u8));
+      fn = () => t.toBuffer(value);
+      break;
+    }
+    case "avro-js-write": {
+      const avrojs = (await import("npm:avro-js@1.12.1")).default;
+      const t = avrojs.parse(schema as Parameters<typeof avrojs.parse>[0]);
+      const value = t.fromBuffer(Buffer.from(u8));
+      fn = () => t.toBuffer(value);
+      break;
+    }
+    case "avrots-write": {
+      const t = createType(schema);
+      fn = () => t.toSyncBuffer(data);
+      break;
+    }
+    case "avrots-write-unchecked": {
+      const t = createType(schema, { validate: false });
+      fn = () => t.toSyncBuffer(data);
       break;
     }
     default:

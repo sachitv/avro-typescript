@@ -15,7 +15,9 @@
     "jsr:@std/random@~0.1.5": "0.1.5",
     "jsr:@std/testing@^1.0.21": "1.0.21",
     "npm:avro-js@*": "1.12.1",
-    "npm:avsc@*": "5.7.9"
+    "npm:avro-js@1.12.1": "1.12.1",
+    "npm:avsc@*": "5.7.9",
+    "npm:avsc@5.7.9": "5.7.9"
   },
   "jsr": {
     "@std/assert@1.0.19": {

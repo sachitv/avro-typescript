@@ -1,10 +1,10 @@
 import { createType } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
-import avsc from "npm:avsc";
-import avrojs from "npm:avro-js";
+import avsc from "npm:avsc@5.7.9";
+import avrojs from "npm:avro-js@1.12.1";
 import {
-  createSerializationTargets,
   type BenchmarkLibrary,
+  createSerializationTargets,
   type SerializationTarget,
 } from "./library_targets.ts";
 type AvscSchema = Parameters<typeof avsc.Type.forSchema>[0];
@@ -53,7 +53,8 @@ const schemaFactories: SchemaFactory[] = [
   {
     id: "avro-js",
     label: "avro-js",
-    create: (schema) => avrojs.parse(schema as Parameters<typeof avrojs.parse>[0]),
+    create: (schema) =>
+      avrojs.parse(schema as Parameters<typeof avrojs.parse>[0]),
   },
 ];
 
