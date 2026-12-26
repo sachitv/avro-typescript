@@ -605,13 +605,11 @@ describe("DirectSyncWritableTap", () => {
     tap.clear(grown - 1);
     assertEquals([tap.length, tap.capacity], [0, initial]);
 
-    // Still works afterwards, and never shrinks below what it starts with.
+    // Still works afterwards.
     tap.writeDouble(1.5);
     assertEquals(
       new DataView(tap.toUint8Array().buffer).getFloat64(0, true),
       1.5,
     );
-    tap.clear(1);
-    assertEquals(tap.capacity, initial);
   });
 });

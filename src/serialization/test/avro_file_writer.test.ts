@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
+import { spy } from "@std/testing/mock";
+import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
 import type { IWritableBuffer } from "../buffers/buffer.ts";
 import { AvroFileParser } from "../avro_file_parser.ts";
 import { AvroFileWriter, type AvroWriterOptions } from "../avro_file_writer.ts";
@@ -371,6 +373,21 @@ describe("AvroFileWriter", () => {
         await collectRecords(createParser(buffer)),
         SAMPLE_RECORDS.slice(0, 2),
       );
+    });
+
+    it("releases the memory of an unusually large block", async () => {
+      using clear = spy(DirectSyncWritableTap.prototype, "clear");
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1000,
+      });
+      await writer.append({ id: 1, name: "x".repeat(100_000) });
+      await writer.append({ id: 2, name: "small" });
+      await writer.close();
+      // Once for the large block, and once for the small one after it.
+      assertEquals(clear.calls.length, 2);
+      const block = clear.calls[0].self as DirectSyncWritableTap;
+      assertEquals(block.capacity < 5000, true);
     });
 
     it("throws when appending invalid record", async () => {
