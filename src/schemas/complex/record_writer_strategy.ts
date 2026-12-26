@@ -259,56 +259,58 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
   }
 
   static #compileUncheckedWriter(type: Type): CompiledWriter {
-    if (type instanceof NullType) {
+    // Exact classes only: a subclass may write values in its own way.
+    if (type.constructor === NullType) {
       return async () => {};
     }
-    if (type instanceof BooleanType) {
+    if (type.constructor === BooleanType) {
       return (tap, value) => tap.writeBoolean(value as boolean);
     }
-    if (type instanceof IntType) {
+    if (type.constructor === IntType) {
       return (tap, value) => tap.writeInt(value as number);
     }
-    if (type instanceof LongType) {
+    if (type.constructor === LongType) {
       return (tap, value) => tap.writeLong(value as bigint);
     }
-    if (type instanceof FloatType) {
+    if (type.constructor === FloatType) {
       return (tap, value) => tap.writeFloat(value as number);
     }
-    if (type instanceof DoubleType) {
+    if (type.constructor === DoubleType) {
       return (tap, value) => tap.writeDouble(value as number);
     }
-    if (type instanceof BytesType) {
+    if (type.constructor === BytesType) {
       return (tap, value) => tap.writeBytes(value as Uint8Array);
     }
-    if (type instanceof StringType) {
+    if (type.constructor === StringType) {
       return (tap, value) => tap.writeString(value as string);
     }
     return (tap, value) => type.writeUnchecked(tap, value as never);
   }
 
   static #compileUncheckedSyncWriter(type: Type): CompiledSyncWriter {
-    if (type instanceof NullType) {
+    // Exact classes only: a subclass may write values in its own way.
+    if (type.constructor === NullType) {
       return () => {};
     }
-    if (type instanceof BooleanType) {
+    if (type.constructor === BooleanType) {
       return (tap, value) => tap.writeBoolean(value as boolean);
     }
-    if (type instanceof IntType) {
+    if (type.constructor === IntType) {
       return (tap, value) => tap.writeInt(value as number);
     }
-    if (type instanceof LongType) {
+    if (type.constructor === LongType) {
       return (tap, value) => tap.writeLong(value as bigint);
     }
-    if (type instanceof FloatType) {
+    if (type.constructor === FloatType) {
       return (tap, value) => tap.writeFloat(value as number);
     }
-    if (type instanceof DoubleType) {
+    if (type.constructor === DoubleType) {
       return (tap, value) => tap.writeDouble(value as number);
     }
-    if (type instanceof BytesType) {
+    if (type.constructor === BytesType) {
       return (tap, value) => tap.writeBytes(value as Uint8Array);
     }
-    if (type instanceof StringType) {
+    if (type.constructor === StringType) {
       return (tap, value) => tap.writeString(value as string);
     }
     return (tap, value) => type.writeSyncUnchecked(tap, value as never);

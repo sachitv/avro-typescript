@@ -162,18 +162,19 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
    */
   #getBulkKind(): BulkArrayKind | null {
     if (this.#bulkKind === undefined) {
-      const itemsType = this.#itemsType;
-      if (itemsType instanceof IntType) {
+      // Exact classes only: a subclass may read its items in its own way.
+      const itemsClass = this.#itemsType.constructor;
+      if (itemsClass === IntType) {
         this.#bulkKind = "int";
-      } else if (itemsType instanceof LongType) {
+      } else if (itemsClass === LongType) {
         this.#bulkKind = "long";
-      } else if (itemsType instanceof FloatType) {
+      } else if (itemsClass === FloatType) {
         this.#bulkKind = "float";
-      } else if (itemsType instanceof DoubleType) {
+      } else if (itemsClass === DoubleType) {
         this.#bulkKind = "double";
-      } else if (itemsType instanceof BooleanType) {
+      } else if (itemsClass === BooleanType) {
         this.#bulkKind = "boolean";
-      } else if (itemsType instanceof StringType) {
+      } else if (itemsClass === StringType) {
         this.#bulkKind = "string";
       } else {
         this.#bulkKind = null;

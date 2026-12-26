@@ -171,27 +171,34 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#ensureFields();
     // Initial compilation can return a recursive placeholder; the cache then
     // exposes the assembled reader on the second lookup.
-    this.#getOrCreateCompiledReader();
-    return this.#getOrCreateCompiledReader();
+    RecordType.#getReader(this);
+    return RecordType.#getReader(this);
   }
 
   /** Provides the assembled sync reader to composite types. */
   public [compiledSyncRecordReader](): CompiledSyncReader {
     this.#ensureFields();
     // Keep the sync path identical to the async recursive-reader protocol.
-    this.#getOrCreateCompiledSyncReader();
-    return this.#getOrCreateCompiledSyncReader();
+    RecordType.#getSyncReader(this);
+    return RecordType.#getSyncReader(this);
   }
 
   /** Provides the internal fused block-reader capability to composite types. */
   public [compiledSyncRecordBlockReader](): CompiledSyncRecordBlockReader {
+    if (this.constructor !== RecordType) {
+      return (tap, result, start, count) => {
+        for (let i = start; i < start + count; i++) {
+          result[i] = this.readSync(tap);
+        }
+      };
+    }
     this.#ensureFields();
     return this.#readerCache.getOrCreateSyncRecordBlockReader(
       {
         fieldNames: this.#fieldNames,
         fieldTypes: this.#fieldTypes,
       },
-      (type) => (type as RecordType).#getOrCreateCompiledSyncReader(),
+      (type) => RecordType.#getSyncReader(type),
     );
   }
 
@@ -289,7 +296,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         isRecord: this.#isRecord.bind(this),
       },
       (type, shouldValidate) => {
-        if (type instanceof RecordType) {
+        if (RecordType.#isBuiltIn(type)) {
           return type.#getOrCreateCompiledWriter(shouldValidate);
         }
         return (tap, value) => {
@@ -316,7 +323,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         isRecord: this.#isRecord.bind(this),
       },
       (type, shouldValidate) => {
-        if (type instanceof RecordType) {
+        if (RecordType.#isBuiltIn(type)) {
           return type.#getOrCreateCompiledSyncWriter(shouldValidate);
         }
         return (tap, value) => {
@@ -351,6 +358,26 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     return reader(tap) as Record<string, unknown>;
   }
 
+  /**
+   * Whether the compiled code can be used for a record inside another type. A
+   * subclass may read and write in its own way, so its methods are called.
+   */
+  static #isBuiltIn(type: Type): type is RecordType {
+    return type.constructor === RecordType;
+  }
+
+  static #getReader(type: Type): CompiledReader {
+    return RecordType.#isBuiltIn(type)
+      ? type.#getOrCreateCompiledReader()
+      : (tap) => type.read(tap);
+  }
+
+  static #getSyncReader(type: Type): CompiledSyncReader {
+    return RecordType.#isBuiltIn(type)
+      ? type.#getOrCreateCompiledSyncReader()
+      : (tap) => type.readSync(tap);
+  }
+
   #getOrCreateCompiledReader(): CompiledReader {
     this.#ensureFields();
     return this.#readerCache.getOrCreateReader(
@@ -358,7 +385,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         fieldNames: this.#fieldNames,
         fieldTypes: this.#fieldTypes,
       },
-      (type) => (type as RecordType).#getOrCreateCompiledReader(),
+      (type) => RecordType.#getReader(type),
     );
   }
 
@@ -369,7 +396,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         fieldNames: this.#fieldNames,
         fieldTypes: this.#fieldTypes,
       },
-      (type) => (type as RecordType).#getOrCreateCompiledSyncReader(),
+      (type) => RecordType.#getSyncReader(type),
     );
   }
 

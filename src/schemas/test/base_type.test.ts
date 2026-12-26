@@ -97,8 +97,7 @@ class TestType extends BaseType<string> {
 
 /**
  * A type whose read skips past the end of the buffer without touching the
- * bytes, leaving the cursor out of bounds so fromBuffer/fromSyncBuffer must
- * detect the overrun via the tap validity check.
+ * bytes, which fromBuffer and fromSyncBuffer must not accept.
  */
 class OverrunningType extends TestType {
   public override async read(tap: Tap): Promise<string> {
@@ -235,12 +234,12 @@ describe("Type", () => {
       );
     });
 
-    it("should throw for a read that overruns the buffer without reading", async () => {
+    it("should throw for a skip past the end of the buffer", async () => {
       const overrunningType = new OverrunningType();
       await assertRejects(
         () => overrunningType.fromBuffer(new ArrayBuffer(1)),
-        Error,
-        "Insufficient data for type",
+        ReadBufferError,
+        "Operation exceeds buffer bounds",
       );
     });
   });
@@ -464,12 +463,12 @@ describe("Type", () => {
         );
       });
 
-      it("should throw for a read that overruns the buffer without reading", () => {
+      it("should throw for a skip past the end of the buffer", () => {
         const overrunningType = new OverrunningType();
         assertThrows(
           () => overrunningType.fromSyncBuffer(new ArrayBuffer(1)),
-          Error,
-          "Insufficient data for type",
+          ReadBufferError,
+          "Operation exceeds buffer bounds",
         );
       });
     });

@@ -1,8 +1,6 @@
-import { ReadableTap, type ReadableTapLike } from "../serialization/tap.ts";
-import {
-  SyncReadableTap,
-  type SyncReadableTapLike,
-} from "../serialization/tap_sync.ts";
+import type { ReadableTapLike } from "../serialization/tap.ts";
+import type { SyncReadableTapLike } from "../serialization/tap_sync.ts";
+import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { Type } from "./type.ts";
 import { Resolver } from "./resolver.ts";
 import { safeStringify } from "./json.ts";
@@ -36,20 +34,14 @@ export abstract class BaseType<T = unknown> extends Type<T> {
   }
 
   /**
-   * Deserializes an ArrayBuffer into a value using the schema.
+   * Deserializes an ArrayBuffer into a value using the schema. The bytes are
+   * already in memory, so this reads them synchronously: waiting for each field
+   * would only make it slower.
    * @param buffer The ArrayBuffer to deserialize.
    * @returns The deserialized value.
    */
   public async fromBuffer(buffer: ArrayBuffer): Promise<T> {
-    const tap = new ReadableTap(buffer);
-    const value = await this.read(tap);
-    if (!await tap.isValid()) {
-      throw new Error("Insufficient data for type");
-    }
-    if (tap.getPos() !== buffer.byteLength) {
-      throw new Error("Extra data after value");
-    }
-    return value;
+    return await this.fromSyncBuffer(buffer);
   }
 
   /**
@@ -93,12 +85,9 @@ export abstract class BaseType<T = unknown> extends Type<T> {
    * @returns The deserialized value.
    */
   public fromSyncBuffer(buffer: ArrayBuffer): T {
-    const tap = new SyncReadableTap(buffer);
+    const tap = new DirectSyncReadableTap(new Uint8Array(buffer));
     const value = this.readSync(tap);
-    if (!tap.isValid()) {
-      throw new Error("Insufficient data for type");
-    }
-    if (tap.getPos() !== buffer.byteLength) {
+    if (tap.pos !== buffer.byteLength) {
       throw new Error("Extra data after value");
     }
     return value;
