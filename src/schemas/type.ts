@@ -1,15 +1,9 @@
-import {
-  type ReadableTapLike,
-  WritableTap,
-  type WritableTapLike,
-} from "../serialization/tap.ts";
-import {
-  type SyncReadableTapLike,
-  SyncWritableTap,
-  type SyncWritableTapLike,
+import type { ReadableTapLike, WritableTapLike } from "../serialization/tap.ts";
+import type {
+  SyncReadableTapLike,
+  SyncWritableTapLike,
 } from "../serialization/tap_sync.ts";
-import { CountingWritableTap } from "../serialization/counting_writable_tap.ts";
-import { SyncCountingWritableTap } from "../serialization/counting_writable_tap_sync.ts";
+import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError } from "./error.ts";
@@ -32,6 +26,9 @@ export type JSONType =
   | { [key: string]: JSONType }
   | JSONType[];
 
+/** Larger taps are dropped after use, so one big value does not hold memory. */
+const MAX_SPARE_CAPACITY = 64 * 1024;
+
 /**
  * Pure abstract base class for all Avro schema types.
  * Provides the common interface for serialization, deserialization, validation, and cloning.
@@ -47,6 +44,9 @@ export abstract class Type<T = unknown> {
   /** Controls whether write operations validate values before serialization. */
   protected readonly validateWrites: boolean;
 
+  /** Kept between calls to `toSyncBuffer`, which would often need a new one. */
+  #spareTap?: DirectSyncWritableTap;
+
   /** Creates a new Type instance. */
   protected constructor(validate = true) {
     this.validateWrites = validate;
@@ -54,27 +54,14 @@ export abstract class Type<T = unknown> {
   }
 
   /**
-   * Serializes a value into an ArrayBuffer using the schema.
+   * Serializes a value into an ArrayBuffer using the schema. The bytes stay in
+   * memory, so this writes them synchronously: waiting for each field would only
+   * make it slower.
    * @param value The value to serialize.
    * @returns The serialized ArrayBuffer.
    */
   public async toBuffer(value: T): Promise<ArrayBuffer> {
-    if (this.validateWrites) {
-      this.check(value, throwInvalidError, []);
-    }
-    const sizeHint = this.byteLength(value);
-    if (sizeHint !== undefined) {
-      const buffer = new ArrayBuffer(assertValidSize(sizeHint));
-      const tap = new WritableTap(buffer);
-      await this.writeUnchecked(tap, value);
-      return buffer;
-    }
-    const countingTap = new CountingWritableTap();
-    await this.writeUnchecked(countingTap, value);
-    const buffer = new ArrayBuffer(countingTap.getPos());
-    const tap = new WritableTap(buffer);
-    await this.writeUnchecked(tap, value);
-    return buffer;
+    return await this.toSyncBuffer(value);
   }
 
   /**
@@ -248,18 +235,16 @@ export abstract class Type<T = unknown> {
     if (this.validateWrites) {
       this.check(value, throwInvalidError, []);
     }
-    const sizeHint = this.byteLength(value);
-    if (sizeHint !== undefined) {
-      const buffer = new ArrayBuffer(assertValidSize(sizeHint));
-      const tap = new SyncWritableTap(buffer);
-      this.writeSyncUnchecked(tap, value);
-      return buffer;
-    }
-    const countingTap = new SyncCountingWritableTap();
-    this.writeSyncUnchecked(countingTap, value);
-    const buffer = new ArrayBuffer(countingTap.getPos());
-    const tap = new SyncWritableTap(buffer);
+    // Taken while in use, so that a nested call (from a getter on the value,
+    // say) does not write into the same tap.
+    const tap = this.#spareTap ?? new DirectSyncWritableTap();
+    this.#spareTap = undefined;
+    tap.truncate(0);
     this.writeSyncUnchecked(tap, value);
+    const { buffer } = tap.toUint8Array();
+    if (tap.capacity <= MAX_SPARE_CAPACITY) {
+      this.#spareTap = tap;
+    }
     return buffer;
   }
 
@@ -315,14 +300,6 @@ export abstract class Type<T = unknown> {
     tap1: SyncReadableTapLike,
     tap2: SyncReadableTapLike,
   ): number;
-
-  /**
-   * Returns the encoded byte length for the value when it is cheap to compute.
-   * Override in types with fixed or easily derived sizes to skip counting taps.
-   */
-  protected byteLength(_value: T): number | undefined {
-    return undefined;
-  }
 }
 
 /** The async and sync methods that have to agree on the encoding. */
@@ -364,11 +341,4 @@ function checkOverridesInPairs(prototype: object): void {
     }
   }
   checkedPrototypes.add(prototype);
-}
-
-function assertValidSize(size: number): number {
-  if (!Number.isFinite(size) || !Number.isInteger(size) || size < 0) {
-    throw new RangeError(`Invalid byte length: ${size}`);
-  }
-  return size;
 }

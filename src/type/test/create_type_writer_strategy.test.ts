@@ -12,8 +12,11 @@ import {
 } from "../../schemas/complex/record_writer_strategy.ts";
 import type { RecordType } from "../../schemas/complex/record_type.ts";
 import type { Type } from "../../schemas/type.ts";
-import type { WritableTapLike } from "../../serialization/tap.ts";
-import type { SyncWritableTapLike } from "../../serialization/tap_sync.ts";
+import { WritableTap, type WritableTapLike } from "../../serialization/tap.ts";
+import {
+  SyncWritableTap,
+  type SyncWritableTapLike,
+} from "../../serialization/tap_sync.ts";
 import { CountingWritableTap } from "../../serialization/counting_writable_tap.ts";
 import { SyncCountingWritableTap } from "../../serialization/counting_writable_tap_sync.ts";
 
@@ -775,7 +778,8 @@ describe("createType writerStrategy option", () => {
       );
 
       const value = { value: 42 };
-      const buffer = await type.toBuffer(value);
+      const buffer = new ArrayBuffer(1);
+      await type.write(new WritableTap(buffer), value);
       const decoded = await type.fromBuffer(buffer);
       assertEquals(decoded, value);
     });
@@ -790,7 +794,8 @@ describe("createType writerStrategy option", () => {
         { writerStrategy: new CallbackForAllStrategy(), validate: false },
       );
 
-      const buffer = await type.toBuffer({ value: "1.5" as unknown as number });
+      const buffer = new ArrayBuffer(4);
+      await type.write(new WritableTap(buffer), { value: "1.5" });
       const decoded = await type.fromBuffer(buffer);
       assertEquals(decoded, { value: 1.5 });
     });
@@ -971,6 +976,33 @@ describe("createType writerStrategy option", () => {
         throw new Error("Expected validation error");
       } catch (e) {
         assertEquals((e as Error).name, "ValidationError");
+      }
+    });
+
+    it("fills in defaults when writing to a tap without validation", async () => {
+      for (
+        const writerStrategy of [
+          new CompiledWriterStrategy(),
+          new InterpretedWriterStrategy(),
+        ]
+      ) {
+        const type = createType({
+          type: "record",
+          name: "MissingFields",
+          fields: [
+            { name: "count", type: "int", default: 5 },
+            // Has no default, but null takes no bytes, so leaving it out works.
+            { name: "nothing", type: "null" },
+          ],
+        }, { validate: false, writerStrategy });
+        const buffer = new ArrayBuffer(1);
+        await type.write(new WritableTap(buffer), {});
+        const syncBuffer = new ArrayBuffer(1);
+        type.writeSync(new SyncWritableTap(syncBuffer), {});
+
+        // Zig-zag encoding doubles the 5.
+        assertEquals(new Uint8Array(buffer), new Uint8Array([10]));
+        assertEquals(syncBuffer, buffer);
       }
     });
 

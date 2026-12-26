@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType, type SchemaLike } from "../create_type.ts";
 import type { Type } from "../../schemas/type.ts";
@@ -92,6 +92,76 @@ describe("one-shot buffers", () => {
     assertEquals(type.readSync(new SyncReadableTap(encoded)), VALUE);
     assertEquals(type.fromSyncBuffer(encoded), VALUE);
     assertEquals(await type.fromBuffer(encoded), VALUE);
+  });
+
+  it("write the same bytes as writing through a tap", async () => {
+    const size = encoded.byteLength;
+    const buffer = new ArrayBuffer(size);
+    await type.write(new WritableTap(buffer), VALUE);
+    assertEquals(encoded, buffer);
+    const syncBuffer = new ArrayBuffer(size);
+    type.writeSync(new SyncWritableTap(syncBuffer), VALUE);
+    assertEquals(encoded, syncBuffer);
+    assertEquals(await type.toBuffer(VALUE), buffer);
+  });
+
+  it("do not share memory between calls", () => {
+    const strings = createType("string");
+    const first = strings.toSyncBuffer("first");
+    const large = strings.toSyncBuffer("x".repeat(100_000));
+    strings.toSyncBuffer("other");
+    assertEquals(strings.fromSyncBuffer(first), "first");
+    assertEquals(strings.fromSyncBuffer(large), "x".repeat(100_000));
+  });
+
+  it("can be written while the same type is already writing", () => {
+    const point = createType({
+      type: "record",
+      name: "Point",
+      fields: [{ name: "x", type: "int" }, { name: "y", type: "int" }],
+    });
+    let nested: ArrayBuffer | undefined;
+    const value = {
+      x: 1,
+      get y() {
+        nested = point.toSyncBuffer({ x: 3, y: 4 });
+        return 2;
+      },
+    };
+    const buffer = point.toSyncBuffer(value);
+    assertEquals(point.fromSyncBuffer(buffer), { x: 1, y: 2 });
+    assertEquals(point.fromSyncBuffer(nested!), { x: 3, y: 4 });
+  });
+
+  it("can be written after a value that failed", () => {
+    const unchecked = createType({ type: "array", items: "int" }, {
+      validate: false,
+    });
+    assertThrows(() => unchecked.toSyncBuffer([1, 2, "3"]), RangeError);
+    const buffer = unchecked.toSyncBuffer([4]);
+    assertEquals(unchecked.fromSyncBuffer(buffer), [4]);
+  });
+
+  it("refuse values of the wrong kind, even unchecked", async () => {
+    const cases: [SchemaLike, unknown[]][] = [
+      [{ type: "fixed", name: "Four", size: 4 }, [
+        new ArrayBuffer(4),
+        4,
+      ]],
+      ["string", [123, new URL("http://x.test/" + "a".repeat(2000))]],
+      ["bytes", [123, "abc"]],
+    ];
+    for (const [schema, values] of cases) {
+      const unchecked = createType({
+        type: "record",
+        name: "Unchecked",
+        fields: [{ name: "field", type: schema }, { name: "n", type: "int" }],
+      }, { validate: false });
+      for (const field of values) {
+        assertThrows(() => unchecked.toSyncBuffer({ field, n: 1 }));
+        await assertRejects(() => unchecked.toBuffer({ field, n: 1 }));
+      }
+    }
   });
 });
 

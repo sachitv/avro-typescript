@@ -28,6 +28,8 @@ describe("calculateVarintSize", () => {
     assertEquals(calculateVarintSize(2199023255551n), 6);
     assertEquals(calculateVarintSize(-281474976710656n), 7);
     assertEquals(calculateVarintSize(281474976710655n), 7);
+    assertEquals(calculateVarintSize(-36028797018963968n), 8);
+    assertEquals(calculateVarintSize(36028797018963967n), 8);
     assertEquals(calculateVarintSize(-4611686018427387904n), 9);
     assertEquals(calculateVarintSize(4611686018427387903n), 9);
     assertEquals(calculateVarintSize(9223372036854775807n), 10);

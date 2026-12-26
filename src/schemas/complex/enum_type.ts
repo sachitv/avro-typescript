@@ -11,7 +11,6 @@ import type { JSONType, Type } from "../type.ts";
 import { NamedType } from "./named_type.ts";
 import { namedTypeJSON, SchemaJSONScope } from "../schema_json_scope.ts";
 import { isValidName, type ResolvedNames } from "./resolve_names.ts";
-import { calculateVarintSize } from "../../internal/varint.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 /**
@@ -128,15 +127,6 @@ export class EnumType extends NamedType<string> {
       throwInvalidError([], value, this);
     }
     tap.writeLong(BigInt(index));
-  }
-
-  /** Returns the encoded byte length for the given enum value. */
-  protected override byteLength(value: string): number {
-    const index = this.#indices.get(value);
-    if (index === undefined) {
-      throwInvalidError([], value, this);
-    }
-    return calculateVarintSize(index);
   }
 
   /**

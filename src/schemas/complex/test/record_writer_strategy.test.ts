@@ -638,7 +638,8 @@ describe("RecordWriterStrategy", () => {
       });
 
       const value = { id: 33 };
-      const buffer = await type.toBuffer(value);
+      const buffer = new ArrayBuffer(1);
+      await type.write(new TestTap(buffer), value);
       const decoded = await type.fromBuffer(buffer);
       assertEquals(decoded, value);
 

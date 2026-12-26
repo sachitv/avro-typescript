@@ -8,7 +8,6 @@ import type {
 } from "../../serialization/tap_sync.ts";
 import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType } from "../type.ts";
-import { calculateVarintSize } from "../../internal/varint.ts";
 import type { ErrorHook } from "../error.ts";
 
 /**
@@ -45,11 +44,6 @@ export class IntType extends PrimitiveType<number> {
     value: number,
   ): Promise<void> {
     await tap.writeInt(value);
-  }
-
-  /** Returns the encoded byte length of the given value. */
-  protected override byteLength(value: number): number {
-    return calculateVarintSize(value);
   }
 
   /** Skips a 32-bit integer in the tap. */

@@ -11,7 +11,6 @@ import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import { IntType } from "./int_type.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
-import { calculateVarintSize } from "../../internal/varint.ts";
 
 const MIN_LONG = -(1n << 63n);
 const MAX_LONG = (1n << 63n) - 1n;
@@ -51,11 +50,6 @@ export class LongType extends PrimitiveType<bigint> {
     value: bigint,
   ): Promise<void> {
     await tap.writeLong(value);
-  }
-
-  /** Returns the encoded byte length of the given value. */
-  protected override byteLength(value: bigint): number {
-    return calculateVarintSize(value);
   }
 
   /** Skips a long value in the tap. */
