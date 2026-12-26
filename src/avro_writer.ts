@@ -125,6 +125,7 @@ export class AvroWriter {
   /**
    * Creates an Avro writer that emits data to a {@link WritableStream}. Closing
    * the writer closes the stream, or aborts it if not everything was written.
+   * The abort is not waited for.
    *
    * @param stream Writable stream that will receive chunked Avro data.
    * @param options Writer configuration including schema, codec, metadata, etc.
