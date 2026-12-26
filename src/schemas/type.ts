@@ -35,6 +35,13 @@ export type JSONType =
 /**
  * Pure abstract base class for all Avro schema types.
  * Provides the common interface for serialization, deserialization, validation, and cloning.
+ *
+ * A subclass that overrides an async method (such as `read`) must override its
+ * sync counterpart (`readSync`) in the same class, and the other way around.
+ * Async calls may do their work synchronously, so both have to handle the same
+ * bytes. Creating a type throws a TypeError if one of its classes overrides only
+ * one of them. Overrides set as class fields, or added to the class later, are
+ * not checked.
  */
 export abstract class Type<T = unknown> {
   /** Controls whether write operations validate values before serialization. */
@@ -43,6 +50,7 @@ export abstract class Type<T = unknown> {
   /** Creates a new Type instance. */
   protected constructor(validate = true) {
     this.validateWrites = validate;
+    checkOverridesInPairs(new.target.prototype);
   }
 
   /**
@@ -315,6 +323,47 @@ export abstract class Type<T = unknown> {
   protected byteLength(_value: T): number | undefined {
     return undefined;
   }
+}
+
+/** The async and sync methods that have to agree on the encoding. */
+const METHOD_PAIRS = [
+  ["read", "readSync"],
+  ["write", "writeSync"],
+  ["writeUnchecked", "writeSyncUnchecked"],
+  ["skip", "skipSync"],
+  ["match", "matchSync"],
+];
+
+/** Classes that passed the check below, which only has to run once for each. */
+const checkedPrototypes = new WeakSet<object>();
+
+/**
+ * Checks that every class of a type defines both methods of a pair or neither.
+ * Methods set as class fields are not seen, as they do not exist yet when a
+ * type's constructor runs.
+ */
+function checkOverridesInPairs(prototype: object): void {
+  if (checkedPrototypes.has(prototype)) {
+    return;
+  }
+  for (
+    let owner = prototype;
+    owner !== null;
+    owner = Object.getPrototypeOf(owner)
+  ) {
+    for (const pair of METHOD_PAIRS) {
+      const overridden = pair.filter((method) => Object.hasOwn(owner, method));
+      if (overridden.length === 1) {
+        const missing = pair.find((method) => method !== overridden[0]);
+        const name = owner.constructor.name || "An anonymous class";
+        throw new TypeError(
+          `${name} overrides ${overridden[0]} but not ${missing}. ` +
+            "Override both in the same class, or they may not handle the same bytes.",
+        );
+      }
+    }
+  }
+  checkedPrototypes.add(prototype);
 }
 
 function assertValidSize(size: number): number {
