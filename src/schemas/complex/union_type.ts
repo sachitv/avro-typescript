@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { NamedType } from "./named_type.ts";
 import { ArrayType } from "./array_type.ts";
@@ -47,6 +48,27 @@ interface BranchInfo {
   readonly type: Type;
   readonly name: string;
   readonly isNull: boolean;
+}
+
+/**
+ * Returns the one key of a wrapped union value, or undefined when the value is
+ * not wrapped properly. Null values are not wrapped, so "null" is not allowed.
+ */
+function getWrappedBranchName(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return undefined;
+  }
+  // Much faster than making an array with Object.keys.
+  let name: string | undefined;
+  for (const key in value) {
+    if (Object.hasOwn(value, key)) {
+      if (name !== undefined) {
+        return undefined;
+      }
+      name = key;
+    }
+  }
+  return name === "null" ? undefined : name;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -268,6 +290,27 @@ export class UnionType extends BaseType<UnionValue> {
         branchValue as never,
       );
     }
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: UnionValue,
+  ): void {
+    const name = value === null ? "null" : getWrappedBranchName(value);
+    const index = name === undefined ? undefined : this.#indices.get(name);
+    if (index === undefined) {
+      throwInvalidError([], value, this);
+    }
+    tap.writeInt(index);
+    if (value === null) {
+      return;
+    }
+    const branchValue = value[name!];
+    if (branchValue === undefined) {
+      throwInvalidError([], value, this);
+    }
+    this.#branches[index].type.writeSyncChecked(tap, branchValue as never);
   }
 
   /**

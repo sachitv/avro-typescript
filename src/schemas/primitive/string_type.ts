@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -9,7 +10,7 @@ import type {
 import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
-import type { ErrorHook } from "../error.ts";
+import { type ErrorHook, throwInvalidError } from "../error.ts";
 import { decode } from "../../serialization/text_encoding.ts";
 
 /**
@@ -105,6 +106,17 @@ export class StringType extends PrimitiveType<string> {
   /** Reads a string value synchronously from the tap. */
   public override readSync(tap: SyncReadableTapLike): string {
     return tap.readString();
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: string,
+  ): void {
+    if (typeof value !== "string") {
+      throwInvalidError([], value, this);
+    }
+    tap.writeString(value);
   }
 
   /** Writes a string value synchronously to the tap without validation. */

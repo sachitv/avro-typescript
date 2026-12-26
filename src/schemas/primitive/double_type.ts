@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -57,6 +58,17 @@ export class DoubleType extends FixedSizeBaseType<number> {
   /** Reads a double value from the sync tap. */
   public readSync(tap: SyncReadableTapLike): number {
     return tap.readDouble();
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: number,
+  ): void {
+    if (typeof value !== "number") {
+      throwInvalidError([], value, this);
+    }
+    tap.writeDouble(value);
   }
 
   /** Writes a double value synchronously to the tap without validation. */

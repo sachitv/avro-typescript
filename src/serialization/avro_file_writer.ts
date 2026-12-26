@@ -8,6 +8,7 @@ import { DeflateEncoder } from "./encoders/deflate_encoder.ts";
 import { NullEncoder } from "./encoders/null_encoder.ts";
 import { encode as encodeString } from "./text_encoding.ts";
 import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
+import { ValidationError } from "../schemas/error.ts";
 
 /**
  * Default block size in bytes for Avro data blocks.
@@ -328,16 +329,15 @@ export class AvroFileWriter {
    * block as it was if that fails.
    */
   #writeToBlock(record: unknown): void {
-    const block = this.#block;
-    const start = block.length;
     this.#isWritingRecord = true;
     try {
-      if (!this.#schemaType.isValid(record)) {
-        throw new Error("Record does not conform to the schema.");
-      }
-      this.#schemaType.writeSyncUnchecked(block, record);
+      this.#schemaType.appendTo(this.#block, record);
     } catch (error) {
-      block.truncate(start);
+      if (error instanceof ValidationError) {
+        throw new Error("Record does not conform to the schema.", {
+          cause: error,
+        });
+      }
       throw error;
     } finally {
       this.#isWritingRecord = false;

@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -12,7 +13,7 @@ import { BaseType } from "../base_type.ts";
 import { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
-import type { ErrorHook } from "../error.ts";
+import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 /**
  * Parameters for creating a MapType.
@@ -170,6 +171,27 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
     }
     // Terminal 0 marker always fits in an int
     await tap.writeInt(0);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: Map<string, T>,
+  ): void {
+    if (!(value instanceof Map)) {
+      throwInvalidError([], value, this);
+    }
+    if (value.size > 0) {
+      tap.writeLength(value.size);
+      for (const [key, entry] of value) {
+        if (typeof key !== "string") {
+          throwInvalidError([], value, this);
+        }
+        tap.writeString(key);
+        this.#valuesType.writeSyncChecked(tap, entry);
+      }
+    }
+    tap.writeInt(0);
   }
 
   /**

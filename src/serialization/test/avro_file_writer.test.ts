@@ -358,12 +358,15 @@ describe("AvroFileWriter", () => {
       const buffer = new CollectingWritableBuffer();
       const writer = new AvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
       await writer.append(SAMPLE_RECORDS[0]);
-      // Passes the check, then has a bad name once its id has been written.
+      // Fails once its id has been written, though its values are valid.
       let reads = 0;
       const changing = {
         id: 9,
         get name() {
-          return reads++ === 0 ? "good" : undefined;
+          if (reads++ === 0) {
+            throw new TypeError("not ready");
+          }
+          return "good";
         },
       };
       await assertRejects(() => writer.append(changing), TypeError);

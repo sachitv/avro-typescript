@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -8,7 +9,7 @@ import type {
 } from "../../serialization/tap_sync.ts";
 import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType } from "../type.ts";
-import type { ErrorHook } from "../error.ts";
+import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 /**
  * Int type (32-bit).
@@ -81,6 +82,18 @@ export class IntType extends PrimitiveType<number> {
   /** Reads a 32-bit integer synchronously from the tap. */
   public override readSync(tap: SyncReadableTapLike): number {
     return tap.readInt();
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: number,
+  ): void {
+    // Only an int32 survives `| 0` unchanged.
+    if (typeof value !== "number" || (value | 0) !== value) {
+      throwInvalidError([], value, this);
+    }
+    tap.writeInt(value);
   }
 
   /** Writes a 32-bit integer synchronously to the tap without validation. */
