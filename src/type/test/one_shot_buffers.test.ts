@@ -157,10 +157,14 @@ describe("custom types inside other types", () => {
           "record",
           new RecordType({
             ...resolveNames({ name: "Holder" }),
-            fields: [{ name: "field", type: custom }],
+            // The last field is only right if the one before it was read twice.
+            fields: [
+              { name: "field", type: custom },
+              { name: "after", type: new IntType() },
+            ],
             validate,
           }),
-          { field: value },
+          { field: value, after: 5 },
         ],
       ];
       for (const [holderName, holder, held] of holders) {
