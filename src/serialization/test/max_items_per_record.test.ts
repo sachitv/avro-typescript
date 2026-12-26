@@ -98,8 +98,10 @@ async function assertBothRefuse(
 }
 
 describe("maxItemsPerRecord", () => {
-  it("refuses an array of nulls claiming 2**25 items", async () => {
-    const bytes = fileBytes(NULL_ARRAY, [nullArrayBytes(2 ** 25)]);
+  it("refuses an array of nulls claiming far more items", async () => {
+    // Large enough for a 3-byte count, small enough to be harmless if the limit
+    // is ever checked too late.
+    const bytes = fileBytes(NULL_ARRAY, [nullArrayBytes(100_000)]);
     await assertBothRefuse(bytes, { maxItemsPerRecord: 1000 }, 1000);
   });
 
@@ -184,6 +186,27 @@ describe("maxItemsPerRecord", () => {
     }, 2);
   });
 
+  it("shares one count between arrays and maps", async () => {
+    const schema = {
+      type: "array",
+      items: {
+        type: "record",
+        name: "Entry",
+        fields: [{ name: "tags", type: NULL_MAP }],
+      },
+    };
+    // Two records with two map entries each: 2 items and 4 entries.
+    const map = [...varint(2), ...avroString("a"), ...avroString("b"), 0];
+    const bytes = fileBytes(schema, [[...varint(2), ...map, ...map, 0]]);
+    const tags = new Map([["a", null], ["b", null]]);
+    await assertBothRead(
+      bytes,
+      { maxItemsPerRecord: 6 },
+      [[{ tags }, { tags }]],
+    );
+    await assertBothRefuse(bytes, { maxItemsPerRecord: 5 }, 5);
+  });
+
   it("starts the count again for each record", async () => {
     const bytes = fileBytes(NULL_ARRAY, [
       nullArrayBytes(3),
@@ -262,7 +285,7 @@ describe("maxItemsPerRecord", () => {
     );
     await assertBothRefuse(
       fileBytes(writerSchema, [
-        [...nullArrayBytes(2 ** 25), ...varint(7)],
+        [...nullArrayBytes(100_000), ...varint(7)],
       ]),
       { readerSchema, maxItemsPerRecord: 1000 },
       1000,
@@ -292,6 +315,40 @@ describe("maxItemsPerRecord", () => {
       readerSchema,
       maxItemsPerRecord: 2,
     }, 2);
+  });
+
+  it("counts items nested in a dropped field, unless skipped by size", async () => {
+    const writerSchema = {
+      type: "record",
+      name: "DropNested",
+      fields: [
+        { name: "items", type: { type: "array", items: NULL_ARRAY } },
+        { name: "keep", type: "int" },
+      ],
+    };
+    const readerSchema = {
+      type: "record",
+      name: "DropNested",
+      fields: [{ name: "keep", type: "int" }],
+    };
+    // Two arrays of 3 nulls: 2 outer items and 6 inner ones.
+    const inner = [...nullArrayBytes(3), ...nullArrayBytes(3)];
+    const plain = fileBytes(writerSchema, [
+      [...varint(2), ...inner, 0, ...varint(7)],
+    ]);
+    await assertBothRead(plain, { readerSchema, maxItemsPerRecord: 8 }, [
+      { keep: 7 },
+    ]);
+    await assertBothRefuse(plain, { readerSchema, maxItemsPerRecord: 7 }, 7);
+
+    // Skipped whole by its byte size, so only the 2 outer items count.
+    const sized = fileBytes(writerSchema, [
+      [...varint(-2), ...varint(inner.length), ...inner, 0, ...varint(7)],
+    ]);
+    await assertBothRead(sized, { readerSchema, maxItemsPerRecord: 2 }, [
+      { keep: 7 },
+    ]);
+    await assertBothRefuse(sized, { readerSchema, maxItemsPerRecord: 1 }, 1);
   });
 
   it("counts a dropped map field, plain and size-prefixed", async () => {
@@ -420,7 +477,7 @@ describe("maxItemsPerRecord", () => {
   });
 
   it("refuses limits that are not positive safe integers", () => {
-    for (const value of [0, -1, 1.5, NaN]) {
+    for (const value of [0, -1, 1.5, NaN, Infinity, 2 ** 53]) {
       const message =
         `maxItemsPerRecord must be a positive safe integer, got ${value}`;
       const bytes = new Uint8Array();
