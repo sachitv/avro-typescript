@@ -63,7 +63,8 @@ describe("SyncForwardReader", () => {
     reader.ensure(10);
     const calls = source.calls;
 
-    // Both answers come from what is already held.
+    // Nothing was consumed, so the 4 bytes are still held: too few for 10,
+    // enough for 1. Neither call reads the source again.
     assertEquals(reader.ensure(10), false);
     assertEquals(reader.ensure(1), true);
 
