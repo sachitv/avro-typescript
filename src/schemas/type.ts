@@ -293,8 +293,9 @@ export abstract class Type<T = unknown> {
    * error it throws only says that the value is invalid, not where.
    *
    * This checks first and then writes. Types override it when they can do both
-   * at once, accepting exactly the values that their `check` does and throwing a
-   * ValidationError for all others. Overrides are not inherited: a subclass that
+   * at once, accepting the values that their `check` does and throwing a
+   * ValidationError for all others. (Unions also refuse a branch value that is
+   * undefined, which only a custom branch type could accept.) Overrides are not inherited: a subclass that
    * does not define its own checks first and then writes.
    *
    * @internal

@@ -214,7 +214,7 @@ describe("checking while writing", () => {
     const upper = new UpperCaseType();
     assertEquals(upper.fromSyncBuffer(upper.toSyncBuffer("abc")), "ABC");
 
-    // As a record field too, on every path.
+    // As a record field too, on the sync paths.
     for (const validate of [true, false]) {
       const record = new RecordType({
         ...resolveNames({ name: "Shouting" }),
