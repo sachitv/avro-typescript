@@ -68,7 +68,8 @@ export interface AvroReaderInstance {
   getHeader(): Promise<ParsedAvroHeader>;
 
   /**
-   * Closes the reader and releases any resources.
+   * Closes the reader and releases any resources. A closed reader returns no
+   * more records: reading on throws.
    */
   close(): Promise<void>;
 
@@ -143,9 +144,8 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
   /**
    * @param parser The parser to read with.
    * @param closeHook The caller's close hook.
-   * @param release Closes the input stream and releases the parser, and for a
-   * URL cancels the rest of the download. Runs before the close hook, so the hook
-   * can use the stream.
+   * @param release Unlocks the input stream, and for a URL cancels the rest of
+   * the download. Runs before the close hook, so the hook can use the stream.
    */
   constructor(
     parser: AvroFileParser,
@@ -181,7 +181,10 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
 
   async #runCloseHook(): Promise<void> {
     try {
-      await this.#release?.();
+      const released = this.#release?.();
+      // Not after an await, so that reading fails as soon as close() is called.
+      this.#parser.releaseLock();
+      await released;
       const result = this.#closeHook?.();
       // A hook such as `() => reader.close()` returns the promise that is
       // waiting for it, so waiting in turn would never end.
@@ -347,8 +350,8 @@ export class AvroReader {
 }
 
 /**
- * Opens a reader over `stream`. Closing it releases the lock on the stream and
- * the parser, then runs `afterRelease`, then `closeHook`.
+ * Opens a reader over `stream`. Closing it releases the lock on the stream,
+ * then runs `afterRelease`, then `closeHook`.
  */
 function openStream(
   stream: ReadableStream,
@@ -371,7 +374,6 @@ function openStream(
     } catch {
       // The rest of closing still has to happen.
     }
-    parser.releaseLock();
     afterRelease?.();
   });
 }

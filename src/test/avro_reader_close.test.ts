@@ -446,18 +446,28 @@ describe("closing readers", () => {
     });
   }
 
-  it("goes on reading buffer and Blob readers after close", async () => {
+  it("stops buffer and Blob readers at once, even partway through a block", async () => {
     const readers = [
       AvroReader.fromBuffer(BYTES),
       AvroReader.fromBlob(new Blob([BYTES.slice()])),
     ];
     for (const reader of readers) {
-      await reader.close();
-      assertEquals(await count(reader), 50);
+      const records = reader.iterRecords();
+      await records.next();
+      // Not awaited, since reading must fail from the call on.
+      const closed = reader.close();
+      await assertRejects(
+        () => records.next(),
+        Error,
+        "This reader was closed",
+      );
+      await closed;
     }
     const sync = SyncAvroReader.fromBuffer(BYTES);
+    const records = sync.iterRecords();
+    records.next();
     sync.close();
-    assertEquals(Array.from(sync.iterRecords()).length, 50);
+    assertThrows(() => records.next(), Error, "This reader was closed");
   });
 
   it("runs the hooks of buffer and Blob readers", async () => {

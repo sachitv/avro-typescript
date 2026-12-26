@@ -157,8 +157,7 @@ await reader.close();
   `ReadableStream<Uint8Array>`. The stream is read forward, holding only the
   current block (plus the rest of the chunk it ends in), so files larger than
   memory can be read. Closing the reader releases its lock on the stream, then
-  runs the caller's `closeHook`; it does not cancel the stream. A closed reader
-  returns no more records.
+  runs the caller's `closeHook`; it does not cancel the stream.
 
 ### Reader options
 
@@ -179,7 +178,8 @@ await reader.close();
   count too, except items nested in a dropped block that is stored with its byte
   size, which is skipped whole. Iterating to a record over the limit throws a
   `RangeError`.
-- `closeHook`: run cleanup once the reader is closed.
+- `closeHook`: run cleanup once the reader is closed. A closed reader returns no
+  more records, so finish reading first.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.
 
 ### Reader errors

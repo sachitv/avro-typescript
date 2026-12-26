@@ -44,7 +44,10 @@ export type SyncFromStreamOptions = SyncReaderSchemaOptions;
 export interface SyncAvroReaderInstance {
   /** Returns the parsed Avro file header. */
   getHeader(): ParsedAvroHeader;
-  /** Closes the reader and releases any resources. */
+  /**
+   * Closes the reader and releases any resources. A closed reader returns no
+   * more records: reading on throws.
+   */
   close(): void;
   /**
    * Returns an iterator over the Avro records. Every call returns
@@ -94,11 +97,23 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   #parser: SyncAvroFileParser;
   #records: SyncRecordIterator;
   #closeHook?: () => void;
+  #release?: () => void;
+  #closed = false;
 
-  constructor(parser: SyncAvroFileParser, closeHook?: () => void) {
+  /**
+   * @param parser The parser to read with.
+   * @param closeHook The caller's close hook.
+   * @param release Closes the input stream. Runs before the close hook.
+   */
+  constructor(
+    parser: SyncAvroFileParser,
+    closeHook?: () => void,
+    release?: () => void,
+  ) {
     this.#parser = parser;
     this.#records = new SyncRecordIterator(parser.iterRecords());
     this.#closeHook = closeHook;
+    this.#release = release;
   }
 
   public getHeader(): ParsedAvroHeader {
@@ -110,15 +125,24 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   }
 
   public close(): void {
-    const hook = this.#closeHook;
-    this.#closeHook = undefined;
-    if (!hook) {
+    if (this.#closed) {
       return;
     }
+    // Set before the hook runs, in case the hook calls close().
+    this.#closed = true;
     try {
-      hook();
+      this.#release?.();
+    } catch {
+      // The rest of closing still has to happen.
+    }
+    this.#parser.releaseLock();
+    try {
+      this.#closeHook?.();
     } catch {
       // Ignore close hook errors to keep shutdown best-effort.
+    } finally {
+      this.#release = undefined;
+      this.#closeHook = undefined;
     }
   }
 }
@@ -163,14 +187,10 @@ export class SyncAvroReader {
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
     const closeHook = options?.closeHook?.bind(options);
-    const parser = new SyncAvroFileParser(stream, options);
-    return new SyncAvroReaderInstanceImpl(parser, () => {
-      try {
-        stream.close();
-      } finally {
-        parser.releaseLock();
-        closeHook?.();
-      }
-    });
+    return new SyncAvroReaderInstanceImpl(
+      new SyncAvroFileParser(stream, options),
+      closeHook,
+      () => stream.close(),
+    );
   }
 }
