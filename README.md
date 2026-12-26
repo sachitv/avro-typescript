@@ -254,6 +254,9 @@ await writer.close();
     do not call `readNext()` yourself while a reader has it.
   - If your class already extends another, implement
     `ISyncLockableStreamReadableBuffer` instead, with your own `lock()`.
+  - `AvroFileParser` and `SyncAvroFileParser` take a `ChunkSource` and a
+    `SyncChunkSource`. They have no `close()`: call `releaseLock()` to unlock
+    the source, and close it yourself.
 - `IReadableBuffer`/`IWritableBuffer` are the extension points for reading and
   writing single values through taps with your own buffer implementations.
   `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.

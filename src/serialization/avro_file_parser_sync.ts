@@ -131,14 +131,14 @@ export class SyncAvroFileParser {
    */
   public *iterRecords(): IterableIterator<unknown> {
     const { schemaType, sync, decoder } = this.#readHeader();
-    const resolver = this.#getResolver(schemaType);
     const reader = this.#reader;
+    // First, so that a closed parser does not report a reader schema problem.
+    reader.assertNotReleased();
+    const resolver = this.#getResolver(schemaType);
 
     while (reader.ensure(1)) {
       const { offset, count, data } = this.#readBlock(sync, decoder);
-      // Copied because records are read from it later: bytes values are views of
-      // it, and a decoder may reuse the array it returned.
-      const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
+      const recordTap = new DirectSyncReadableTap(data);
 
       for (let i = 0; i < count; i++) {
         reader.assertNotReleased();
@@ -166,8 +166,8 @@ export class SyncAvroFileParser {
    * again. Does not close the source.
    *
    * Later calls for records throw, even partway through a decoded block. A read
-   * or decode in progress fails, and the source stays locked until it has
-   * finished.
+   * or decode in progress fails. The source is unlocked at once, or once a read
+   * in progress has finished.
    */
   public releaseLock(): void {
     this.#reader.releaseLock();
@@ -198,14 +198,36 @@ export class SyncAvroFileParser {
       throw new SyncMismatchError(blockOffset);
     }
 
-    const data = reader.hold(() =>
-      decoder.decode(block.subarray(head.headLength, dataEnd))
+    const data = this.#decode(
+      decoder,
+      block.subarray(head.headLength, dataEnd),
     );
+    return { offset: blockOffset, count: head.count, data };
+  }
+
+  /**
+   * Decompresses a block. The result is a copy that nothing else can change:
+   * records are read from it later, and bytes values are views of it.
+   */
+  #decode(decoder: SyncDecoder, block: Uint8Array): Uint8Array {
+    // `block` is a view of the source's buffer. Closing the reader lets others
+    // overwrite that buffer, even while a decoder is running. A custom decoder
+    // may cache what it makes of its input, so it gets its own copy. A built-in
+    // one keeps nothing, and its result is dropped below if that happened.
+    const isBuiltIn = Object.values(this.#builtInDecoders).includes(decoder);
+    const input = isBuiltIn ? block : new Uint8Array(block);
+    let decoded: Uint8Array;
+    try {
+      decoded = decoder.decode(input);
+    } finally {
+      this.#reader.assertNotReleased();
+    }
     // Copying anything else could make zeros, which would read as records.
-    if (!isUint8Array(data)) {
+    if (!isUint8Array(decoded)) {
       throw new TypeError("The decoder must return a Uint8Array");
     }
-    return { offset: blockOffset, count: head.count, data };
+    // Copied at once, as the decoder may reuse this array for another reader.
+    return new Uint8Array(decoded);
   }
 
   /** Reads the header once and caches it. */

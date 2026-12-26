@@ -58,8 +58,6 @@ export class ForwardReader {
   #offset = 0;
   #eof = false;
   #reading = false;
-  /** Calls to {@link ForwardReader.hold} that have not finished. */
-  #holds = 0;
   #released = false;
 
   /**
@@ -98,7 +96,8 @@ export class ForwardReader {
    * `Uint8Array` or `undefined`.
    * @throws Error when called while another `ensure` is still reading; the
    * reader has a single consumer.
-   * @throws Error when the lock on the source was released.
+   * @throws Error when the lock on the source was released, before the read or
+   * during it; this replaces an error from the source.
    */
   async ensure(minLength: number): Promise<boolean> {
     assertByteCount("ensure", minLength);
@@ -127,25 +126,7 @@ export class ForwardReader {
     } finally {
       this.#reading = false;
       this.#unlockIfReleased();
-    }
-  }
-
-  /**
-   * Calls `use`, which works on bytes from {@link ForwardReader.peek}. The
-   * source stays locked until its promise settles, even if the lock is released
-   * meanwhile, so that no other reader can overwrite those bytes.
-   *
-   * @throws Error when the lock on the source was released, before `use` or
-   * during it; this replaces whatever `use` returned or threw.
-   */
-  async hold<T>(use: () => Promise<T>): Promise<T> {
-    this.assertNotReleased();
-    this.#holds++;
-    try {
-      return await use();
-    } finally {
-      this.#holds--;
-      this.#unlockIfReleased();
+      // Closing a stream can make the read in progress fail with its own error.
       this.assertNotReleased();
     }
   }
@@ -209,8 +190,8 @@ export class ForwardReader {
    * reader cannot read any more, and drops the bytes it has not consumed, so
    * the source must be back at its start before a file is read from it again.
    *
-   * A read or {@link ForwardReader.hold} in progress fails, and the source is
-   * unlocked once it has finished. Releasing again does nothing.
+   * A read in progress fails, and the source is unlocked once it has finished.
+   * Releasing again does nothing.
    */
   releaseLock(): void {
     if (this.#released) {
@@ -224,12 +205,14 @@ export class ForwardReader {
     this.#unlockIfReleased();
   }
 
-  /** Unlocks a released source once nothing is using it. */
+  /** Unlocks a released source, unless a read from it is still in progress. */
   #unlockIfReleased(): void {
-    if (this.#released && !this.#reading && this.#holds === 0) {
-      this.#unlock!();
+    if (this.#released && !this.#reading) {
+      const unlock = this.#unlock!;
+      // Dropped first, in case a source's own unlock function throws.
       this.#unlock = undefined;
       this.#source = undefined;
+      unlock();
     }
   }
 

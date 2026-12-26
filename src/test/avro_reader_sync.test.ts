@@ -206,6 +206,28 @@ describe("SyncAvroReader", () => {
     assertWeatherRecords(readAll(third!));
   });
 
+  it("runs the close hook even if the stream's own unlock fails", async () => {
+    class BadUnlock extends SyncFixedSizeStreamReader {
+      override lock(): () => void {
+        return () => {
+          throw new Error("unlock failure");
+        };
+      }
+    }
+    let hooks = 0;
+    const stream = new BadUnlock(await loadWeatherBuffer(), 256);
+    const reader = SyncAvroReader.fromStream(stream, {
+      closeHook: () => {
+        hooks++;
+      },
+    });
+
+    reader.close();
+    reader.close();
+
+    assertEquals(hooks, 1);
+  });
+
   it("closes the underlying stream and user hook exactly once", async () => {
     const fileBytes = await Deno.readFile("test-data/weather.avro");
     const trackingStream = new TrackingStreamReader(fileBytes, 128);

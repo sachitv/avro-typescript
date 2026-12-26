@@ -350,32 +350,24 @@ describe("file parsers and the container", () => {
   });
 
   for (const outcome of ["succeeds", "rejects"]) {
-    it(`keep the source locked while a released decoder ${outcome}`, async () => {
+    it(`free the source while a released decoder ${outcome}`, async () => {
       const bytes = booleanFile([booleanBlock([false])], CUSTOM_CODEC);
-      // One chunk, so that the decoder's input is a view of the source's buffer.
+      // One chunk, so that the block is a view of the source's buffer.
       const source = reusingSource(bytes, bytes.length);
-      const failure = new Error("bad data");
-      let started!: () => void;
-      const decoding = new Promise<void>((resolve) => {
-        started = resolve;
-      });
-      let finish!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        finish = resolve;
-      });
+      const decoding = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
       let input!: Uint8Array;
       const parser = new AvroFileParser(source, {
         decoders: {
           custom: {
-            decode(data) {
+            async decode(data) {
               input = data;
-              started();
-              return gate.then(() => {
-                if (outcome === "rejects") {
-                  throw failure;
-                }
-                return data;
-              });
+              decoding.resolve();
+              await gate.promise;
+              if (outcome === "rejects") {
+                throw new Error("bad data");
+              }
+              return data;
             },
           },
         },
@@ -385,16 +377,18 @@ describe("file parsers and the container", () => {
         Error,
         "was closed",
       );
-      await decoding;
+      await decoding.promise;
 
       parser.releaseLock();
       parser.releaseLock();
 
-      assertThrows(() => new AvroFileParser(source), Error, "locked");
-      assertEquals(input, Uint8Array.of(0));
-      finish();
-      await pending;
       new AvroFileParser(source);
+      // Overwrites the source's buffer, but not what the decoder was given: the
+      // block's one record, `false`.
+      await source.readNext();
+      assertEquals(input, Uint8Array.of(0));
+      gate.resolve();
+      await pending;
       // The released parser must not unlock the next one.
       parser.releaseLock();
       assertThrows(() => new AvroFileParser(source), Error, "locked");
@@ -501,22 +495,21 @@ describe("file parsers and the container", () => {
   }
 
   for (const outcome of ["returns", "throws"]) {
-    it(`keep the source locked while a released sync decoder ${outcome}`, () => {
+    it(`free the source while a released sync decoder ${outcome}`, () => {
       const bytes = booleanFile([booleanBlock([false])], CUSTOM_CODEC);
+      // One chunk, so that the block is a view of the source's buffer.
       const source = syncReusingSource(bytes, bytes.length);
-      // Checked outside: a released parser replaces whatever decode throws.
-      let refused: unknown;
+      let input!: Uint8Array;
       const parser: SyncAvroFileParser = new SyncAvroFileParser(source, {
         decoders: {
           custom: {
             decode(data) {
+              input = data;
               parser.releaseLock();
               parser.releaseLock();
-              try {
-                new SyncAvroFileParser(source);
-              } catch (error) {
-                refused = error;
-              }
+              new SyncAvroFileParser(source);
+              // Overwrites the source's buffer.
+              source.readNext();
               if (outcome === "throws") {
                 throw new Error("bad data");
               }
@@ -531,13 +524,34 @@ describe("file parsers and the container", () => {
         Error,
         "was closed",
       );
-      assert(refused instanceof Error && refused.message.includes("locked"));
-
-      new SyncAvroFileParser(source);
+      // The decoder's input was not overwritten: the block's one record, `false`.
+      assertEquals(input, Uint8Array.of(0));
+      // The released parser must not unlock the next one.
       parser.releaseLock();
       assertThrows(() => new SyncAvroFileParser(source), Error, "locked");
     });
   }
+
+  it("report being released rather than a reader schema problem", async () => {
+    const bytes = booleanFile([booleanBlock([false])]);
+    // A boolean cannot be read as a string.
+    const options = { readerSchema: "string" };
+    const parser = new AvroFileParser(bytes, options);
+    const syncParser = new SyncAvroFileParser(bytes, options);
+    // Reads the header, which is then cached.
+    await parser.getHeader();
+    syncParser.getHeader();
+
+    parser.releaseLock();
+    syncParser.releaseLock();
+
+    await assertRejects(() => collect(parser), Error, "was closed");
+    assertThrows(
+      () => Array.from(syncParser.iterRecords()),
+      Error,
+      "was closed",
+    );
+  });
 
   it("throw SyncMismatchError with the offset of the bad block", async () => {
     const block = booleanBlock([true]);
@@ -768,6 +782,38 @@ describe("file parsers and the container", () => {
     assertEquals(values, [1, 11, 2, 12]);
   });
 
+  it("read correctly when overlapping decodes share one output", async () => {
+    // A file with one block of one boolean, encoded in one byte.
+    const file = (value: boolean) =>
+      booleanFile([booleanBlock([value])], CUSTOM_CODEC);
+    // Returned by every call, so each decode overwrites the one before it.
+    const output = new Uint8Array(1);
+    const gates = [0, 1].map(() => Promise.withResolvers<void>());
+    let calls = 0;
+    const custom = {
+      async decode(data: Uint8Array) {
+        await gates[calls++].promise;
+        output.set(data);
+        return output;
+      },
+    };
+    const reads = [false, true].map((value) =>
+      collect(new AvroFileParser(file(value), { decoders: { custom } }))
+    );
+    // Waits for both decodes to start.
+    while (calls < 2) {
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+
+    // The second decode finishes right behind the first, two microtasks later.
+    gates[0].resolve();
+    await null;
+    await null;
+    gates[1].resolve();
+
+    assertEquals(await Promise.all(reads), [[false], [true]]);
+  });
+
   it("copy header values, even from a Node Buffer", async () => {
     const bytes = Buffer.from(booleanFile([], [["note", "hi"]]));
     const headers = [
@@ -887,7 +933,7 @@ describe("a source that fails once", () => {
   }
 });
 
-it("a decoder that detaches its input does not end the file early", async () => {
+it("a decoder that detaches its input does not affect the rest of the file", async () => {
   const header = headerBytes([
     ["avro.schema", '"boolean"'],
     ["avro.codec", "custom"],
@@ -896,6 +942,7 @@ it("a decoder that detaches its input does not end the file early", async () => 
   const bytes = Uint8Array.from([...header, ...block, ...block]);
   // The first chunk ends exactly where the first block does.
   const chunkSize = header.length + block.length;
+  // Each decoder has its own copy of the block, so the chunk stays readable.
   const decode = (data: Uint8Array) => {
     const copy = data.slice();
     structuredClone(data.buffer, { transfer: [data.buffer as ArrayBuffer] });
@@ -906,16 +953,12 @@ it("a decoder that detaches its input does not end the file early", async () => 
     // deno-lint-ignore require-await
     decoders: { custom: { decode: async (data) => decode(data) } },
   });
-  const records = parser.iterRecords();
-  assertEquals((await records.next()).value, true);
-  await assertRejects(() => records.next(), TypeError);
+  assertEquals(await collect(parser), [true, true]);
   const sync = new SyncAvroFileParser(
     syncChunksFromBytes(bytes.slice(), chunkSize),
     { decoders: { custom: { decode } } },
   );
-  const syncRecords = sync.iterRecords();
-  assertEquals(syncRecords.next().value, true);
-  assertThrows(() => syncRecords.next(), TypeError);
+  assertEquals(Array.from(sync.iterRecords()), [true, true]);
 });
 
 it("refuses a decoder result that is not a Uint8Array", async () => {

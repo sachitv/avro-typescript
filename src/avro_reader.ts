@@ -69,7 +69,8 @@ export interface AvroReaderInstance {
 
   /**
    * Closes the reader and releases any resources. A closed reader returns no
-   * more records: reading on throws.
+   * more records: reading on throws, unless the iterator had already finished,
+   * by reaching the end or by leaving a loop early. It then stays finished.
    */
   close(): Promise<void>;
 

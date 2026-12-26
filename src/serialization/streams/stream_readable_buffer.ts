@@ -48,7 +48,8 @@ export class StreamReadableBuffer extends ChunkSource {
   }
 
   /**
-   * Closes the stream and releases the reader lock.
+   * Lets go of the web stream, so that it can be used again. Does not cancel it.
+   * A read in progress fails.
    */
   // deno-lint-ignore require-await
   public async close(): Promise<void> {

@@ -361,7 +361,7 @@ describe("closing readers", () => {
   it("stops a reader that is still waiting for data", async () => {
     const stream = new ReadableStream<Uint8Array>();
     const reader = AvroReader.fromStream(stream);
-    const header = assertRejects(() => reader.getHeader(), TypeError);
+    const header = assertRejects(() => reader.getHeader(), Error, "was closed");
     await reader.close();
     await header;
   });
@@ -448,6 +448,60 @@ describe("closing readers", () => {
       await pending;
     });
   }
+
+  // Stopped 20 bytes in, inside the header, and 20 bytes short, inside a block.
+  for (const served of [20, BYTES.length - 20]) {
+    it(`reports being closed while waiting for byte ${served}`, async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // Then never sends more, like a stalled download.
+          controller.enqueue(BYTES.slice(0, served));
+        },
+      });
+      const reader = AvroReader.fromStream(stream);
+      const pending = assertRejects(() => count(reader), Error, "was closed");
+      // Lets the reader use up what was sent and wait for more.
+      await new Promise((resolve) => setTimeout(resolve));
+
+      await reader.close();
+
+      await pending;
+      await assertRejects(() => count(reader), Error, "was closed");
+    });
+  }
+
+  it("does not change what a decoder was given when its stream is read again", async () => {
+    // One buffer that the stream fills again for each read, as a byte stream or
+    // a source with its own buffer pool may do.
+    const buffer = CUSTOM_BYTES.slice();
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(buffer);
+      },
+    }, { highWaterMark: 0 });
+    const decoding = Promise.withResolvers<Uint8Array>();
+    const gate = Promise.withResolvers<void>();
+    const custom = {
+      async decode(data: Uint8Array) {
+        decoding.resolve(data);
+        await gate.promise;
+        return data;
+      },
+    };
+    const reader = AvroReader.fromStream(stream, { decoders: { custom } });
+    const pending = assertRejects(() => count(reader), Error, "was closed");
+    const input = await decoding.promise;
+
+    await reader.close();
+    // Closing unlocked the stream, so its next user may overwrite the buffer.
+    await stream.getReader().read();
+    buffer.fill(0xff);
+
+    // Still the block's one record, `false`.
+    assertEquals(input, Uint8Array.of(0));
+    gate.resolve();
+    await pending;
+  });
 
   it("stops buffer and Blob readers at once, even partway through a block", async () => {
     const readers = [

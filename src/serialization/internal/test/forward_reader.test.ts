@@ -706,39 +706,30 @@ describe("ForwardReader", () => {
     new ForwardReader(source);
   });
 
-  it("stays locked until every use of its bytes has settled", async () => {
-    const source = new ListSource([fileBytes(4)]);
-    const reader = new ForwardReader(source);
-    const gates: (() => void)[] = [];
-    const use = () =>
-      reader.hold(() => new Promise<void>((resolve) => gates.push(resolve)));
-    const first = assertRejects(use, Error, "This reader was closed");
-    const second = assertRejects(use, Error, "This reader was closed");
-
-    reader.releaseLock();
-    gates[0]();
-    await first;
-    assertThrows(() => new ForwardReader(source), Error, "locked");
-    gates[1]();
-    await second;
-    new ForwardReader(source);
-  });
-
-  it("refuses to show or use bytes once released", async () => {
+  it("refuses to show bytes once released", () => {
     const reader = new ForwardReader(new ListSource([]));
-    assertEquals(await reader.hold(() => Promise.resolve(1)), 1);
     reader.releaseLock();
     assertThrows(() => reader.peek(0), Error, "This reader was closed");
-    let used = false;
+  });
+
+  it("reports being closed when that made the read fail", async () => {
+    const source: ChunkSource = new class extends ChunkSource {
+      readNext() {
+        reader.releaseLock();
+        return Promise.reject(new Error("aborted"));
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
+    const reader = new ForwardReader(source);
+
     await assertRejects(
-      () =>
-        reader.hold(() => {
-          used = true;
-          return Promise.resolve();
-        }),
+      () => reader.ensure(1),
       Error,
       "This reader was closed",
     );
-    assertEquals(used, false);
+    new ForwardReader(source);
   });
 });

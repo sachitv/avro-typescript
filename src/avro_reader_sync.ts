@@ -46,7 +46,8 @@ export interface SyncAvroReaderInstance {
   getHeader(): ParsedAvroHeader;
   /**
    * Closes the reader and releases any resources. A closed reader returns no
-   * more records: reading on throws.
+   * more records: reading on throws, unless the iterator had already finished,
+   * by reaching the end or by leaving a loop early. It then stays finished.
    */
   close(): void;
   /**
@@ -130,19 +131,19 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
     }
     // Set before the hook runs, in case the hook calls close().
     this.#closed = true;
-    try {
-      this.#release?.();
-    } catch {
-      // The rest of closing still has to happen.
-    }
-    this.#parser.releaseLock();
-    try {
-      this.#closeHook?.();
-    } catch {
-      // Ignore close hook errors to keep shutdown best-effort.
-    } finally {
-      this.#release = undefined;
-      this.#closeHook = undefined;
+    const steps = [
+      this.#release,
+      () => this.#parser.releaseLock(),
+      this.#closeHook,
+    ];
+    this.#release = undefined;
+    this.#closeHook = undefined;
+    for (const step of steps) {
+      try {
+        step?.();
+      } catch {
+        // The rest of closing still has to happen.
+      }
     }
   }
 }
@@ -175,10 +176,10 @@ export class SyncAvroReader {
    * this one is closed.
    *
    * Closing the reader closes the stream, unlocks it, then runs `closeHook`,
-   * even if closing the stream fails. Closing from inside `readNext()` or a
-   * decoder runs the hook before the stream is unlocked. To read the same
-   * stream object again, return it to its start first: the closed reader has
-   * usually read past the last record it returned.
+   * even if one of these fails. Closing from inside `readNext()` runs the hook
+   * before the stream is unlocked. To read the same stream object again, return
+   * it to its start first: the closed reader has usually read past the last
+   * record it returned.
    *
    * @throws Error when `stream` is locked by another reader.
    */
