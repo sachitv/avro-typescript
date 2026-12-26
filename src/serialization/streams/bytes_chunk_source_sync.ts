@@ -1,17 +1,16 @@
 import { SyncChunkSource } from "./chunk_source_sync.ts";
 
 /**
- * Simple synchronous stream reader backed by a fixed-size Uint8Array.
- * Data is delivered sequentially in fixed-size chunks until the buffer is exhausted.
+ * Synchronous chunk source over a Uint8Array, served in chunks of a fixed size.
  */
-export class SyncFixedSizeStreamReader extends SyncChunkSource {
+export class SyncBytesChunkSource extends SyncChunkSource {
   #source: Uint8Array;
   #chunkSize: number;
   #offset = 0;
   #isClosed = false;
 
   /**
-   * Creates a new fixed-size reader.
+   * Creates a source over `source`.
    *
    * @param source The source data to read from.
    * @param chunkSize The maximum chunk size to return per readNext call.
@@ -28,7 +27,7 @@ export class SyncFixedSizeStreamReader extends SyncChunkSource {
   /**
    * Reads the next chunk of data from the underlying source.
    *
-   * @returns The next Uint8Array chunk, or undefined if the stream is exhausted or closed.
+   * @returns The next Uint8Array chunk, or undefined at the end or once closed.
    */
   public readNext(): Uint8Array | undefined {
     if (this.#isClosed || this.#offset >= this.#source.length) {
@@ -43,7 +42,7 @@ export class SyncFixedSizeStreamReader extends SyncChunkSource {
   }
 
   /**
-   * Closes the reader and prevents further reads.
+   * Closes the source and prevents further reads.
    */
   public close(): void {
     this.#isClosed = true;

@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { StreamReadableBuffer } from "../stream_readable_buffer.ts";
+import { StreamChunkSource } from "../stream_chunk_source.ts";
 
-describe("StreamReadableBuffer", () => {
+describe("StreamChunkSource", () => {
   describe("constructor", () => {
     it("creates from ReadableStream", () => {
       const stream = new ReadableStream<Uint8Array>({
@@ -11,8 +11,8 @@ describe("StreamReadableBuffer", () => {
           controller.close();
         },
       });
-      const buffer = new StreamReadableBuffer(stream);
-      assert(buffer instanceof StreamReadableBuffer);
+      const buffer = new StreamChunkSource(stream);
+      assert(buffer instanceof StreamChunkSource);
     });
   });
 
@@ -25,7 +25,7 @@ describe("StreamReadableBuffer", () => {
           controller.close();
         },
       });
-      const buffer = new StreamReadableBuffer(stream);
+      const buffer = new StreamChunkSource(stream);
 
       const chunk1 = await buffer.readNext();
       assert(chunk1 !== undefined);
@@ -47,7 +47,7 @@ describe("StreamReadableBuffer", () => {
           controller.close();
         },
       });
-      const buffer = new StreamReadableBuffer(stream);
+      const buffer = new StreamChunkSource(stream);
 
       const chunk = await buffer.readNext();
       assertEquals(chunk, undefined);

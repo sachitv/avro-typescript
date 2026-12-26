@@ -1,18 +1,18 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { ReadBufferError } from "../../buffers/buffer_error.ts";
-import { StreamReadableBufferAdapter } from "../stream_readable_buffer_adapter.ts";
+import { ChunkSourceBuffer } from "../chunk_source_buffer.ts";
 
-describe("StreamReadableBufferAdapter", () => {
+describe("ChunkSourceBuffer", () => {
   describe("constructor", () => {
-    it("creates from stream buffer", () => {
+    it("creates from a chunk source", () => {
       const mockStream = {
         // deno-lint-ignore require-await
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
-      assert(adapter instanceof StreamReadableBufferAdapter);
+      const adapter = new ChunkSourceBuffer(mockStream);
+      assert(adapter instanceof ChunkSourceBuffer);
     });
   });
 
@@ -30,7 +30,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       const length1 = await adapter.length();
       assertEquals(length1, 5);
@@ -55,7 +55,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       const result = await adapter.read(1, 3);
       assertEquals(result, new Uint8Array([2, 3, 4]));
@@ -74,7 +74,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       await assertRejects(() => adapter.read(10, 1), ReadBufferError);
     });
@@ -85,7 +85,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       await assertRejects(() => adapter.read(-1, 1), ReadBufferError);
     });
@@ -96,7 +96,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       await assertRejects(() => adapter.read(0, -1), ReadBufferError);
     });
@@ -107,7 +107,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       await assertRejects(() => adapter.read(-5, -1), ReadBufferError);
     });
@@ -125,7 +125,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // Read some data first to populate bufferedData
       await adapter.read(0, 3);
@@ -147,7 +147,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // Try to read beyond what's available
       await assertRejects(() => adapter.read(0, 10), ReadBufferError);
@@ -166,7 +166,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // First read to buffer some data
       await adapter.read(0, 2);
@@ -188,7 +188,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // First read to buffer the data
       const result1 = await adapter.read(0, 3);
@@ -212,7 +212,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // First read to buffer all data
       await adapter.read(0, 8);
@@ -231,7 +231,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       const length = await adapter.length();
       assertEquals(length, 0);
@@ -256,7 +256,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       const result = await adapter.read(1, 7);
       assertEquals(result, new Uint8Array([2, 3, 4, 5, 6, 7, 8]));
@@ -275,7 +275,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       // Read exactly to EOF
       const result1 = await adapter.read(0, 3);
@@ -298,7 +298,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       const result = await adapter.read(1, 0);
       assertEquals(result, new Uint8Array(0));
@@ -319,7 +319,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       assertEquals(await adapter.canReadMore(0), true);
       assertEquals(await adapter.canReadMore(2), true);
@@ -339,7 +339,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       assertEquals(await adapter.canReadMore(3), false);
     });
@@ -357,7 +357,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       assertEquals(await adapter.canReadMore(5), false);
     });
@@ -368,7 +368,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       assertEquals(await adapter.canReadMore(-1), false);
     });
@@ -380,7 +380,7 @@ describe("StreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       await assertRejects(
         () => adapter.canReadMore(0),
@@ -395,7 +395,7 @@ describe("StreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new StreamReadableBufferAdapter(mockStream);
+      const adapter = new ChunkSourceBuffer(mockStream);
 
       assertEquals(await adapter.canReadMore(0), false);
     });

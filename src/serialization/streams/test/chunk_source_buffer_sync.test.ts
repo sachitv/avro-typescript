@@ -1,17 +1,17 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { ReadBufferError } from "../../buffers/buffer_sync.ts";
-import { SyncFixedSizeStreamReader } from "../fixed_size_stream_reader_sync.ts";
-import { SyncStreamReadableBufferAdapter } from "../stream_readable_buffer_adapter_sync.ts";
+import { SyncBytesChunkSource } from "../bytes_chunk_source_sync.ts";
+import { SyncChunkSourceBuffer } from "../chunk_source_buffer_sync.ts";
 
-describe("SyncStreamReadableBufferAdapter", () => {
+describe("SyncChunkSourceBuffer", () => {
   describe("read", () => {
     it("reads buffered data and caches it", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3, 4, 5]),
         2,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
 
       const first = adapter.read(0, 3);
       assertEquals(first, new Uint8Array([1, 2, 3]));
@@ -22,11 +22,11 @@ describe("SyncStreamReadableBufferAdapter", () => {
     });
 
     it("supports zero-length reads at EOF", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3]),
         3,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
 
       adapter.read(0, 3);
       const result = adapter.read(3, 0);
@@ -34,11 +34,11 @@ describe("SyncStreamReadableBufferAdapter", () => {
     });
 
     it("throws for negative offset or size", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3]),
         3,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
 
       assertThrows(
         () => adapter.read(-1, 1),
@@ -53,11 +53,11 @@ describe("SyncStreamReadableBufferAdapter", () => {
     });
 
     it("throws when requesting beyond buffered data", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3]),
         3,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
 
       assertThrows(
         () => adapter.read(0, 5),
@@ -81,7 +81,7 @@ describe("SyncStreamReadableBufferAdapter", () => {
         },
         close: () => {},
       };
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
       const result = adapter.read(0, 2);
       assertEquals(result, new Uint8Array([1, 2]));
     });
@@ -89,21 +89,21 @@ describe("SyncStreamReadableBufferAdapter", () => {
 
   describe("canReadMore", () => {
     it("returns true when bytes remain", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3]),
         2,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
       assert(adapter.canReadMore(0));
       assert(adapter.canReadMore(2));
     });
 
     it("returns false when offset is at EOF", () => {
-      const reader = new SyncFixedSizeStreamReader(
+      const reader = new SyncBytesChunkSource(
         new Uint8Array([1, 2, 3]),
         3,
       );
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
       adapter.read(0, 3);
       assertEquals(adapter.canReadMore(3), false);
     });
@@ -115,7 +115,7 @@ describe("SyncStreamReadableBufferAdapter", () => {
         },
         close: () => {},
       };
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
       assertThrows(() => adapter.canReadMore(0), TypeError, "boom");
     });
   });
@@ -129,7 +129,7 @@ describe("SyncStreamReadableBufferAdapter", () => {
           closed = true;
         },
       };
-      const adapter = new SyncStreamReadableBufferAdapter(reader);
+      const adapter = new SyncChunkSourceBuffer(reader);
       adapter.close();
       assertEquals(closed, true);
     });

@@ -7,8 +7,8 @@ import {
 } from "../avro_file_writer_sync.ts";
 import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
 import type { SyncAvroFileParserOptions } from "../avro_file_parser_sync.ts";
-import { SyncStreamWritableBufferAdapter } from "../streams/stream_writable_buffer_adapter_sync.ts";
-import { SyncFixedSizeStreamWriter } from "../streams/fixed_size_stream_writer_sync.ts";
+import { SyncChunkSinkBuffer } from "../streams/chunk_sink_buffer_sync.ts";
+import { SyncBytesChunkSink } from "../streams/bytes_chunk_sink_sync.ts";
 
 const SIMPLE_SCHEMA = {
   type: "record",
@@ -337,8 +337,8 @@ describe("SyncAvroFileWriter", () => {
     });
 
     it("writes to sync stream adapters", () => {
-      const sink = new SyncFixedSizeStreamWriter(new Uint8Array(4096));
-      const adapter = new SyncStreamWritableBufferAdapter(sink);
+      const sink = new SyncBytesChunkSink(new Uint8Array(4096));
+      const adapter = new SyncChunkSinkBuffer(sink);
       const writer = new SyncAvroFileWriter(adapter, { schema: SIMPLE_SCHEMA });
       writer.append(SAMPLE_RECORDS[0]);
       writer.close();

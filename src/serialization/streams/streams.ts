@@ -1,30 +1,30 @@
 /**
- * Interface describing a readable buffer backed by a ReadableStream.
- * This provides sequential reading capabilities.
+ * Data that is read one chunk at a time, in order, such as a ReadableStream.
+ * Unlike an `IReadableBuffer`, it cannot be read at an offset.
  */
-export interface IStreamReadableBuffer {
+export interface IChunkSource {
   /**
-   * Reads the next chunk of data from the stream.
+   * Reads the next chunk of data.
    *
    * The chunk only has to stay unchanged until the next call, so an
    * implementation may reuse one buffer for every chunk.
    *
-   * @returns A Promise that resolves to the next Uint8Array chunk, or undefined if the stream is exhausted.
+   * @returns A Promise that resolves to the next Uint8Array chunk, or undefined at the end.
    */
   readNext(): Promise<Uint8Array | undefined>;
 
   /**
-   * Closes the stream and releases the reader lock.
+   * Closes the source and releases what it holds.
    */
   close(): Promise<void>;
 }
 
 /**
- * A readable buffer that one reader at a time can lock. The container readers
+ * A chunk source that one reader at a time can lock. The container readers
  * need this, since each chunk is served only once. Extend `ChunkSource` to get
  * the locking, rather than writing it yourself.
  */
-export interface ILockableStreamReadableBuffer extends IStreamReadableBuffer {
+export interface ILockableChunkSource extends IChunkSource {
   /**
    * Locks this source for one reader.
    * @returns A function that unlocks it. Calling it again must do nothing, even
@@ -35,12 +35,11 @@ export interface ILockableStreamReadableBuffer extends IStreamReadableBuffer {
 }
 
 /**
- * Interface describing a writable buffer backed by a WritableStream.
- * This provides sequential writing capabilities.
+ * Takes bytes one chunk at a time, in order, such as a WritableStream.
  */
-export interface IStreamWritableBuffer {
+export interface IChunkSink {
   /**
-   * Writes bytes to the stream.
+   * Writes bytes to the sink.
    *
    * Follows the same ownership contract as `IWritableBuffer.appendBytes`: the
    * caller must not mutate `data` until the returned promise settles, and
@@ -50,7 +49,7 @@ export interface IStreamWritableBuffer {
   writeBytes(data: Uint8Array): Promise<void>;
 
   /**
-   * Closes the stream.
+   * Closes the sink.
    */
   close(): Promise<void>;
 }

@@ -1,8 +1,8 @@
 import {
   AvroReader,
   AvroWriter,
+  type ISyncChunkSink,
   SyncAvroWriter,
-  type ISyncStreamWritableBuffer,
 } from "../../src/mod.ts";
 
 const BENCH_SCHEMA = {
@@ -73,7 +73,7 @@ class FsAsyncWritableStream extends WritableStream<Uint8Array> {
   }
 }
 
-class FsSyncStreamWriterForSetup implements ISyncStreamWritableBuffer {
+class FsSyncStreamWriterForSetup implements ISyncChunkSink {
   #file: Deno.FsFile;
   #closed = false;
 
@@ -107,7 +107,7 @@ class FsSyncStreamWriterForSetup implements ISyncStreamWritableBuffer {
   }
 }
 
-function writeRecordsToFileSync(path: string, records: any[]): void {
+function writeRecordsToFileSync(path: string, records: unknown[]): void {
   const writer = SyncAvroWriter.toStream(new FsSyncStreamWriterForSetup(path), {
     schema: BENCH_SCHEMA,
   });
@@ -117,7 +117,10 @@ function writeRecordsToFileSync(path: string, records: any[]): void {
   writer.close();
 }
 
-async function writeRecordsToFileAsync(path: string, records: any[]): Promise<void> {
+async function writeRecordsToFileAsync(
+  path: string,
+  records: unknown[],
+): Promise<void> {
   const stream = new FsAsyncWritableStream(path);
   const writer = AvroWriter.toStream(stream, {
     schema: BENCH_SCHEMA,

@@ -1,27 +1,27 @@
-import type { IStreamReadableBuffer } from "./streams.ts";
+import type { IChunkSource } from "./streams.ts";
 import { ReadBufferError } from "../buffers/buffer_error.ts";
 import type { IReadableBuffer } from "../buffers/buffer.ts";
 
 /**
- * Adapter that wraps an IStreamReadableBuffer to provide forward-only reading.
+ * Adapter that wraps an IChunkSource to provide forward-only reading.
  * This adapter only allows forward sequential reads. Attempting to read backwards
  * or seek forward will throw an error. The buffer grows as needed and shrinks
  * by discarding consumed data to save memory.
  */
-export class ForwardOnlyStreamReadableBufferAdapter implements IReadableBuffer {
+export class ForwardOnlyChunkSourceBuffer implements IReadableBuffer {
   #bufferedData: Uint8Array | null = null;
-  #streamBuffer: IStreamReadableBuffer;
+  #source: IChunkSource;
   #eof: boolean = false;
   #currentPosition: number = 0;
 
   /**
-   * Creates a new forward-only adapter from a stream readable buffer.
+   * Creates a new forward-only adapter from a chunk source.
    * Reads must be sequential from the current position.
    *
-   * @param streamBuffer The stream buffer to adapt.
+   * @param source The chunk source to wrap.
    */
-  public constructor(streamBuffer: IStreamReadableBuffer) {
-    this.#streamBuffer = streamBuffer;
+  public constructor(source: IChunkSource) {
+    this.#source = source;
   }
 
   /**
@@ -140,7 +140,7 @@ export class ForwardOnlyStreamReadableBufferAdapter implements IReadableBuffer {
       (this.#bufferedData === null ||
         this.#bufferedData.length + this.#currentPosition < targetOffset)
     ) {
-      const chunk = await this.#streamBuffer.readNext();
+      const chunk = await this.#source.readNext();
       if (chunk === undefined) {
         this.#eof = true;
         break;

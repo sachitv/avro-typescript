@@ -1,5 +1,5 @@
 import {
-  type ISyncStreamWritableBuffer,
+  type ISyncChunkSink,
   SyncAvroReader,
   SyncAvroWriter,
   SyncChunkSource,
@@ -78,7 +78,7 @@ class FsSyncStreamReader extends SyncChunkSource {
   }
 }
 
-class FsSyncStreamWriter implements ISyncStreamWritableBuffer {
+class FsSyncStreamWriter implements ISyncChunkSink {
   #file: Deno.FsFile;
   #closed = false;
 

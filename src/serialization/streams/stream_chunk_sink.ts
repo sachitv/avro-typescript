@@ -1,7 +1,7 @@
-import type { IStreamWritableBuffer } from "./streams.ts";
+import type { IChunkSink } from "./streams.ts";
 
 /**
- * A writable buffer implementation that writes data sequentially to a WritableStream.
+ * A chunk sink that writes to a WritableStream.
  * This provides streaming write capabilities for large data outputs.
  *
  * Key features:
@@ -16,17 +16,17 @@ import type { IStreamWritableBuffer } from "./streams.ts";
  *     // Handle chunk
  *   }
  * });
- * const buffer = new StreamWritableBuffer(stream);
+ * const sink = new StreamChunkSink(stream);
  *
- * await buffer.writeBytes(new Uint8Array([1, 2, 3, 4]));
- * await buffer.close();
+ * await sink.writeBytes(new Uint8Array([1, 2, 3, 4]));
+ * await sink.close();
  * ```
  */
-export class StreamWritableBuffer implements IStreamWritableBuffer {
+export class StreamChunkSink implements IChunkSink {
   #writer: WritableStreamDefaultWriter<Uint8Array>;
 
   /**
-   * Creates a new StreamWritableBuffer from the provided WritableStream.
+   * Creates a new StreamChunkSink from the provided WritableStream.
    *
    * @param stream The WritableStream to write data to.
    */

@@ -1,24 +1,24 @@
 import type { IReadableBuffer } from "../buffers/buffer.ts";
 import { ReadBufferError } from "../buffers/buffer_error.ts";
-import type { IStreamReadableBuffer } from "./streams.ts";
+import type { IChunkSource } from "./streams.ts";
 
 /**
- * Adapter that wraps an IStreamReadableBuffer to provide IReadableBuffer interface.
+ * Adapter that wraps an IChunkSource to provide IReadableBuffer interface.
  * This buffers stream content progressively to enable random access reads.
  */
-export class StreamReadableBufferAdapter implements IReadableBuffer {
+export class ChunkSourceBuffer implements IReadableBuffer {
   #bufferedData: Uint8Array | null = null;
-  #streamBuffer: IStreamReadableBuffer;
+  #source: IChunkSource;
   #eof: boolean = false;
 
   /**
-   * Creates a new adapter from a stream readable buffer.
+   * Creates a new adapter from a chunk source.
    * The entire stream will be buffered in memory for random access.
    *
-   * @param streamBuffer The stream buffer to adapt.
+   * @param source The chunk source to wrap.
    */
-  public constructor(streamBuffer: IStreamReadableBuffer) {
-    this.#streamBuffer = streamBuffer;
+  public constructor(source: IChunkSource) {
+    this.#source = source;
   }
 
   /**
@@ -113,7 +113,7 @@ export class StreamReadableBufferAdapter implements IReadableBuffer {
 
     // Load chunks until we have enough data or reach EOF
     while (!this.#eof && this.#bufferedData!.length < targetOffset) {
-      const chunk = await this.#streamBuffer.readNext();
+      const chunk = await this.#source.readNext();
       if (chunk === undefined) {
         this.#eof = true;
         break;

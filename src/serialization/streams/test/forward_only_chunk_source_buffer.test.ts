@@ -1,18 +1,18 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { ReadBufferError } from "../../buffers/buffer_error.ts";
 import { describe, it } from "@std/testing/bdd";
-import { ForwardOnlyStreamReadableBufferAdapter } from "../forward_only_stream_readable_buffer_adapter.ts";
+import { ForwardOnlyChunkSourceBuffer } from "../forward_only_chunk_source_buffer.ts";
 
-describe("ForwardOnlyStreamReadableBufferAdapter", () => {
+describe("ForwardOnlyChunkSourceBuffer", () => {
   describe("constructor", () => {
-    it("creates from stream buffer", () => {
+    it("creates from a chunk source", () => {
       const mockStream = {
         // deno-lint-ignore require-await
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
-      assert(adapter instanceof ForwardOnlyStreamReadableBufferAdapter);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
+      assert(adapter instanceof ForwardOnlyChunkSourceBuffer);
     });
   });
 
@@ -30,7 +30,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       const result = await adapter.read(0, 3);
       assert(result !== undefined);
@@ -40,7 +40,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
     it("reads across chunks from a source that reuses one buffer", async () => {
       const chunk = new Uint8Array(2);
       let next = 1;
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter({
+      const adapter = new ForwardOnlyChunkSourceBuffer({
         readNext: () => {
           assert(next <= 4, "read more chunks than needed");
           chunk.set([next++, next++]);
@@ -65,7 +65,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // First read to advance position
       await adapter.read(0, 2);
@@ -91,7 +91,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Try to seek forward
       await assertRejects(
@@ -114,7 +114,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       const result1 = await adapter.read(0, 3);
       assertEquals(result1, new Uint8Array([1, 2, 3]));
@@ -139,7 +139,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Read all
       await adapter.read(0, 3);
@@ -158,7 +158,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       await assertRejects(
         () => adapter.read(-1, 1),
@@ -173,7 +173,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       await assertRejects(
         () => adapter.read(0, -1),
@@ -195,7 +195,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Read some data first to populate bufferedData
       await adapter.read(0, 2);
@@ -221,7 +221,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       const result = await adapter.read(0, 0);
       assertEquals(result, new Uint8Array(0));
@@ -240,7 +240,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Read some data first
       await adapter.read(0, 2);
@@ -266,7 +266,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Try to seek forward without reading
       await assertRejects(
@@ -293,7 +293,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       const result1 = await adapter.read(0, 3);
       assertEquals(result1, new Uint8Array([1, 2, 3]));
@@ -308,7 +308,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       await assertRejects(
         () => adapter.read(0, 1),
@@ -332,7 +332,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // First read to advance position
       await adapter.read(0, 2);
@@ -351,7 +351,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Try to check forward
       await assertRejects(
@@ -374,7 +374,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       let position = 0;
       let readCount = 0;
@@ -406,7 +406,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         },
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       // Read all
       await adapter.read(0, 3);
@@ -421,7 +421,7 @@ describe("ForwardOnlyStreamReadableBufferAdapter", () => {
         readNext: async () => undefined,
         close: async () => {},
       };
-      const adapter = new ForwardOnlyStreamReadableBufferAdapter(mockStream);
+      const adapter = new ForwardOnlyChunkSourceBuffer(mockStream);
 
       const result = await adapter.canReadMore(0);
       assertEquals(result, false);

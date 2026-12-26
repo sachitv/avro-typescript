@@ -1,9 +1,9 @@
 // Example: decode an encrypted stream and re-encrypt via writable tap roundtrip.
 import { ReadableTap, WritableTap } from "../src/serialization/tap.ts";
-import { StreamReadableBuffer } from "../src/serialization/streams/stream_readable_buffer.ts";
-import { StreamReadableBufferAdapter } from "../src/serialization/streams/stream_readable_buffer_adapter.ts";
-import { StreamWritableBuffer } from "../src/serialization/streams/stream_writable_buffer.ts";
-import { StreamWritableBufferAdapter } from "../src/serialization/streams/stream_writable_buffer_adapter.ts";
+import { StreamChunkSource } from "../src/serialization/streams/stream_chunk_source.ts";
+import { ChunkSourceBuffer } from "../src/serialization/streams/chunk_source_buffer.ts";
+import { StreamChunkSink } from "../src/serialization/streams/stream_chunk_sink.ts";
+import { ChunkSinkBuffer } from "../src/serialization/streams/chunk_sink_buffer.ts";
 
 const XOR_KEY = 0x5a;
 
@@ -34,8 +34,8 @@ const decryptTransform = new TransformStream<Uint8Array, Uint8Array>({
 });
 
 const decryptedStream = encryptedInputStream.pipeThrough(decryptTransform);
-const streamReadableBuffer = new StreamReadableBuffer(decryptedStream);
-const readableAdapter = new StreamReadableBufferAdapter(streamReadableBuffer);
+const source = new StreamChunkSource(decryptedStream);
+const readableAdapter = new ChunkSourceBuffer(source);
 const readerTap = new ReadableTap(readableAdapter);
 const decodedString = await readerTap.readString();
 console.log(`Decoded from encrypted input: ${decodedString}`);
@@ -54,16 +54,16 @@ const ciphertextSink = new WritableStream<Uint8Array>({
 });
 const piping = encryptTransform.readable.pipeTo(ciphertextSink);
 
-const streamWritableBuffer = new StreamWritableBuffer(
+const sink = new StreamChunkSink(
   encryptTransform.writable,
 );
-const writableAdapter = new StreamWritableBufferAdapter(streamWritableBuffer);
+const writableAdapter = new ChunkSinkBuffer(sink);
 const writerTap = new WritableTap(writableAdapter);
 
 if (decodedString !== undefined) {
   await writerTap.writeString(decodedString);
 }
 
-await streamWritableBuffer.close();
+await sink.close();
 await piping;
 console.log("Encrypted output chunks:", capturedCiphertext);

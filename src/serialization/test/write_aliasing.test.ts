@@ -9,10 +9,10 @@ import { ReadableTap, WritableTap } from "../tap.ts";
 import { SyncReadableTap, SyncWritableTap } from "../tap_sync.ts";
 import type { ISyncWritable } from "../buffers/buffer_sync.ts";
 import type { IWritableBuffer } from "../buffers/buffer.ts";
-import { StreamWritableBuffer } from "../streams/stream_writable_buffer.ts";
-import { StreamWritableBufferAdapter } from "../streams/stream_writable_buffer_adapter.ts";
-import { SyncStreamWritableBufferAdapter } from "../streams/stream_writable_buffer_adapter_sync.ts";
-import type { ISyncStreamWritableBuffer } from "../streams/streams_sync.ts";
+import { StreamChunkSink } from "../streams/stream_chunk_sink.ts";
+import { ChunkSinkBuffer } from "../streams/chunk_sink_buffer.ts";
+import { SyncChunkSinkBuffer } from "../streams/chunk_sink_buffer_sync.ts";
+import type { ISyncChunkSink } from "../streams/streams_sync.ts";
 
 /**
  * Regression tests for scratch-buffer aliasing in the write path. Stream sinks
@@ -87,10 +87,10 @@ function retainingSink(delayMs?: number): {
 
 function streamTap(stream: WritableStream<Uint8Array>): {
   tap: WritableTap;
-  adapter: StreamWritableBufferAdapter;
+  adapter: ChunkSinkBuffer;
 } {
-  const adapter = new StreamWritableBufferAdapter(
-    new StreamWritableBuffer(stream),
+  const adapter = new ChunkSinkBuffer(
+    new StreamChunkSink(stream),
   );
   return { tap: new WritableTap(adapter), adapter };
 }
@@ -149,7 +149,7 @@ describe("write path buffer aliasing", () => {
       const valuesB = [4, 5, 6].map((n) => ({ x: n + 0.5, n }));
 
       const run = async (
-        target: { tap: WritableTap; adapter: StreamWritableBufferAdapter },
+        target: { tap: WritableTap; adapter: ChunkSinkBuffer },
         values: { x: number; n: number }[],
       ) => {
         for (const value of values) {
@@ -295,10 +295,10 @@ describe("write path buffer aliasing", () => {
     });
   });
 
-  describe("StreamWritableBuffer", () => {
+  describe("StreamChunkSink", () => {
     it("copies a Node Buffer view before handing it to a retaining sink", async () => {
       const { stream, chunks } = retainingSink();
-      const buffer = new StreamWritableBuffer(stream);
+      const buffer = new StreamChunkSink(stream);
       const backing = Buffer.from([0, 1, 2, 3, 4]);
       const data = backing.subarray(1, 4);
       await buffer.writeBytes(data);
@@ -311,7 +311,7 @@ describe("write path buffer aliasing", () => {
 
     it("enqueues a copy of the caller's bytes", async () => {
       const { stream, chunks } = retainingSink();
-      const buffer = new StreamWritableBuffer(stream);
+      const buffer = new StreamChunkSink(stream);
       const data = new Uint8Array([1, 2, 3]);
       await buffer.writeBytes(data);
       data[0] = 99;
@@ -408,7 +408,7 @@ describe("write path buffer aliasing", () => {
     it("works with sinks that copy before returning", () => {
       const type = createType(WIDE_SCHEMA);
       const chunks: Uint8Array[] = [];
-      const sink: ISyncStreamWritableBuffer = {
+      const sink: ISyncChunkSink = {
         writeBytes(data) {
           chunks.push(data.slice());
         },
@@ -417,7 +417,7 @@ describe("write path buffer aliasing", () => {
         },
         close() {},
       };
-      const adapter: ISyncWritable = new SyncStreamWritableBufferAdapter(sink);
+      const adapter: ISyncWritable = new SyncChunkSinkBuffer(sink);
       const tap = new SyncWritableTap(adapter);
       const values = [wideRecord(1), wideRecord(2), wideRecord(3)];
       for (const value of values) {

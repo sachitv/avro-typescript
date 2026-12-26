@@ -1,22 +1,22 @@
 import { type ISyncReadable, ReadBufferError } from "../buffers/buffer_sync.ts";
-import type { ISyncStreamReadableBuffer } from "./streams_sync.ts";
+import type { ISyncChunkSource } from "./streams_sync.ts";
 
 /**
- * Adapter that wraps an ISyncStreamReadableBuffer to provide the ISyncReadable interface.
+ * Adapter that wraps an ISyncChunkSource to provide the ISyncReadable interface.
  * The adapter buffers stream content progressively to enable random-access reads.
  */
-export class SyncStreamReadableBufferAdapter implements ISyncReadable {
-  #streamBuffer: ISyncStreamReadableBuffer;
+export class SyncChunkSourceBuffer implements ISyncReadable {
+  #source: ISyncChunkSource;
   #bufferedData: Uint8Array = new Uint8Array(0);
   #eof = false;
 
   /**
-   * Creates a new adapter from a synchronous stream readable buffer.
+   * Creates a new adapter from a synchronous chunk source.
    *
-   * @param streamBuffer The stream buffer to adapt.
+   * @param source The chunk source to wrap.
    */
-  public constructor(streamBuffer: ISyncStreamReadableBuffer) {
-    this.#streamBuffer = streamBuffer;
+  public constructor(source: ISyncChunkSource) {
+    this.#source = source;
   }
 
   /**
@@ -63,10 +63,10 @@ export class SyncStreamReadableBufferAdapter implements ISyncReadable {
   }
 
   /**
-   * Closes the underlying stream buffer.
+   * Closes the underlying chunk source.
    */
   public close(): void {
-    this.#streamBuffer.close();
+    this.#source.close();
   }
 
   /**
@@ -88,7 +88,7 @@ export class SyncStreamReadableBufferAdapter implements ISyncReadable {
    */
   #ensureBufferedUpTo(targetOffset: number): void {
     while (!this.#eof && this.#bufferedData.length < targetOffset) {
-      const chunk = this.#streamBuffer.readNext();
+      const chunk = this.#source.readNext();
       if (chunk === undefined) {
         this.#eof = true;
         break;

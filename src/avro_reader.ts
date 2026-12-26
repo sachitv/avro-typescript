@@ -9,7 +9,7 @@ import {
   chunksFromBytes,
   viewBytes,
 } from "./serialization/internal/chunk_sources.ts";
-import { StreamReadableBuffer } from "./serialization/streams/stream_readable_buffer.ts";
+import { StreamChunkSource } from "./serialization/streams/stream_chunk_source.ts";
 
 // Re-export for test utilities
 export type { DecoderRegistry, ParsedAvroHeader };
@@ -360,7 +360,7 @@ function openStream(
   closeHook?: CloseHook,
   afterRelease?: () => void,
 ): AvroReaderInstance {
-  const source = new StreamReadableBuffer(stream);
+  const source = new StreamChunkSource(stream);
   let parser: AvroFileParser;
   try {
     parser = new AvroFileParser(source, options);

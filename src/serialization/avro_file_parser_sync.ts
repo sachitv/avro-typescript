@@ -33,7 +33,7 @@ import { viewBytes } from "./internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
-import type { ISyncLockableStreamReadableBuffer } from "./streams/streams_sync.ts";
+import type { ISyncLockableChunkSource } from "./streams/streams_sync.ts";
 
 /**
  * Options for configuring the synchronous Avro file parser.
@@ -74,7 +74,7 @@ export class SyncAvroFileParser {
    * {@link SyncAvroFileParser.releaseLock}.
    */
   public constructor(
-    source: ArrayBuffer | Uint8Array | ISyncLockableStreamReadableBuffer,
+    source: ArrayBuffer | Uint8Array | ISyncLockableChunkSource,
     options?: SyncAvroFileParserOptions,
   ) {
     this.#headerParser = new HeaderParser(options);
@@ -297,7 +297,7 @@ export class SyncAvroFileParser {
 
 /** Serves in-memory bytes as one chunk; chunk sources pass through. */
 function toChunks(
-  source: ArrayBuffer | Uint8Array | ISyncLockableStreamReadableBuffer,
-): ISyncLockableStreamReadableBuffer {
+  source: ArrayBuffer | Uint8Array | ISyncLockableChunkSource,
+): ISyncLockableChunkSource {
   return "readNext" in source ? source : syncChunksFromBytes(viewBytes(source));
 }

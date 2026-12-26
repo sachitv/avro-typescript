@@ -1,4 +1,4 @@
-import type { ISyncLockableStreamReadableBuffer } from "./streams_sync.ts";
+import type { ISyncLockableChunkSource } from "./streams_sync.ts";
 
 /**
  * Base class for data that `SyncAvroReader.fromStream` reads chunk by chunk.
@@ -7,8 +7,7 @@ import type { ISyncLockableStreamReadableBuffer } from "./streams_sync.ts";
  *
  * This is the synchronous port of `ChunkSource`; keep the two in step.
  */
-export abstract class SyncChunkSource
-  implements ISyncLockableStreamReadableBuffer {
+export abstract class SyncChunkSource implements ISyncLockableChunkSource {
   #locked = false;
 
   /**

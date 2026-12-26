@@ -1,4 +1,4 @@
-import type { ILockableStreamReadableBuffer } from "./streams.ts";
+import type { ILockableChunkSource } from "./streams.ts";
 
 /**
  * Base class for data that `AvroFileParser` reads chunk by chunk. Extend it and
@@ -7,7 +7,7 @@ import type { ILockableStreamReadableBuffer } from "./streams.ts";
  *
  * `SyncChunkSource` is the synchronous port; keep the two in step.
  */
-export abstract class ChunkSource implements ILockableStreamReadableBuffer {
+export abstract class ChunkSource implements ILockableChunkSource {
   #locked = false;
 
   /**

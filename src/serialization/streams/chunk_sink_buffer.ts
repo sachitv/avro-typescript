@@ -1,25 +1,25 @@
 import type { IWritableBuffer } from "../buffers/buffer.ts";
-import type { IStreamWritableBuffer } from "./streams.ts";
+import type { IChunkSink } from "./streams.ts";
 
 /**
- * Adapter that wraps an IStreamWritableBuffer to provide IWritableBuffer interface.
- * This collects writes and forwards them to the stream buffer.
+ * Adapter that wraps an IChunkSink to provide IWritableBuffer interface.
+ * This collects writes and forwards them to the chunk sink.
  *
- * Bytes are forwarded as-is; the wrapped stream buffer is responsible for
- * copying anything it keeps, per the `IStreamWritableBuffer.writeBytes`
- * contract (`StreamWritableBuffer` always enqueues a copy).
+ * Bytes are forwarded as-is; the wrapped chunk sink is responsible for
+ * copying anything it keeps, per the `IChunkSink.writeBytes`
+ * contract (`StreamChunkSink` always enqueues a copy).
  */
-export class StreamWritableBufferAdapter implements IWritableBuffer {
-  #streamBuffer: IStreamWritableBuffer;
+export class ChunkSinkBuffer implements IWritableBuffer {
+  #sink: IChunkSink;
   #isClosed = false;
 
   /**
-   * Creates a new adapter from a stream writable buffer.
+   * Creates a new adapter from a chunk sink.
    *
-   * @param streamBuffer The stream buffer to adapt.
+   * @param sink The chunk sink to wrap.
    */
-  public constructor(streamBuffer: IStreamWritableBuffer) {
-    this.#streamBuffer = streamBuffer;
+  public constructor(sink: IChunkSink) {
+    this.#sink = sink;
   }
 
   /**
@@ -30,12 +30,12 @@ export class StreamWritableBufferAdapter implements IWritableBuffer {
     if (this.#isClosed) {
       return;
     }
-    await this.#streamBuffer.writeBytes(data);
+    await this.#sink.writeBytes(data);
   }
 
   /**
    * Returns whether the buffer can continue accepting writes.
-   * Stream buffers can always accept writes until explicitly closed.
+   * Chunk sinks can always accept writes until explicitly closed.
    */
   // deno-lint-ignore require-await
   public async isValid(): Promise<boolean> {
@@ -52,13 +52,13 @@ export class StreamWritableBufferAdapter implements IWritableBuffer {
   }
 
   /**
-   * Closes the underlying stream buffer.
+   * Closes the underlying chunk sink.
    * After calling this, further writes will be ignored.
    */
   public async close(): Promise<void> {
     if (!this.#isClosed) {
       this.#isClosed = true;
-      await this.#streamBuffer.close();
+      await this.#sink.close();
     }
   }
 }

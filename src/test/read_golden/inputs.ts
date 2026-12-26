@@ -1,6 +1,6 @@
 import { AvroReader } from "../../avro_reader.ts";
 import { SyncAvroReader } from "../../avro_reader_sync.ts";
-import { SyncFixedSizeStreamReader } from "../../serialization/streams/fixed_size_stream_reader_sync.ts";
+import { SyncBytesChunkSource } from "../../serialization/streams/bytes_chunk_source_sync.ts";
 import type { ParsedAvroHeader } from "../../serialization/avro_file_parser.ts";
 import { type GoldenCase, structureOffsets } from "./corpus.ts";
 
@@ -137,7 +137,7 @@ export const INPUTS: Readonly<Record<string, Opener>> = Object.freeze({
   ),
   "sync-stream-1": syncOpener((c) =>
     SyncAvroReader.fromStream(
-      new SyncFixedSizeStreamReader(c.bytes.slice(), 1),
+      new SyncBytesChunkSource(c.bytes.slice(), 1),
       {
         readerSchema: c.readerSchema,
         decoders: c.syncDecoders,
@@ -146,7 +146,7 @@ export const INPUTS: Readonly<Record<string, Opener>> = Object.freeze({
   ),
   "sync-stream-7": syncOpener((c) =>
     SyncAvroReader.fromStream(
-      new SyncFixedSizeStreamReader(c.bytes.slice(), 7),
+      new SyncBytesChunkSource(c.bytes.slice(), 7),
       {
         readerSchema: c.readerSchema,
         decoders: c.syncDecoders,
