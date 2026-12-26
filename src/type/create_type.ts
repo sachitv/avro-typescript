@@ -389,14 +389,22 @@ function createFromTypeName(
     return found;
   }
 
-  materializeLazyRecordFields(context.registry);
+  const failure = materializeLazyRecordFields(context.registry);
 
   const materialized = context.registry.get(fullName);
   if (materialized) {
     return materialized;
   }
 
-  throw new Error(`Undefined Avro type reference: ${name}`);
+  const message = `Undefined Avro type reference: ${name}`;
+  if (failure) {
+    // The type may well be defined in the record that failed, after its error.
+    throw new Error(
+      `${message}. Another record has an error: ${failure.message}`,
+      { cause: failure },
+    );
+  }
+  throw new Error(message);
 }
 
 function createRecordType(
@@ -631,13 +639,26 @@ function isPrimitiveTypeName(value: unknown): value is PrimitiveTypeName {
     value === "bytes" || value === "string";
 }
 
-function materializeLazyRecordFields(registry: Map<string, Type>): void {
+/**
+ * Builds the fields of every record in the registry, so that the named types
+ * defined inside them are registered. Records that cannot be built are skipped,
+ * as another one may still define the name being looked up.
+ * @returns The error of the first record that was skipped, if any.
+ */
+function materializeLazyRecordFields(
+  registry: Map<string, Type>,
+): Error | undefined {
+  let failure: Error | undefined;
   for (const type of registry.values()) {
     if (type instanceof RecordType) {
-      // Ensures nested named types defined inside record fields are registered.
-      type.getFields();
+      try {
+        type.getFields();
+      } catch (error) {
+        failure ??= error as Error;
+      }
     }
   }
+  return failure;
 }
 
 function isRecordTypeName(
