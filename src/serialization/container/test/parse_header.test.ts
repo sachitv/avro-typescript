@@ -189,16 +189,21 @@ describe("parseHeader", () => {
   });
 
   it("continues on one parser as the header arrives byte by byte", () => {
+    const secondBlock = [
+      ...avroString("k"),
+      ...avroString("v".repeat(100)),
+      ...avroString("k2"),
+      ...avroString("v2"),
+    ];
     const bytes = Uint8Array.from([
       ...MAGIC_PREFIX,
       ...varint(1),
       ...avroString("avro.schema"),
       ...avroString(SCHEMA_JSON),
-      ...varint(2),
-      ...avroString("k"),
-      ...avroString("v"),
-      ...avroString("k2"),
-      ...avroString("v2"),
+      // A negative count is followed by the block's size, here two bytes long.
+      ...varint(-2),
+      ...varint(secondBlock.length),
+      ...secondBlock,
       0,
       ...SYNC,
     ]);
@@ -211,6 +216,7 @@ describe("parseHeader", () => {
       assertEquals(result, parseHeader(prefix));
     }
     assertEquals(parser.parse(bytes), parsed(bytes));
+    assertEquals(parser.parse(bytes), parsed(bytes), "parsing again");
   });
 
   it("returns copies that do not alias the input", () => {
