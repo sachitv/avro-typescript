@@ -2,12 +2,20 @@ import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType, type SchemaLike } from "../create_type.ts";
 import type { Type } from "../../schemas/type.ts";
-import { ReadableTap, type ReadableTapLike } from "../../serialization/tap.ts";
+import {
+  ReadableTap,
+  type ReadableTapLike,
+  WritableTap,
+  type WritableTapLike,
+} from "../../serialization/tap.ts";
 import {
   SyncReadableTap,
   type SyncReadableTapLike,
+  SyncWritableTap,
+  type SyncWritableTapLike,
 } from "../../serialization/tap_sync.ts";
 import { ArrayType } from "../../schemas/complex/array_type.ts";
+import { MapType } from "../../schemas/complex/map_type.ts";
 import { RecordType } from "../../schemas/complex/record_type.ts";
 import { UnionType } from "../../schemas/complex/union_type.ts";
 import { resolveNames } from "../../schemas/complex/resolve_names.ts";
@@ -17,6 +25,7 @@ import { DoubleType } from "../../schemas/primitive/double_type.ts";
 import { FloatType } from "../../schemas/primitive/float_type.ts";
 import { IntType } from "../../schemas/primitive/int_type.ts";
 import { LongType } from "../../schemas/primitive/long_type.ts";
+import { NullType } from "../../schemas/primitive/null_type.ts";
 import { StringType } from "../../schemas/primitive/string_type.ts";
 
 /** A record with every kind of field, used by all the tests below. */
@@ -84,61 +93,93 @@ describe("one-shot buffers", () => {
     assertEquals(type.fromSyncBuffer(encoded), VALUE);
     assertEquals(await type.fromBuffer(encoded), VALUE);
   });
+});
 
-  it("read values the way a custom type does", async () => {
-    const cases: [new () => Type, unknown][] = [
-      [BooleanType, true],
-      [IntType, 1],
-      [LongType, 1n],
-      [FloatType, 1],
-      [DoubleType, 1],
-      [StringType, "a"],
-      [BytesType, new Uint8Array(1)],
-    ];
-    for (const [BuiltIn, value] of cases) {
-      // Any of the classes will do here, as they are all used the same way.
-      class CustomType extends (BuiltIn as typeof IntType) {
-        public override readSync(tap: SyncReadableTapLike): number {
-          super.readSync(tap);
-          return -1;
-        }
-      }
-      const items: Type = new CustomType();
-      const array = new ArrayType({ items });
-      const record = new RecordType({
-        ...resolveNames({ name: "Holder" }),
-        fields: [{ name: "field", type: items }],
-      });
-      const arrayBytes = array.toSyncBuffer([value, value]);
-      const recordBytes = record.toSyncBuffer({ field: value });
-      assertEquals(array.fromSyncBuffer(arrayBytes), [-1, -1]);
-      assertEquals(await array.fromBuffer(arrayBytes), [-1, -1]);
-      assertEquals(record.fromSyncBuffer(recordBytes), { field: -1 });
+/**
+ * Makes a type that writes its values twice, and reads them twice. If anything
+ * skips one of its methods, the bytes no longer add up.
+ */
+function writeTwice<T>(BuiltIn: new (params: T) => Type, params: T): Type {
+  // Any class will do here, as they are all used the same way.
+  class TwiceType extends (BuiltIn as unknown as new (params: T) => IntType) {
+    public override async writeUnchecked(tap: WritableTapLike, value: number) {
+      await super.writeUnchecked(tap, value);
+      await super.writeUnchecked(tap, value);
     }
-  });
+    public override writeSyncUnchecked(
+      tap: SyncWritableTapLike,
+      value: number,
+    ) {
+      super.writeSyncUnchecked(tap, value);
+      super.writeSyncUnchecked(tap, value);
+    }
+    public override async read(tap: ReadableTapLike) {
+      await super.read(tap);
+      return await super.read(tap);
+    }
+    public override readSync(tap: SyncReadableTapLike) {
+      super.readSync(tap);
+      return super.readSync(tap);
+    }
+  }
+  return new TwiceType(params);
+}
 
-  it("read records the way a custom record type does", async () => {
-    class TaggedRecordType extends RecordType {
-      public override async read(tap: ReadableTapLike) {
-        return { ...await super.read(tap), tagged: true };
-      }
-      public override readSync(tap: SyncReadableTapLike) {
-        return { ...super.readSync(tap), tagged: true };
-      }
-    }
-    const tagged = new TaggedRecordType({
-      ...resolveNames({ name: "Tagged" }),
+describe("custom types inside other types", () => {
+  for (const validate of [true, false]) {
+    const pair = {
+      ...resolveNames({ name: "Pair" }),
       fields: [{ name: "n", type: new IntType() }],
-    });
-    const array = new ArrayType({ items: tagged });
-    const arrayBytes = array.toSyncBuffer([{ n: 1 }, { n: 2 }]);
-    const items = [{ n: 1, tagged: true }, { n: 2, tagged: true }];
-    assertEquals(array.fromSyncBuffer(arrayBytes), items);
-    assertEquals(await array.read(new ReadableTap(arrayBytes)), items);
-    const union = new UnionType({ types: [tagged] });
-    const unionBytes = union.toSyncBuffer({ Tagged: { n: 1 } });
-    const wrapped = { Tagged: { n: 1, tagged: true } };
-    assertEquals(union.fromSyncBuffer(unionBytes), wrapped);
-    assertEquals(await union.read(new ReadableTap(unionBytes)), wrapped);
-  });
+      validate,
+    };
+    const cases: [string, Type, unknown][] = [
+      ["null", writeTwice(NullType, validate), null],
+      ["boolean", writeTwice(BooleanType, validate), true],
+      ["int", writeTwice(IntType, validate), 1],
+      ["long", writeTwice(LongType, validate), 1n],
+      ["float", writeTwice(FloatType, validate), 1],
+      ["double", writeTwice(DoubleType, validate), 1],
+      ["bytes", writeTwice(BytesType, validate), new Uint8Array(1)],
+      ["string", writeTwice(StringType, validate), "a"],
+      ["Pair", writeTwice(RecordType, pair), { n: 1 }],
+    ];
+    for (const [name, custom, value] of cases) {
+      const wrapped = value === null ? null : { [name]: value };
+      const holders: [string, Type, unknown][] = [
+        ["array", new ArrayType({ items: custom, validate }), [value, value]],
+        [
+          "map",
+          new MapType({ values: custom, validate }),
+          new Map([["k", value]]),
+        ],
+        ["union", new UnionType({ types: [custom], validate }), wrapped],
+        [
+          "record",
+          new RecordType({
+            ...resolveNames({ name: "Holder" }),
+            fields: [{ name: "field", type: custom }],
+            validate,
+          }),
+          { field: value },
+        ],
+      ];
+      for (const [holderName, holder, held] of holders) {
+        it(`use their own methods: ${name} in ${holderName}, validate: ${validate}`, async () => {
+          const buffer = holder.toSyncBuffer(held);
+          assertEquals(await holder.toBuffer(held), buffer);
+          const viaTap = new ArrayBuffer(buffer.byteLength);
+          await holder.write(new WritableTap(viaTap), held);
+          assertEquals(viaTap, buffer);
+          const viaSyncTap = new ArrayBuffer(buffer.byteLength);
+          holder.writeSync(new SyncWritableTap(viaSyncTap), held);
+          assertEquals(viaSyncTap, buffer);
+
+          assertEquals(holder.fromSyncBuffer(buffer), held);
+          assertEquals(await holder.fromBuffer(buffer), held);
+          assertEquals(await holder.read(new ReadableTap(buffer)), held);
+          assertEquals(holder.readSync(new SyncReadableTap(buffer)), held);
+        });
+      }
+    }
+  }
 });
