@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -150,6 +151,17 @@ export class LongType extends PrimitiveType<bigint> {
   /** Reads a long value synchronously from the tap. */
   public override readSync(tap: SyncReadableTapLike): bigint {
     return tap.readLong();
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: bigint,
+  ): void {
+    if (typeof value !== "bigint" || BigInt.asIntN(64, value) !== value) {
+      throwInvalidError([], value, this);
+    }
+    tap.writeLong(value);
   }
 
   /** Writes a long value synchronously to the tap without validation. */

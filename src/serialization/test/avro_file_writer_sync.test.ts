@@ -335,12 +335,15 @@ describe("SyncAvroFileWriter", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, { schema: SIMPLE_SCHEMA });
       writer.append(SAMPLE_RECORDS[0]);
-      // Passes the check, then has a bad name once its id has been written.
+      // Fails once its id has been written, though its values are valid.
       let reads = 0;
       const changing = {
         id: 9,
         get name() {
-          return reads++ === 0 ? "good" : undefined;
+          if (reads++ === 0) {
+            throw new TypeError("not ready");
+          }
+          return "good";
         },
       };
       assertThrows(() => writer.append(changing), TypeError);

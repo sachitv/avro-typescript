@@ -153,7 +153,7 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
 
   /** Writes a length-prefixed byte sequence. */
   writeBytes(buf: Uint8Array): void {
-    this.#writeLength(buf.length);
+    this.writeLength(buf.length);
     this.writeFixed(buf);
   }
 
@@ -177,7 +177,7 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     if (textStart !== guessedStart) {
       this.#bytes.copyWithin(textStart, guessedStart, guessedStart + written);
     }
-    this.#writeLength(written);
+    this.writeLength(written);
     this.#length += written;
   }
 
@@ -211,8 +211,8 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     this.#view = new DataView(bytes.buffer);
   }
 
-  /** Writes a length. Byte arrays and strings can be longer than an int. */
-  #writeLength(length: number): void {
+  /** Writes a length or item count, which can be more than an int holds. */
+  writeLength(length: number): void {
     if (length <= 0x7fffffff) {
       this.writeInt(length);
     } else {

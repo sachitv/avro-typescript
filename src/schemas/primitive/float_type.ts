@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -51,6 +52,17 @@ export class FloatType extends FixedSizeBaseType<number> {
     value: number,
   ): Promise<void> {
     await tap.writeFloat(value);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: number,
+  ): void {
+    if (typeof value !== "number") {
+      throwInvalidError([], value, this);
+    }
+    tap.writeFloat(value);
   }
 
   /** Writes a float value synchronously to the tap without validation. */

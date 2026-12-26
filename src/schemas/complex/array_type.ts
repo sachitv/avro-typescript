@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -7,7 +8,7 @@ import { BaseType } from "../base_type.ts";
 import { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
-import type { ErrorHook } from "../error.ts";
+import { type ErrorHook, throwInvalidError } from "../error.ts";
 import type {
   SyncReadableTapLike,
   SyncWritableTapLike,
@@ -255,6 +256,25 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     }
     // Terminal 0 marker always fits in an int
     await tap.writeInt(0);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: T[],
+  ): void {
+    if (!Array.isArray(value)) {
+      throwInvalidError([], value, this);
+    }
+    const count = value.length;
+    if (count > 0) {
+      tap.writeLength(count);
+      const itemsType = this.#itemsType;
+      for (let i = 0; i < count; i++) {
+        itemsType.writeSyncChecked(tap, value[i]!);
+      }
+    }
+    tap.writeInt(0);
   }
 
   /**

@@ -6,7 +6,7 @@ import type {
 import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
-import { type ErrorHook, throwInvalidError } from "./error.ts";
+import { type ErrorHook, throwInvalidError, ValidationError } from "./error.ts";
 
 /**
  * Options for validation, including an optional error hook.
@@ -51,6 +51,12 @@ export abstract class Type<T = unknown> {
   protected constructor(validate = true) {
     this.validateWrites = validate;
     checkOverridesInPairs(new.target.prototype);
+    // A subclass may check or write values in its own way, and an inherited
+    // `writeSyncChecked` would not know about that. Overrides set as class
+    // fields do not exist yet at this point, so none can be looked for.
+    if (!Object.hasOwn(new.target.prototype, "writeSyncChecked")) {
+      this.writeSyncChecked = Type.prototype.writeSyncChecked;
+    }
   }
 
   /**
@@ -232,15 +238,16 @@ export abstract class Type<T = unknown> {
    * @returns The serialized ArrayBuffer.
    */
   public toSyncBuffer(value: T): ArrayBuffer {
-    if (this.validateWrites) {
-      this.check(value, throwInvalidError, []);
-    }
     // Taken while in use, so that a nested call (from a getter on the value,
     // say) does not write into the same tap.
     const tap = this.#spareTap ?? new DirectSyncWritableTap();
     this.#spareTap = undefined;
     tap.truncate(0);
-    this.writeSyncUnchecked(tap, value);
+    if (this.validateWrites) {
+      this.appendTo(tap, value);
+    } else {
+      this.writeSyncUnchecked(tap, value);
+    }
     const { buffer } = tap.toUint8Array();
     if (tap.capacity <= MAX_SPARE_CAPACITY) {
       this.#spareTap = tap;
@@ -276,6 +283,53 @@ export abstract class Type<T = unknown> {
     tap: SyncWritableTapLike,
     value: T,
   ): void;
+
+  /**
+   * Checks a value while writing it, which is faster than walking through it
+   * once to check it and again to write it.
+   *
+   * It may have written part of the value before it finds a problem, so only
+   * {@link appendTo} should call it, and other types on their children. The
+   * error it throws only says that the value is invalid, not where.
+   *
+   * This checks first and then writes. Types override it when they can do both
+   * at once, accepting exactly the values that their `check` does and throwing a
+   * ValidationError for all others. Overrides are not inherited: a subclass that
+   * does not define its own checks first and then writes.
+   *
+   * @internal
+   * @param tap The tap to write to.
+   * @param value The value to check and write.
+   */
+  public writeSyncChecked(tap: DirectSyncWritableTap, value: T): void {
+    if (!this.check(value)) {
+      throwInvalidError([], value, this);
+    }
+    this.writeSyncUnchecked(tap, value);
+  }
+
+  /**
+   * Checks a value and writes it after what the tap already holds. When that
+   * fails, the tap is left as it was.
+   *
+   * @internal Used for one-shot buffers and file blocks.
+   * @param tap The tap to write to.
+   * @param value The value to check and write.
+   * @throws ValidationError when the value does not match the schema.
+   */
+  public appendTo(tap: DirectSyncWritableTap, value: T): void {
+    const start = tap.length;
+    try {
+      this.writeSyncChecked(tap, value);
+    } catch (error) {
+      tap.truncate(start);
+      if (error instanceof ValidationError) {
+        // Check again, now recording the path to the problem for the error.
+        this.check(value, throwInvalidError, []);
+      }
+      throw error;
+    }
+  }
 
   /**
    * Reads a value from the sync tap. Must be implemented by subclasses.

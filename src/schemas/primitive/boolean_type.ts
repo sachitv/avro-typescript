@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -114,6 +115,17 @@ export class BooleanType extends FixedSizeBaseType<boolean> {
    */
   public override readSync(tap: SyncReadableTapLike): boolean {
     return tap.readBoolean();
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: boolean,
+  ): void {
+    if (typeof value !== "boolean") {
+      throwInvalidError([], value, this);
+    }
+    tap.writeBoolean(value);
   }
 
   /** Writes a boolean value synchronously to the tap without validation. */

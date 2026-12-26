@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -6,7 +7,7 @@ import { NamedType } from "./named_type.ts";
 import { namedTypeJSON, SchemaJSONScope } from "../schema_json_scope.ts";
 import type { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
-import type { ErrorHook } from "../error.ts";
+import { type ErrorHook, throwInvalidError } from "../error.ts";
 import type { ResolvedNames } from "./resolve_names.ts";
 import type {
   SyncReadableTapLike,
@@ -47,10 +48,11 @@ import {
   type RecordFieldParams,
 } from "./record_field.ts";
 import { type FieldMapping, RecordResolver } from "./record_resolver.ts";
-import type {
-  CompiledSyncWriter,
-  CompiledWriter,
-  RecordWriterStrategy,
+import {
+  type CompiledSyncWriter,
+  type CompiledWriter,
+  CompiledWriterStrategy,
+  type RecordWriterStrategy,
 } from "./record_writer_strategy.ts";
 import { defaultWriterStrategy } from "./record_writer_strategy.ts";
 import { RecordWriterCache } from "./record_writer_cache.ts";
@@ -268,6 +270,36 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#ensureFields();
     const writer = this.#getOrCreateCompiledWriter(false);
     await writer(tap, value);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: Record<string, unknown>,
+  ): void {
+    this.#ensureFields();
+    if (this.getWriterStrategy().constructor !== CompiledWriterStrategy) {
+      // A custom strategy decides for itself how to write fields.
+      super.writeSyncChecked(tap, value);
+      return;
+    }
+    if (!this.#isRecord(value)) {
+      throwInvalidError([], value, this);
+    }
+    const names = this.#fieldNames;
+    const types = this.#fieldTypes;
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i]!;
+      if (Object.hasOwn(value, name)) {
+        types[i]!.writeSyncChecked(tap, value[name]);
+        continue;
+      }
+      const getDefault = this.#fieldDefaultGetters[i];
+      if (getDefault === undefined) {
+        throwInvalidError([name], undefined, this);
+      }
+      types[i]!.writeSyncUnchecked(tap, getDefault());
+    }
   }
 
   /**
