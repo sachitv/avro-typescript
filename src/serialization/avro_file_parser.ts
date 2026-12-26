@@ -77,6 +77,12 @@ export interface AvroFileParserOptions extends ContainerLimits {
 }
 
 /**
+ * Tells whether an iteration of `parser` has thrown since the last call. Used
+ * by the readers, and not part of the public API.
+ */
+export let takeIterationFailure: (parser: AvroFileParser) => boolean;
+
+/**
  * Parser for Avro object container files that reads headers, resolves schemas,
  * and streams decoded records. It reads its source forward and holds one block
  * at a time.
@@ -85,12 +91,21 @@ export class AvroFileParser {
   #reader: ForwardReader;
   #header: Promise<AvroHeaderWithDecoder> | undefined;
   #headerProgress = startHeader();
+  #iterationFailed = false;
   #maxHeaderBytes: number;
   #maxBlockBytes: number;
   #readerSchema: unknown;
   #resolver: Resolver | undefined;
   #decoders: DecoderRegistry;
   #builtInDecoders: DecoderRegistry;
+
+  static {
+    takeIterationFailure = (parser) => {
+      const failed = parser.#iterationFailed;
+      parser.#iterationFailed = false;
+      return failed;
+    };
+  }
 
   /**
    * Creates a parser that reads `source` forward, once.
@@ -160,29 +175,34 @@ export class AvroFileParser {
    * @throws AvroContainerError if the file is corrupted or ends early.
    */
   public async *iterRecords(): AsyncIterableIterator<unknown> {
-    const { schemaType, sync, decoder } = await this.#readHeader();
-    const resolver = this.#getResolver(schemaType);
-    const reader = this.#reader;
+    try {
+      const { schemaType, sync, decoder } = await this.#readHeader();
+      const resolver = this.#getResolver(schemaType);
+      const reader = this.#reader;
 
-    while (await reader.ensure(1)) {
-      const { offset, count, data } = await this.#readBlock(sync, decoder);
-      const arrayBuffer = new ArrayBuffer(data.length);
-      new Uint8Array(arrayBuffer).set(data);
-      // The whole block is in memory, so decode it synchronously; awaiting
-      // per byte here would only add microtask overhead.
-      const recordTap = new SyncReadableTap(arrayBuffer);
+      while (await reader.ensure(1)) {
+        const { offset, count, data } = await this.#readBlock(sync, decoder);
+        const arrayBuffer = new ArrayBuffer(data.length);
+        new Uint8Array(arrayBuffer).set(data);
+        // The whole block is in memory, so decode it synchronously; awaiting
+        // per byte here would only add microtask overhead.
+        const recordTap = new SyncReadableTap(arrayBuffer);
 
-      for (let i = 0; i < count; i++) {
-        yield resolver
-          ? resolver.readSync(recordTap)
-          : schemaType.readSync(recordTap);
+        for (let i = 0; i < count; i++) {
+          yield resolver
+            ? resolver.readSync(recordTap)
+            : schemaType.readSync(recordTap);
+        }
+        if (recordTap.canReadMore()) {
+          throw new InvalidBlockError(
+            offset,
+            `data left over after its ${count} records`,
+          );
+        }
       }
-      if (recordTap.canReadMore()) {
-        throw new InvalidBlockError(
-          offset,
-          `data left over after its ${count} records`,
-        );
-      }
+    } catch (error) {
+      this.#iterationFailed = true;
+      throw error;
     }
   }
 

@@ -2,6 +2,7 @@ import {
   AvroFileParser,
   type DecoderRegistry,
   type ParsedAvroHeader,
+  takeIterationFailure,
 } from "./serialization/avro_file_parser.ts";
 import type { ContainerLimits } from "./serialization/container/limits.ts";
 import {
@@ -73,7 +74,10 @@ export interface AvroReaderInstance {
   close(): Promise<void>;
 
   /**
-   * Returns an async iterator over the records in the Avro file.
+   * Returns an async iterator over the records. Later calls return the same
+   * iterator, unless it has thrown: an error ends an iterator, so the next call
+   * returns a new one that reads on. A read that failed is then tried again,
+   * and the rest of a block whose data was bad is skipped.
    */
   iterRecords(): AsyncIterableIterator<unknown>;
 }
@@ -122,6 +126,10 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
   }
 
   iterRecords(): AsyncIterableIterator<unknown> {
+    // A finished iterator would look like the end of the file.
+    if (takeIterationFailure(this.#parser)) {
+      this.#recordIterator = this.#parser.iterRecords();
+    }
     return this.#recordIterator;
   }
 
@@ -244,6 +252,9 @@ export class AvroReader {
    * Creates an Avro reader from a URL, reading the response as it downloads
    * (see {@link AvroReader.fromStream}). Closing the reader cancels whatever
    * has not been downloaded yet.
+   *
+   * Close the reader after an error too, since the download stays open until
+   * then.
    *
    * @param url The URL to fetch Avro data from.
    * @param options Configuration options for URL reading.

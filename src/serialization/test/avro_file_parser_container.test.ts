@@ -541,3 +541,101 @@ describe("file parsers and the container", () => {
     assertEquals(read, blocks * 2);
   });
 });
+
+describe("a source that fails once", () => {
+  const bytes = writeContainer(12, { blockSize: 64 });
+  const ids = Array.from({ length: 12 }, (_, i) => BigInt(i));
+
+  /** Returns a function that throws on call number `failAt`, counted from 0. */
+  function failOnce(failAt: number) {
+    let calls = 0;
+    return () => {
+      if (calls++ === failAt) {
+        throw new Error("connection reset");
+      }
+    };
+  }
+
+  for (const chunkSize of [1, 7, 100]) {
+    // One more than the reads needed, so that the last run does not fail.
+    const reads = Math.ceil(bytes.length / chunkSize) + 2;
+
+    it(`loses and repeats no records in chunks of ${chunkSize}`, async () => {
+      for (let failAt = 0; failAt < reads; failAt++) {
+        const chunks = chunksFromBytes(bytes, chunkSize);
+        const check = failOnce(failAt);
+        const parser = new AvroFileParser({
+          // deno-lint-ignore require-await
+          readNext: async () => {
+            check();
+            return chunks.readNext();
+          },
+          close: () => chunks.close(),
+        });
+        const read: unknown[] = [];
+        const readOn = async () => {
+          for await (const record of parser.iterRecords()) {
+            read.push((record as { id: bigint }).id);
+          }
+        };
+        if (failAt < reads - 1) {
+          await assertRejects(readOn, Error, "connection reset");
+        }
+        await readOn();
+        assertEquals(read, ids, `failAt ${failAt}`);
+      }
+    });
+
+    it(`loses and repeats no records in chunks of ${chunkSize} (sync)`, () => {
+      for (let failAt = 0; failAt < reads; failAt++) {
+        const chunks = syncChunksFromBytes(bytes, chunkSize);
+        const check = failOnce(failAt);
+        const parser = new SyncAvroFileParser({
+          readNext: () => {
+            check();
+            return chunks.readNext();
+          },
+          close: () => chunks.close(),
+        });
+        const read: unknown[] = [];
+        const readOn = () => {
+          for (const record of parser.iterRecords()) {
+            read.push((record as { id: bigint }).id);
+          }
+        };
+        if (failAt < reads - 1) {
+          assertThrows(readOn, Error, "connection reset");
+        }
+        readOn();
+        assertEquals(read, ids, `failAt ${failAt}`);
+      }
+    });
+  }
+});
+
+it("a decoder that detaches its input does not end the file early", async () => {
+  const header = headerBytes([
+    ["avro.schema", '"boolean"'],
+    ["avro.codec", "custom"],
+  ]);
+  const block = [...varint(1), ...varint(1), 1, ...SYNC];
+  const bytes = Uint8Array.from([...header, ...block, ...block]);
+  // The first chunk ends exactly where the first block does.
+  const chunkSize = header.length + block.length;
+  const decode = (data: Uint8Array) => {
+    const copy = data.slice();
+    structuredClone(data.buffer, { transfer: [data.buffer as ArrayBuffer] });
+    return copy;
+  };
+
+  const parser = new AvroFileParser(chunksFromBytes(bytes.slice(), chunkSize), {
+    // deno-lint-ignore require-await
+    decoders: { custom: { decode: async (data) => decode(data) } },
+  });
+  await assertRejects(() => collect(parser), TypeError);
+  const sync = new SyncAvroFileParser(
+    syncChunksFromBytes(bytes.slice(), chunkSize),
+    { decoders: { custom: { decode } } },
+  );
+  assertThrows(() => Array.from(sync.iterRecords()), TypeError);
+});

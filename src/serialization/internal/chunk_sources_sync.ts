@@ -28,11 +28,14 @@ export function syncChunksFromBytes(
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
-  const size = chunkSize ?? bytes.length;
+  // Read once: a decoder that detaches the bytes sets `bytes.length` to 0, which
+  // would look like the end of the file.
+  const length = bytes.length;
+  const size = chunkSize ?? length;
   let offset = 0;
   return {
     readNext(): Uint8Array | undefined {
-      if (offset >= bytes.length) {
+      if (offset >= length) {
         return undefined;
       }
       const chunk = bytes.subarray(offset, offset + size);

@@ -8,6 +8,7 @@ import {
 import { describe, it } from "@std/testing/bdd";
 import { AvroReader, type AvroReaderInstance } from "../avro_reader.ts";
 import { SyncAvroReader } from "../avro_reader_sync.ts";
+import { TruncatedFileError } from "../serialization/container/errors.ts";
 import { writeContainer } from "../serialization/container/test/container_fixtures.ts";
 
 const BYTES = writeContainer(50, { blockSize: 128 });
@@ -393,5 +394,61 @@ describe("fromBuffer", () => {
         );
       }
     }
+  });
+});
+
+describe("iterating again after an error", () => {
+  it("reads on after a failed read, wherever it was", async () => {
+    // Fails in the header, then partway through the blocks.
+    for (const failAt of [0, 3]) {
+      let calls = 0;
+      const blob = new Blob([BYTES.slice()]);
+      const slice = blob.slice.bind(blob);
+      blob.slice = (start, end) => {
+        if (calls++ === failAt) {
+          throw new Error("read failed");
+        }
+        return slice(start, end);
+      };
+      const reader = AvroReader.fromBlob(blob, { chunkSize: 100 });
+      let records = 0;
+      const readOn = async () => {
+        for await (const _ of reader.iterRecords()) {
+          records++;
+        }
+      };
+      await assertRejects(readOn, Error, "read failed");
+      await readOn();
+      assertEquals(records, 50);
+
+      let syncCalls = 0;
+      let at = 0;
+      const sync = SyncAvroReader.fromStream({
+        readNext() {
+          if (syncCalls++ === failAt) {
+            throw new Error("read failed");
+          }
+          const chunk = BYTES.subarray(at, at + 100);
+          at += chunk.length;
+          return chunk.length === 0 ? undefined : chunk;
+        },
+        close() {},
+      });
+      let syncRecords = 0;
+      const syncReadOn = () => {
+        for (const _ of sync.iterRecords()) {
+          syncRecords++;
+        }
+      };
+      assertThrows(syncReadOn, Error, "read failed");
+      syncReadOn();
+      assertEquals(syncRecords, 50);
+    }
+  });
+
+  it("reports damage that cannot be skipped each time", async () => {
+    const reader = AvroReader.fromBuffer(BYTES.subarray(0, BYTES.length - 1));
+    await assertRejects(() => count(reader), TruncatedFileError);
+    await assertRejects(() => count(reader), TruncatedFileError);
   });
 });

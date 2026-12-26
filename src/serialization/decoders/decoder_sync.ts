@@ -7,7 +7,7 @@ export interface SyncDecoder {
    *
    * `compressedData` may be a view into a larger buffer, so use its
    * `byteOffset` and `byteLength` with `compressedData.buffer`. It must not be
-   * modified or kept.
+   * modified, transferred or kept.
    *
    * @param compressedData The compressed block data.
    * @returns The decompressed bytes.

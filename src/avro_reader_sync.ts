@@ -1,6 +1,7 @@
 import {
   SyncAvroFileParser,
   type SyncAvroFileParserOptions,
+  takeSyncIterationFailure,
 } from "./serialization/avro_file_parser_sync.ts";
 import type { ParsedAvroHeader } from "./serialization/avro_file_parser.ts";
 import type {
@@ -46,7 +47,12 @@ export interface SyncAvroReaderInstance {
   getHeader(): ParsedAvroHeader;
   /** Closes the reader and releases any resources. */
   close(): void;
-  /** Returns an iterator over the Avro records. */
+  /**
+   * Returns an iterator over the Avro records. Later calls return the same
+   * iterator, unless it has thrown: an error ends an iterator, so the next call
+   * returns a new one that reads on. A read that failed is then tried again,
+   * and the rest of a block whose data was bad is skipped.
+   */
   iterRecords(): IterableIterator<unknown>;
 }
 
@@ -66,6 +72,10 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   }
 
   public iterRecords(): IterableIterator<unknown> {
+    // A finished iterator would look like the end of the file.
+    if (takeSyncIterationFailure(this.#parser)) {
+      this.#records = this.#parser.iterRecords();
+    }
     return this.#records;
   }
 

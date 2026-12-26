@@ -7,7 +7,8 @@ export interface Decoder {
    *
    * `compressedData` may be a view into a larger buffer, so use its
    * `byteOffset` and `byteLength` with `compressedData.buffer`. It must not be
-   * modified, and is only valid until the returned promise settles.
+   * modified or transferred, and is only valid until the returned promise
+   * settles.
    *
    * @param compressedData The compressed data from the Avro file block
    * @returns Promise that resolves to the decompressed data
