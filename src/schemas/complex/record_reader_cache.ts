@@ -124,6 +124,14 @@ export class RecordReaderCache {
   }
 
   /**
+   * Returns the compiled sync reader, if there is one yet. Records look here
+   * first, as building the context costs more than the lookup.
+   */
+  public get syncReader(): CompiledSyncReader | undefined {
+    return this.#compiledSyncReader;
+  }
+
+  /**
    * Gets or creates a reader which fills a complete block of record values.
    * Custom strategies without a block hook retain their assembled scalar
    * reader semantics through the fallback loop.
