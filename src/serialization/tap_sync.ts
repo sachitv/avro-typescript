@@ -63,9 +63,11 @@ export interface SyncReadableTapLike {
    */
   readLength(context: string): number;
   /**
-   * Called with each array or map block's item count before the items are
-   * read.
-   * @param count The block's item count.
+   * Called with an array or map block's item count before the block is read or
+   * skipped. A block skipped by its byte size is claimed too, but the blocks
+   * nested inside it are never visited, so they are not.
+   * @param count The block's item count. It may be beyond the safe integer
+   * range, and so rounded, for a map block skipped by its byte size.
    * @throws RangeError when the record's item limit is exceeded.
    */
   claimItems?(count: number): void;

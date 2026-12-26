@@ -264,9 +264,9 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
         break;
       }
       if (rawCount < 0n) {
-        tap.claimItems?.(
-          bigIntToSafeNumber(-rawCount, "Map block length"),
-        );
+        // Only the size is needed to skip the block, so an unsafe count is not
+        // an error here. Rounding cannot bring it within a limit.
+        tap.claimItems?.(Number(-rawCount));
         const blockSize = tap.readLong();
         const size = bigIntToSafeNumber(blockSize, "Map block size");
         tap.skipFixed(size);

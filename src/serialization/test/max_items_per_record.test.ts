@@ -336,6 +336,86 @@ describe("maxItemsPerRecord", () => {
     }, 2);
   });
 
+  it("refuses a block before reading any of its items", async () => {
+    // The block claims 4 ints but holds none, so reading even one item would
+    // fail with a ReadBufferError instead of the limit's error.
+    const payload = varint(4);
+    const intArray = { type: "array", items: "int" };
+    await assertBothRefuse(
+      fileBytes(intArray, [payload]),
+      { maxItemsPerRecord: 3 },
+      3,
+    );
+
+    // The same for a field that is skipped.
+    const writerSchema = {
+      type: "record",
+      name: "DropInts",
+      fields: [{ name: "items", type: intArray }],
+    };
+    const readerSchema = { type: "record", name: "DropInts", fields: [] };
+    await assertBothRefuse(
+      fileBytes(writerSchema, [payload]),
+      { readerSchema, maxItemsPerRecord: 3 },
+      3,
+    );
+  });
+
+  it("shares one count between kept and dropped fields", async () => {
+    const field = (name: string) => ({ name, type: NULL_ARRAY });
+    const writerSchema = {
+      type: "record",
+      name: "KeepOne",
+      fields: [field("a"), field("b")],
+    };
+    const bytes = fileBytes(writerSchema, [
+      [...nullArrayBytes(2), ...nullArrayBytes(2)],
+    ]);
+    // Keeping "a" reads then skips; keeping "b" skips then reads.
+    for (const kept of ["a", "b"]) {
+      const readerSchema = {
+        type: "record",
+        name: "KeepOne",
+        fields: [field(kept)],
+      };
+      await assertBothRead(
+        bytes,
+        { readerSchema, maxItemsPerRecord: 4 },
+        [{ [kept]: nulls(2) }],
+      );
+      await assertBothRefuse(
+        bytes,
+        { readerSchema, maxItemsPerRecord: 3 },
+        3,
+      );
+    }
+  });
+
+  it("skips a size-prefixed map by its size whatever its count", async () => {
+    const writerSchema = {
+      type: "record",
+      name: "DropHugeMap",
+      fields: [
+        { name: "entries", type: NULL_MAP },
+        { name: "keep", type: "int" },
+      ],
+    };
+    const readerSchema = {
+      type: "record",
+      name: "DropHugeMap",
+      fields: [{ name: "keep", type: "int" }],
+    };
+    // The count is outside the safe integer range, but only the size is needed.
+    const payload = [...varint(-(2n ** 60n)), ...varint(0), 0, ...varint(7)];
+    const bytes = fileBytes(writerSchema, [payload]);
+    await assertBothRead(bytes, { readerSchema }, [{ keep: 7 }]);
+    await assertBothRefuse(
+      bytes,
+      { readerSchema, maxItemsPerRecord: Number.MAX_SAFE_INTEGER },
+      Number.MAX_SAFE_INTEGER,
+    );
+  });
+
   it("refuses limits that are not positive safe integers", () => {
     for (const value of [0, -1, 1.5, NaN]) {
       const message =
