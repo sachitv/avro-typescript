@@ -22,11 +22,6 @@ export abstract class FixedSizeBaseType<T = unknown> extends BaseType<T> {
    */
   public abstract sizeBytes(): number;
 
-  /** Returns the fixed byte length for any value of this type. */
-  protected override byteLength(_value: T): number {
-    return this.sizeBytes();
-  }
-
   /**
    * Skips a fixed-size value by advancing the tap by the fixed size.
    * @param tap The tap to skip from.

@@ -10,8 +10,7 @@ import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import type { ErrorHook } from "../error.ts";
-import { decode, utf8ByteLength } from "../../serialization/text_encoding.ts";
-import { calculateVarintSize } from "../../internal/varint.ts";
+import { decode } from "../../serialization/text_encoding.ts";
 
 /**
  * String type.
@@ -46,12 +45,6 @@ export class StringType extends PrimitiveType<string> {
     value: string,
   ): Promise<void> {
     await tap.writeString(value);
-  }
-
-  /** Returns the encoded byte length of the given value. */
-  protected override byteLength(value: string): number {
-    const length = utf8ByteLength(value);
-    return calculateVarintSize(length) + length;
   }
 
   /** Skips a string value in the tap. */

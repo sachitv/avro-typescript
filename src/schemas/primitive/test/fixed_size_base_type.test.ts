@@ -82,10 +82,10 @@ describe("FixedSizeBaseType", () => {
   const type = new TestFixedSizeType();
 
   describe("toBuffer", () => {
-    it("should serialize value using fixed size", async () => {
+    it("should serialize only the bytes it writes", async () => {
       const value = 42;
       const buffer = await type.toBuffer(value);
-      assertEquals(buffer.byteLength, 4);
+      assertEquals(buffer.byteLength, 1);
       const tap = new Tap(buffer);
       assertEquals(await type.read(tap), value);
     });
@@ -125,10 +125,10 @@ describe("FixedSizeBaseType", () => {
 
   describe("sync APIs", () => {
     describe("toSyncBuffer", () => {
-      it("should serialize value using fixed size synchronously", () => {
+      it("should serialize only the bytes it writes synchronously", () => {
         const value = 42;
         const buffer = type.toSyncBuffer(value);
-        assertEquals(buffer.byteLength, 4);
+        assertEquals(buffer.byteLength, 1);
         const tap = new SyncReadableTap(buffer);
         assertEquals(type.readSync(tap), value);
       });

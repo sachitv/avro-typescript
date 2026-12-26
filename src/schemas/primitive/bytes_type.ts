@@ -10,7 +10,6 @@ import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType, Type } from "./../type.ts";
 import { Resolver } from "./../resolver.ts";
 import { type ErrorHook, throwInvalidError } from "./../error.ts";
-import { calculateVarintSize } from "../../internal/varint.ts";
 
 /**
  * Bytes type.
@@ -54,11 +53,6 @@ export class BytesType extends PrimitiveType<Uint8Array> {
     value: Uint8Array,
   ): Promise<void> {
     await tap.writeBytes(value);
-  }
-
-  /** Returns the encoded byte length of the given value. */
-  protected override byteLength(value: Uint8Array): number {
-    return calculateVarintSize(value.length) + value.length;
   }
 
   /** Writes a byte array synchronously to the tap without validation. */
