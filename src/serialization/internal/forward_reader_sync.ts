@@ -57,7 +57,8 @@ export class SyncForwardReader {
 
   /**
    * Creates a reader positioned at the start of `source`. The caller keeps
-   * ownership of `source` and closes it.
+   * ownership of `source` and closes it, but must not read from it or give it
+   * to another reader, since each chunk is served only once.
    * @param source The chunk source to read.
    */
   constructor(source: ISyncStreamReadableBuffer) {

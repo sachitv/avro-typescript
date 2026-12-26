@@ -491,11 +491,12 @@ describe("SyncForwardReader", () => {
     const reader = new SyncForwardReader(
       new SyncListSource(split(bytes, 5, 5, 10, 5)),
     );
-    reader.ensure(8);
-    // Spans two chunks, so this is a view of the reader's own buffer.
+    // Asks for 10 bytes so that the reader's buffer has 2 to spare after the 8.
+    reader.ensure(10);
+    // Spans two chunks, so this is a view of that buffer.
     const first = reader.peek(8);
 
-    // A partial consume, then more reads that add to what is held.
+    // After a partial consume, this first appends in the spare room, then grows.
     reader.consume(3);
     reader.ensure(12);
     const second = reader.peek(12);
@@ -555,6 +556,8 @@ describe("SyncForwardReader", () => {
     const source: ISyncStreamReadableBuffer = {
       readNext() {
         reads++;
+        // 3 MiB is 48 chunks, plus the read that failed.
+        assert(reads < 50, "read past the range");
         if (reads === 20) {
           throw new TypeError("network");
         }
@@ -577,10 +580,12 @@ describe("SyncForwardReader", () => {
 
   it("sizes its buffer exactly around the reservation cap", () => {
     const cap = 1024 * 1024;
+    // fileBytes repeats every 256 bytes, so an odd chunk size keeps the last
+    // chunk from starting like the one before it.
     for (const size of [cap - 1, cap, cap + 1]) {
       const bytes = fileBytes(size);
       const reader = new SyncForwardReader(
-        new SyncListSource(split(bytes, 1000, cap / 2)),
+        new SyncListSource(split(bytes, 1000, cap / 2 + 1)),
       );
 
       assertEquals(reader.ensure(size), true);
