@@ -32,6 +32,59 @@ import { StringType } from "../primitive/string_type.ts";
 type BulkArrayKind = "int" | "long" | "float" | "double" | "boolean" | "string";
 
 /**
+ * Most items to allocate for before any are read. Counts come from the data,
+ * so a corrupt one must not allocate more than the data can fill.
+ */
+const MAX_PREALLOCATED_ITEMS = 4096;
+
+/** The largest length a JavaScript array can have. */
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
+
+/**
+ * Reads an array in runs of items. A run ends at a block's end, or sooner: it is
+ * at most three times the items already read, or {@link MAX_PREALLOCATED_ITEMS}
+ * if that is more. A corrupt count therefore reserves little, while a long array
+ * is only moved a few times as it grows.
+ *
+ * @param tap The tap to read from.
+ * @param readRun Reads `count` items into `items`, from index `start`.
+ */
+function readItemsSync<T>(
+  tap: SyncReadableTapLike,
+  readRun: (items: T[], start: number, count: number) => void,
+): T[] {
+  let left = readBlockCountSync(tap, "Array block length");
+  assertArrayLength(left);
+  let count = Math.min(left, MAX_PREALLOCATED_ITEMS);
+  // Reserve slots for the first (and almost always only) block here: growing an
+  // empty array via `.length =` measured about 45 ns of overhead per small
+  // array, which dominated nested-array reads.
+  const items: T[] = new Array(count);
+  let end = 0;
+  while (count > 0) {
+    readRun(items, end, count);
+    end += count;
+    left -= count;
+    if (left === 0) {
+      left = readBlockCountSync(tap, "Array block length");
+    }
+    count = Math.min(left, Math.max(MAX_PREALLOCATED_ITEMS, 3 * end));
+    if (count > 0) {
+      assertArrayLength(end + left);
+      items.length = end + count;
+    }
+  }
+  return items;
+}
+
+/** Throws for a length that items cannot be stored at. */
+function assertArrayLength(length: number): void {
+  if (length > MAX_ARRAY_LENGTH) {
+    throw new RangeError(`Invalid array length: ${length}`);
+  }
+}
+
+/**
  * Helper function to read an array from a tap.
  * @param tap The tap to read from.
  * @param readElement Function to read a single element.
@@ -318,23 +371,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     }
 
     const itemsType = this.#itemsType;
-    // Allocate the first (and almost always only) block exactly with
-    // new Array(count): growing an empty array via `.length =` measured about
-    // 45 ns of overhead per small array, which dominated nested-array reads.
-    let count = readBlockCountSync(tap, "Array block length");
-    const result: T[] = new Array(count);
-    let startIdx = 0;
-    while (count !== 0) {
-      for (let i = 0; i < count; i++) {
-        result[startIdx + i] = itemsType.readSync(tap);
+    return readItemsSync<T>(tap, (items, start, count) => {
+      for (let i = start; i < start + count; i++) {
+        items[i] = itemsType.readSync(tap);
       }
-      startIdx += count;
-      count = readBlockCountSync(tap, "Array block length");
-      if (count !== 0) {
-        result.length = startIdx + count;
-      }
-    }
-    return result;
+    });
   }
 
   #getRecordBlockReader(): CompiledSyncRecordBlockReader | null {
@@ -354,52 +395,35 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     tap: SyncReadableTapLike,
     readBlock: CompiledSyncRecordBlockReader,
   ): T[] {
-    let count = readBlockCountSync(tap, "Array block length");
-    const result: Record<string, unknown>[] = new Array(count);
-    let startIndex = 0;
-    while (count !== 0) {
-      readBlock(tap, result, startIndex, count);
-      startIndex += count;
-      count = readBlockCountSync(tap, "Array block length");
-      if (count !== 0) {
-        result.length = startIndex + count;
-      }
-    }
-    return result as T[];
+    return readItemsSync<Record<string, unknown>>(
+      tap,
+      (items, start, count) => readBlock(tap, items, start, count),
+    ) as T[];
   }
 
   #readSyncBulk(tap: DirectSyncReadableTap, kind: BulkArrayKind): T[] {
-    let count = readBlockCountSync(tap, "Array block length");
-    const result: unknown[] = new Array(count);
-    let startIdx = 0;
-    while (count !== 0) {
+    return readItemsSync<unknown>(tap, (items, start, count) => {
       switch (kind) {
         case "int":
-          tap.readIntArrayInto(result as number[], startIdx, count);
+          tap.readIntArrayInto(items as number[], start, count);
           break;
         case "long":
-          tap.readLongArrayInto(result as bigint[], startIdx, count);
+          tap.readLongArrayInto(items as bigint[], start, count);
           break;
         case "float":
-          tap.readFloatArrayInto(result as number[], startIdx, count);
+          tap.readFloatArrayInto(items as number[], start, count);
           break;
         case "double":
-          tap.readDoubleArrayInto(result as number[], startIdx, count);
+          tap.readDoubleArrayInto(items as number[], start, count);
           break;
         case "boolean":
-          tap.readBooleanArrayInto(result as boolean[], startIdx, count);
+          tap.readBooleanArrayInto(items as boolean[], start, count);
           break;
         case "string":
-          tap.readStringArrayInto(result as string[], startIdx, count);
+          tap.readStringArrayInto(items as string[], start, count);
           break;
       }
-      startIdx += count;
-      count = readBlockCountSync(tap, "Array block length");
-      if (count !== 0) {
-        result.length = startIdx + count;
-      }
-    }
-    return result as T[];
+    }) as T[];
   }
 
   /**
@@ -626,19 +650,10 @@ class ArrayResolver<T> extends Resolver<T[]> {
 
   public override readSync(tap: SyncReadableTapLike): T[] {
     const itemResolver = this.#itemResolver;
-    let count = readBlockCountSync(tap, "Array block length");
-    const result: T[] = new Array(count);
-    let startIdx = 0;
-    while (count !== 0) {
-      for (let i = 0; i < count; i++) {
-        result[startIdx + i] = itemResolver.readSync(tap);
+    return readItemsSync<T>(tap, (items, start, count) => {
+      for (let i = start; i < start + count; i++) {
+        items[i] = itemResolver.readSync(tap);
       }
-      startIdx += count;
-      count = readBlockCountSync(tap, "Array block length");
-      if (count !== 0) {
-        result.length = startIdx + count;
-      }
-    }
-    return result;
+    });
   }
 }
