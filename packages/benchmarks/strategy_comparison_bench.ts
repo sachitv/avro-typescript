@@ -6,8 +6,8 @@
  */
 
 import { Buffer } from "node:buffer";
-import avsc from "npm:avsc";
-import avrojs from "npm:avro-js";
+import avsc from "npm:avsc@5.7.9";
+import avrojs from "npm:avro-js@1.12.1";
 import type { SchemaLike } from "../../src/type/create_type.ts";
 import { createType } from "../../src/mod.ts";
 import {
@@ -42,7 +42,8 @@ function toNodeFriendlyData(data: unknown): unknown {
     // Only do this for single-key objects where the key is a primitive Avro type name
     if (
       keys.length === 1 &&
-      ["null", "boolean", "int", "long", "float", "double", "bytes", "string"].includes(keys[0])
+      ["null", "boolean", "int", "long", "float", "double", "bytes", "string"]
+        .includes(keys[0])
     ) {
       const value = (data as Record<string, unknown>)[keys[0]];
       return toNodeFriendlyData(value);
@@ -351,7 +352,9 @@ function createBenchmarks(
   const buffer = new ArrayBuffer(4096);
 
   // Create avsc and avro-js types
-  const avscType = avsc.Type.forSchema(schema as Parameters<typeof avsc.Type.forSchema>[0]);
+  const avscType = avsc.Type.forSchema(
+    schema as Parameters<typeof avsc.Type.forSchema>[0],
+  );
   const avroJsType = avrojs.parse(schema as Parameters<typeof avrojs.parse>[0]);
   const nodeData = toNodeFriendlyData(data);
 

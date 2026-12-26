@@ -1,7 +1,7 @@
 import { createType, type Type } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
-import avsc from "npm:avsc";
-import avrojs from "npm:avro-js";
+import avsc from "npm:avsc@5.7.9";
+import avrojs from "npm:avro-js@1.12.1";
 import { Buffer } from "node:buffer";
 import {
   SyncReadableTap,
@@ -47,7 +47,9 @@ export type SerializationOverrides<TRecord> = {
  */
 export function createSerializationTargets<TRecord>(
   schema: SchemaLike,
-  overrides?: Partial<Record<BenchmarkLibrary, SerializationOverrides<TRecord>>>,
+  overrides?: Partial<
+    Record<BenchmarkLibrary, SerializationOverrides<TRecord>>
+  >,
 ): SerializationTarget<TRecord>[] {
   const avroType = createType(schema);
   const avscSchema = schema as AvscSchema;
@@ -66,7 +68,8 @@ export function createSerializationTargets<TRecord>(
     {
       id: "avsc",
       label: "avsc",
-      prepareInput: overrides?.avsc?.prepareInput ?? ((record: TRecord) => record),
+      prepareInput: overrides?.avsc?.prepareInput ??
+        ((record: TRecord) => record),
       serialize: (record) => normalizeToUint8Array(avscType.toBuffer(record)),
       deserialize: (payload) => avscType.fromBuffer(Buffer.from(payload)),
     },
@@ -88,16 +91,6 @@ function normalizeToUint8Array(buffer: Uint8Array | Buffer): Uint8Array {
   return buffer;
 }
 
-function toArrayBuffer(payload: Uint8Array): ArrayBuffer {
-  const { buffer, byteOffset, byteLength } = payload;
-  if (buffer instanceof ArrayBuffer) {
-    return buffer.slice(byteOffset, byteOffset + byteLength);
-  }
-  const copy = new Uint8Array(byteLength);
-  copy.set(payload);
-  return copy.buffer;
-}
-
 // We don't need too large buffers for benchmarking.
 const kBuffer = new ArrayBuffer(1024);
 function serializeViaTap<T>(type: Type<T>, value: T): Uint8Array {
@@ -110,7 +103,9 @@ function serializeViaTap<T>(type: Type<T>, value: T): Uint8Array {
 }
 
 function deserializeViaTap<T>(type: Type<T>, payload: Uint8Array): T {
-  const readable = new SyncInMemoryReadableBuffer(payload.buffer as ArrayBuffer);
+  const readable = new SyncInMemoryReadableBuffer(
+    payload.buffer as ArrayBuffer,
+  );
   const tap = new SyncReadableTap(readable);
   return type.readSync(tap);
 }
