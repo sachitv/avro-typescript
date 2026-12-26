@@ -294,9 +294,26 @@ describe("file parsers and the container", () => {
     const bytes = booleanFile([booleanBlock([true, false])]);
     const source = chunksFromBytes(bytes);
     const syncSource = syncChunksFromBytes(bytes);
-    const options = { maxBlockBytes: 0 };
-    assertThrows(() => new AvroFileParser(source, options), RangeError);
-    assertThrows(() => new SyncAvroFileParser(syncSource, options), RangeError);
+    const limits = { maxBlockBytes: 0 };
+    assertThrows(() => new AvroFileParser(source, limits), RangeError);
+    assertThrows(() => new SyncAvroFileParser(syncSource, limits), RangeError);
+    // Decoders are checked after the limits. "null" is built in.
+    assertThrows(
+      () =>
+        new AvroFileParser(source, {
+          decoders: { "null": { decode: (data) => Promise.resolve(data) } },
+        }),
+      Error,
+      "Cannot override built-in decoder",
+    );
+    assertThrows(
+      () =>
+        new SyncAvroFileParser(syncSource, {
+          decoders: { "null": { decode: (data) => data } },
+        }),
+      Error,
+      "Cannot override built-in decoder",
+    );
 
     assertEquals(await collect(new AvroFileParser(source)), [true, false]);
     assertEquals(

@@ -63,7 +63,8 @@ export class SyncForwardReader {
    * ownership of `source` and closes it, but must not read from it or give it
    * to another reader, since each chunk is served only once.
    * @param source The chunk source to read.
-   * @throws Error when a reader was already created for `source`.
+   * @throws Error when a reader was already created for `source`, even if that
+   * reader is finished. To read the data again, create a new source object.
    */
   constructor(source: ISyncStreamReadableBuffer) {
     if (CLAIMED_SOURCES.has(source)) {

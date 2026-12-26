@@ -109,6 +109,9 @@ export class SyncAvroReader {
    * forward and only the current block is kept, plus the rest of the chunk it
    * ends in. Closing the reader closes the stream, before `closeHook` runs.
    *
+   * Each reader needs its own stream object, even after an earlier reader is
+   * closed. To read the data again, create a new one rather than rewinding it.
+   *
    * @throws Error when a reader was already created for `stream`.
    */
   public static fromStream(
