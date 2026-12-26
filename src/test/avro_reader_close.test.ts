@@ -19,6 +19,8 @@ import {
   varint,
   writeContainer,
 } from "../serialization/container/test/container_fixtures.ts";
+import { SyncChunkSource } from "../serialization/streams/chunk_source_sync.ts";
+import { SyncFixedSizeStreamReader } from "../serialization/streams/fixed_size_stream_reader_sync.ts";
 import { StreamReadableBuffer } from "../serialization/streams/stream_readable_buffer.ts";
 
 const BYTES = writeContainer(50, { blockSize: 128 });
@@ -286,7 +288,7 @@ describe("closing readers", () => {
 
   it("runs the hook the options had when each reader was opened", async () => {
     const calls: string[] = [];
-    const source = { readNext: () => undefined, close() {} };
+    const source = new SyncFixedSizeStreamReader(new Uint8Array(), 1);
     const options = { closeHook: () => void calls.push("first") };
     const readers = [
       AvroReader.fromBuffer(BYTES, options),
@@ -542,12 +544,15 @@ describe("iterating again", () => {
     await reader.getHeader();
     assertStrictEquals(await assertRejects(() => count(reader)), first);
 
-    const sync = SyncAvroReader.fromStream({
-      readNext() {
-        throw new Error("read failed");
-      },
-      close() {},
-    });
+    const sync = SyncAvroReader.fromStream(
+      new class extends SyncChunkSource {
+        readNext(): undefined {
+          throw new Error("read failed");
+        }
+
+        close() {}
+      }(),
+    );
     const read = () => Array.from(sync.iterRecords());
     assertStrictEquals(assertThrows(read), assertThrows(read));
   });

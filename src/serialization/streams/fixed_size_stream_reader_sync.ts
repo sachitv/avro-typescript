@@ -1,10 +1,10 @@
-import type { ISyncStreamReadableBuffer } from "./streams_sync.ts";
+import { SyncChunkSource } from "./chunk_source_sync.ts";
 
 /**
  * Simple synchronous stream reader backed by a fixed-size Uint8Array.
  * Data is delivered sequentially in fixed-size chunks until the buffer is exhausted.
  */
-export class SyncFixedSizeStreamReader implements ISyncStreamReadableBuffer {
+export class SyncFixedSizeStreamReader extends SyncChunkSource {
   #source: Uint8Array;
   #chunkSize: number;
   #offset = 0;
@@ -17,6 +17,7 @@ export class SyncFixedSizeStreamReader implements ISyncStreamReadableBuffer {
    * @param chunkSize The maximum chunk size to return per readNext call.
    */
   public constructor(source: Uint8Array, chunkSize: number) {
+    super();
     if (chunkSize <= 0) {
       throw new RangeError("chunkSize must be positive");
     }

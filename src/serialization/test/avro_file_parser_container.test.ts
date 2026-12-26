@@ -32,7 +32,8 @@ import {
 } from "../container/test/container_fixtures.ts";
 import { chunksFromBytes } from "../internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "../internal/chunk_sources_sync.ts";
-import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import { ChunkSource } from "../streams/chunk_source.ts";
+import { SyncChunkSource } from "../streams/chunk_source_sync.ts";
 import { reusingSource, syncReusingSource } from "../internal/test/fixtures.ts";
 
 /** Metadata naming a codec that a test supplies the decoder for. */
@@ -106,7 +107,7 @@ function booleanBlock(values: boolean[]): number[] {
 }
 
 /** A chunk source fed by hand, like a stream whose producer pauses. */
-class ManualSource implements IStreamReadableBuffer {
+class ManualSource extends ChunkSource {
   #ready: (Uint8Array | undefined | Error)[] = [];
   #waiting: (() => void) | undefined;
 
@@ -784,7 +785,7 @@ describe("file parsers and the container", () => {
     const blocks = 20;
     let served = 0;
     let read = 0;
-    const source: IStreamReadableBuffer = {
+    const source: ChunkSource = new class extends ChunkSource {
       readNext() {
         // Chunk 0 is the header; chunk n + 1 is block n, of two records.
         assertEquals(read, Math.max(0, served - 1) * 2);
@@ -792,9 +793,12 @@ describe("file parsers and the container", () => {
           ? booleanFile([])
           : Uint8Array.from(booleanBlock([true, false]));
         return Promise.resolve(served++ <= blocks ? chunk : undefined);
-      },
-      close: () => Promise.resolve(),
-    };
+      }
+
+      close() {
+        return Promise.resolve();
+      }
+    }();
     for await (const _ of new AvroFileParser(source).iterRecords()) {
       read++;
     }
@@ -824,14 +828,19 @@ describe("a source that fails once", () => {
       for (let failAt = 0; failAt < reads; failAt++) {
         const chunks = chunksFromBytes(bytes, chunkSize);
         const check = failOnce(failAt);
-        const parser = new AvroFileParser({
-          // deno-lint-ignore require-await
-          readNext: async () => {
-            check();
-            return chunks.readNext();
-          },
-          close: () => chunks.close(),
-        });
+        const parser = new AvroFileParser(
+          new class extends ChunkSource {
+            // deno-lint-ignore require-await
+            async readNext() {
+              check();
+              return chunks.readNext();
+            }
+
+            close() {
+              return chunks.close();
+            }
+          }(),
+        );
         const read: unknown[] = [];
         const readOn = async () => {
           for await (const record of parser.iterRecords()) {
@@ -850,13 +859,18 @@ describe("a source that fails once", () => {
       for (let failAt = 0; failAt < reads; failAt++) {
         const chunks = syncChunksFromBytes(bytes, chunkSize);
         const check = failOnce(failAt);
-        const parser = new SyncAvroFileParser({
-          readNext: () => {
-            check();
-            return chunks.readNext();
-          },
-          close: () => chunks.close(),
-        });
+        const parser = new SyncAvroFileParser(
+          new class extends SyncChunkSource {
+            readNext() {
+              check();
+              return chunks.readNext();
+            }
+
+            close() {
+              return chunks.close();
+            }
+          }(),
+        );
         const read: unknown[] = [];
         const readOn = () => {
           for (const record of parser.iterRecords()) {

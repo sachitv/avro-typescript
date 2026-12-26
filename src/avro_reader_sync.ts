@@ -10,7 +10,7 @@ import type { ContainerLimits } from "./serialization/container/limits.ts";
 import { viewBytes } from "./serialization/internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./serialization/internal/chunk_sources_sync.ts";
 import type {
-  ISyncStreamReadableBuffer,
+  ISyncLockableStreamReadableBuffer,
 } from "./serialization/streams/streams_sync.ts";
 
 /**
@@ -183,7 +183,7 @@ export class SyncAvroReader {
    * @throws Error when `stream` is locked by another reader.
    */
   public static fromStream(
-    stream: ISyncStreamReadableBuffer,
+    stream: ISyncLockableStreamReadableBuffer,
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
     const closeHook = options?.closeHook?.bind(options);

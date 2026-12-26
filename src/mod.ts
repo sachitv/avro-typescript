@@ -105,9 +105,12 @@ export {
 
 // Streams
 export type {
+  ILockableStreamReadableBuffer,
   IStreamReadableBuffer,
   IStreamWritableBuffer,
 } from "./serialization/streams/streams.ts";
+export { ChunkSource } from "./serialization/streams/chunk_source.ts";
+export { SyncChunkSource } from "./serialization/streams/chunk_source_sync.ts";
 export { StreamReadableBuffer } from "./serialization/streams/stream_readable_buffer.ts";
 export { StreamWritableBuffer } from "./serialization/streams/stream_writable_buffer.ts";
 export { StreamReadableBufferAdapter } from "./serialization/streams/stream_readable_buffer_adapter.ts";
@@ -115,6 +118,7 @@ export { StreamWritableBufferAdapter } from "./serialization/streams/stream_writ
 export { FixedSizeStreamReadableBufferAdapter } from "./serialization/streams/fixed_size_stream_readable_buffer_adapter.ts";
 export { ForwardOnlyStreamReadableBufferAdapter } from "./serialization/streams/forward_only_stream_readable_buffer_adapter.ts";
 export type {
+  ISyncLockableStreamReadableBuffer,
   ISyncStreamReadableBuffer,
   ISyncStreamWritableBuffer,
 } from "./serialization/streams/streams_sync.ts";

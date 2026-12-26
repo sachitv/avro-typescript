@@ -5,9 +5,7 @@ import {
   type SyncAvroReaderInstance,
 } from "../avro_reader_sync.ts";
 import { SyncFixedSizeStreamReader } from "../serialization/streams/fixed_size_stream_reader_sync.ts";
-import type {
-  ISyncStreamReadableBuffer,
-} from "../serialization/streams/streams_sync.ts";
+import { SyncChunkSource } from "../serialization/streams/chunk_source_sync.ts";
 
 const EXPECTED_WEATHER_RECORDS = [
   { station: "011990-99999", time: -619524000000n, temp: 0 },
@@ -57,12 +55,13 @@ function assertStationTempRecords(records: unknown[]): void {
   }
 }
 
-class FsSyncStreamReader implements ISyncStreamReadableBuffer {
+class FsSyncStreamReader extends SyncChunkSource {
   #file: Deno.FsFile;
   #chunkSize: number;
   #closed = false;
 
   constructor(path: string, chunkSize = 512) {
+    super();
     this.#file = Deno.openSync(path, { read: true });
     this.#chunkSize = chunkSize;
   }
@@ -163,20 +162,21 @@ describe("SyncAvroReader", () => {
     const bytes = await loadWeatherBuffer();
     let at = 0;
     let failClose = false;
-    const stream: ISyncStreamReadableBuffer = {
+    const stream: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         const chunk = bytes.subarray(at, at + 256);
         at += chunk.length;
         return chunk.length === 0 ? undefined : chunk;
-      },
+      }
+
       close() {
         // Back to the start, so the stream can be read again.
         at = 0;
         if (failClose) {
           throw new Error("close failure");
         }
-      },
-    };
+      }
+    }();
     let second: SyncAvroReaderInstance | undefined;
     const first = SyncAvroReader.fromStream(stream, {
       closeHook: () => {

@@ -1,8 +1,8 @@
 import {
+  type ISyncStreamWritableBuffer,
   SyncAvroReader,
   SyncAvroWriter,
-  type ISyncStreamReadableBuffer,
-  type ISyncStreamWritableBuffer,
+  SyncChunkSource,
 } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
 import avsc from "npm:avsc";
@@ -46,12 +46,13 @@ function generateRecords(count: number): BenchRecord[] {
 const RECORD_COUNTS = [1000, 10000, 100000];
 const SAMPLE_FILES = new Map<BenchmarkLibrary, Map<number, string>>();
 
-class FsSyncStreamReader implements ISyncStreamReadableBuffer {
+class FsSyncStreamReader extends SyncChunkSource {
   #file: Deno.FsFile;
   #chunkSize: number;
   #closed = false;
 
   constructor(path: string, chunkSize = 4096) {
+    super();
     this.#file = Deno.openSync(path, { read: true });
     this.#chunkSize = chunkSize;
   }
@@ -117,13 +118,17 @@ interface SyncFileTarget {
   id: BenchmarkLibrary;
   label: string;
   writeRecords(path: string, records: BenchRecord[]): Promise<void>;
-  iterateRecords(path: string, onRecord: (record: BenchRecordLike) => void): Promise<void>;
+  iterateRecords(
+    path: string,
+    onRecord: (record: BenchRecordLike) => void,
+  ): Promise<void>;
 }
 
 const syncFileTargets: SyncFileTarget[] = [
   {
     id: "avro-typescript",
     label: "avro-typescript",
+    // deno-lint-ignore require-await
     writeRecords: async (path, records) => {
       const writer = SyncAvroWriter.toStream(new FsSyncStreamWriter(path), {
         schema: BENCH_SCHEMA,
@@ -136,6 +141,7 @@ const syncFileTargets: SyncFileTarget[] = [
         writer.close();
       }
     },
+    // deno-lint-ignore require-await
     iterateRecords: async (path, onRecord) => {
       const reader = SyncAvroReader.fromStream(new FsSyncStreamReader(path));
       try {
@@ -162,7 +168,10 @@ const syncFileTargets: SyncFileTarget[] = [
     id: "avro-js",
     label: "avro-js",
     writeRecords: (path, records) =>
-      writeWithNodeEncoder(avrojs.createFileEncoder(path, BENCH_SCHEMA), records),
+      writeWithNodeEncoder(
+        avrojs.createFileEncoder(path, BENCH_SCHEMA),
+        records,
+      ),
     iterateRecords: (path, onRecord) =>
       iterateNodeDecoder(avrojs.createFileDecoder(path), onRecord),
   },

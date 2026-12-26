@@ -247,10 +247,13 @@ await writer.close();
 - The container readers take bytes, a Blob, a stream, or a URL. To read a file
   from other storage, expose it as a `ReadableStream<Uint8Array>` and pass it to
   `AvroReader.fromStream`; with Deno, that is
-  `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes an
-  `ISyncStreamReadableBuffer`. It locks that object until the reader is closed,
-  so two readers cannot share it. The lock only stops a second Avro reader: do
-  not read from the stream object yourself while a reader has it.
+  `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes a
+  `SyncChunkSource`: extend that class and implement `readNext()` and `close()`.
+  - The class provides a lock, which a reader holds until it is closed, so two
+    readers cannot share one source. The lock only stops a second Avro reader:
+    do not call `readNext()` yourself while a reader has it.
+  - If your class already extends another, implement
+    `ISyncLockableStreamReadableBuffer` instead, with your own `lock()`.
 - `IReadableBuffer`/`IWritableBuffer` are the extension points for reading and
   writing single values through taps with your own buffer implementations.
   `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.

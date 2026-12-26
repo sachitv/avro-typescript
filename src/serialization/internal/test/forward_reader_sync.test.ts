@@ -6,7 +6,7 @@ import {
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import vm from "node:vm";
-import type { ISyncStreamReadableBuffer } from "../../streams/streams_sync.ts";
+import { SyncChunkSource } from "../../streams/chunk_source_sync.ts";
 import { SyncForwardReader } from "../forward_reader_sync.ts";
 import {
   fileBytes,
@@ -186,7 +186,7 @@ describe("SyncForwardReader", () => {
 
   it("rejects an ensure made from inside the source's readNext", () => {
     let inner: unknown;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         inner = assertThrows(
           () => reader.ensure(4),
@@ -194,9 +194,10 @@ describe("SyncForwardReader", () => {
           "ensure called while already reading",
         );
         return fileBytes(4);
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     // readNext uses `reader`, which is declared below it. That works because the
     // constructor does not call readNext; only ensure does, once `reader` is set.
     const reader = new SyncForwardReader(source);
@@ -208,16 +209,17 @@ describe("SyncForwardReader", () => {
 
   it("allows ensure again after a read fails", () => {
     let fail = true;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         if (fail) {
           fail = false;
           throw new TypeError("network");
         }
         return fileBytes(2);
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     const reader = new SyncForwardReader(source);
 
     assertThrows(() => reader.ensure(2), TypeError, "network");
@@ -268,16 +270,17 @@ describe("SyncForwardReader", () => {
 
   it("keeps the chunks that arrived before a read fails", () => {
     let reads = 0;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         reads++;
         if (reads === 1) {
           return fileBytes(3);
         }
         throw new TypeError("network");
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     const reader = new SyncForwardReader(source);
 
     // The first read delivers 3 bytes, then the second fails.
@@ -383,15 +386,20 @@ describe("SyncForwardReader", () => {
     // About 5.3 MB, over the 1 MiB cap, ending inside the last chunk.
     const total = chunkCount * chunk.length - 7;
     let served = 0;
-    const reader = new SyncForwardReader({
-      readNext() {
-        assert(served < chunkCount, "read past the range");
-        // One reused buffer, filled with the chunk's number (1, 2, ...).
-        chunk.fill(++served);
-        return chunk;
-      },
-      close: () => {},
-    });
+    const reader = new SyncForwardReader(
+      new class extends SyncChunkSource {
+        readNext() {
+          assert(served < chunkCount, "read past the range");
+          // One reused buffer, filled with the chunk's number (1, 2, ...).
+          chunk.fill(++served);
+          return chunk;
+        }
+
+        close() {
+          return {};
+        }
+      }(),
+    );
 
     assertEquals(reader.ensure(total), true);
 
@@ -412,16 +420,19 @@ describe("SyncForwardReader", () => {
 
   it("grows geometrically over the reservation cap", () => {
     const buffers = new Set<ArrayBufferLike>();
-    const reader: SyncForwardReader = new SyncForwardReader({
-      readNext() {
-        assert(reader.length < 5_300_000, "read past the range");
-        // All held bytes are in the reader's buffer by now, so this records
-        // each buffer it grows through.
-        buffers.add(reader.peek(reader.length).buffer);
-        return new Uint8Array(100_000);
-      },
-      close() {},
-    });
+    const reader: SyncForwardReader = new SyncForwardReader(
+      new class extends SyncChunkSource {
+        readNext() {
+          assert(reader.length < 5_300_000, "read past the range");
+          // All held bytes are in the reader's buffer by now, so this records
+          // each buffer it grows through.
+          buffers.add(reader.peek(reader.length).buffer);
+          return new Uint8Array(100_000);
+        }
+
+        close() {}
+      }(),
+    );
     assertEquals(reader.ensure(5_300_000), true);
     // Growing to fit each of the 53 chunks would use about 53 buffers.
     assert(buffers.size < 8, `${buffers.size} buffers`);
@@ -513,7 +524,7 @@ describe("SyncForwardReader", () => {
     const bytes = fileBytes(30);
     const chunks = split(bytes, 10, 10);
     let view: Uint8Array | undefined;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         // Only the source can run during a sync ensure, so it consumes here.
         if (chunks.length === 2) {
@@ -521,9 +532,10 @@ describe("SyncForwardReader", () => {
           reader.consume(7);
         }
         return chunks.shift();
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     const reader = new SyncForwardReader(source);
     reader.ensure(10);
 
@@ -553,7 +565,7 @@ describe("SyncForwardReader", () => {
     const mib = 1024 * 1024;
     const chunkSize = 64 * 1024;
     let reads = 0;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         reads++;
         // 3 MiB is 48 chunks, plus the read that failed.
@@ -562,9 +574,10 @@ describe("SyncForwardReader", () => {
           throw new TypeError("network");
         }
         return new Uint8Array(chunkSize).fill(reads);
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     const reader = new SyncForwardReader(source);
     assertThrows(() => reader.ensure(10 * mib), TypeError, "network");
 
@@ -635,7 +648,7 @@ describe("SyncForwardReader", () => {
 
   it("stays locked until a read in progress has finished", () => {
     let lockedDuringRead = false;
-    const source: ISyncStreamReadableBuffer = {
+    const source: SyncChunkSource = new class extends SyncChunkSource {
       readNext() {
         first.releaseLock();
         try {
@@ -644,9 +657,10 @@ describe("SyncForwardReader", () => {
           lockedDuringRead = true;
         }
         return fileBytes(4);
-      },
-      close() {},
-    };
+      }
+
+      close() {}
+    }();
     const first = new SyncForwardReader(source);
 
     assertThrows(() => first.ensure(4), Error, "This reader was closed");

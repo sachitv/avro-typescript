@@ -1,6 +1,6 @@
 /**
  * Chunk sources over in-memory bytes and Blobs, so every input reaches the
- * parsers through the same {@link IStreamReadableBuffer} path as a stream.
+ * parsers through the same {@link ChunkSource} path as a stream.
  *
  * `chunkSize` only matters for inputs the library cuts up itself. Bytes are
  * served as one chunk by default: the whole buffer as a view, so every block
@@ -13,7 +13,7 @@
  * @module
  */
 
-import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import { ChunkSource } from "../streams/chunk_source.ts";
 import { isUint8Array } from "./is_uint8_array.ts";
 
 /** Default chunk size for Blobs: 1 MiB. */
@@ -61,7 +61,7 @@ export function viewBytes(input: ArrayBuffer | Uint8Array): Uint8Array {
 export function chunksFromBytes(
   bytes: Uint8Array,
   chunkSize?: number,
-): IStreamReadableBuffer {
+): ChunkSource {
   if (chunkSize !== undefined) {
     assertChunkSize(chunkSize);
   }
@@ -70,7 +70,7 @@ export function chunksFromBytes(
   const length = bytes.length;
   const size = chunkSize ?? length;
   let offset = 0;
-  return {
+  return new class extends ChunkSource {
     readNext(): Promise<Uint8Array | undefined> {
       if (offset >= length) {
         return Promise.resolve(undefined);
@@ -78,11 +78,12 @@ export function chunksFromBytes(
       const chunk = bytes.subarray(offset, offset + size);
       offset += size;
       return Promise.resolve(chunk);
-    },
+    }
+
     close(): Promise<void> {
       return Promise.resolve();
-    },
-  };
+    }
+  }();
 }
 
 /**
@@ -98,7 +99,7 @@ export function chunksFromBytes(
 export function chunksFromBlob(
   blob: Blob,
   chunkSize: number = DEFAULT_BLOB_CHUNK_SIZE,
-): IStreamReadableBuffer {
+): ChunkSource {
   assertChunkSize(chunkSize);
   let offset = 0;
   const readChunk = async (): Promise<Uint8Array | undefined> => {
@@ -114,14 +115,15 @@ export function chunksFromBlob(
   // earlier ones finish still get consecutive chunks, and a failed read leaves
   // the offset where it was for the next call to retry.
   let previous: Promise<unknown> = Promise.resolve();
-  return {
+  return new class extends ChunkSource {
     readNext(): Promise<Uint8Array | undefined> {
       const read = previous.then(readChunk, readChunk);
       previous = read;
       return read;
-    },
+    }
+
     close(): Promise<void> {
       return Promise.resolve();
-    },
-  };
+    }
+  }();
 }

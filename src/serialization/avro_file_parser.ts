@@ -29,7 +29,7 @@ import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
 import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
-import type { IStreamReadableBuffer } from "./streams/streams.ts";
+import type { ILockableStreamReadableBuffer } from "./streams/streams.ts";
 
 // Re-export types for backward compatibility
 export type { Decoder, DecoderRegistry };
@@ -103,7 +103,7 @@ export class AvroFileParser {
    * {@link AvroFileParser.releaseLock}.
    */
   public constructor(
-    source: ArrayBuffer | Uint8Array | IStreamReadableBuffer,
+    source: ArrayBuffer | Uint8Array | ILockableStreamReadableBuffer,
     options?: AvroFileParserOptions,
   ) {
     this.#headerParser = new HeaderParser(options);
@@ -331,7 +331,7 @@ export class AvroFileParser {
 
 /** Serves in-memory bytes as one chunk; chunk sources pass through. */
 function toChunks(
-  source: ArrayBuffer | Uint8Array | IStreamReadableBuffer,
-): IStreamReadableBuffer {
+  source: ArrayBuffer | Uint8Array | ILockableStreamReadableBuffer,
+): ILockableStreamReadableBuffer {
   return "readNext" in source ? source : chunksFromBytes(viewBytes(source));
 }

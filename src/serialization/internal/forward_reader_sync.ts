@@ -6,8 +6,8 @@
  * block in order, and a block's bytes are not needed once it is decoded. So a
  * reader only has to hold the current block and whatever part of the next
  * chunk has already arrived. `SyncForwardReader` pulls whole chunks from an
- * {@link ISyncStreamReadableBuffer} until the caller has the bytes it asked for,
- * and drops them once consumed.
+ * {@link ISyncLockableStreamReadableBuffer} until the caller has the bytes
+ * it asked for, and drops them once consumed.
  *
  * It never guesses how much to read and never reads past what it needs by more
  * than the chunk it is in: the source decides chunk sizes, and the end of the
@@ -28,7 +28,7 @@
  * @module
  */
 
-import type { ISyncStreamReadableBuffer } from "../streams/streams_sync.ts";
+import type { ISyncLockableStreamReadableBuffer } from "../streams/streams_sync.ts";
 import { isUint8Array } from "./is_uint8_array.ts";
 
 const EMPTY = new Uint8Array(0);
@@ -40,13 +40,12 @@ const EMPTY = new Uint8Array(0);
  */
 const MAX_RESERVED_BYTES = 1024 * 1024;
 
-/** Sources a reader is using; weak, so an abandoned one can be collected. */
-const LOCKED_SOURCES = new WeakSet<ISyncStreamReadableBuffer>();
-
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class SyncForwardReader {
-  /** Dropped once unlocked, so a finished reader does not keep it alive. */
-  #source: ISyncStreamReadableBuffer | undefined;
+  // Both dropped once unlocked, so a finished reader does not keep the source
+  // alive.
+  #source: ISyncLockableStreamReadableBuffer | undefined;
+  #unlock: (() => void) | undefined;
   /** Bytes kept from earlier chunks: `#owned[#ownedStart, #ownedEnd)`. */
   #owned: Uint8Array = EMPTY;
   #ownedStart = 0;
@@ -71,13 +70,8 @@ export class SyncForwardReader {
    * @param source The chunk source to read.
    * @throws Error when `source` is locked by another reader.
    */
-  constructor(source: ISyncStreamReadableBuffer) {
-    if (LOCKED_SOURCES.has(source)) {
-      throw new Error(
-        "This source is locked by another reader; each chunk can be read only once",
-      );
-    }
-    LOCKED_SOURCES.add(source);
+  constructor(source: ISyncLockableStreamReadableBuffer) {
+    this.#unlock = source.lock();
     this.#source = source;
   }
 
@@ -230,13 +224,11 @@ export class SyncForwardReader {
     this.#unlockIfReleased();
   }
 
-  /**
-   * Unlocks a released source once nothing is using it. Nothing can start using
-   * it after that, so this cannot remove a later reader's lock.
-   */
+  /** Unlocks a released source once nothing is using it. */
   #unlockIfReleased(): void {
     if (this.#released && !this.#reading && this.#holds === 0) {
-      LOCKED_SOURCES.delete(this.#source!);
+      this.#unlock!();
+      this.#unlock = undefined;
       this.#source = undefined;
     }
   }

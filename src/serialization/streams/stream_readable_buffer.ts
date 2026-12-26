@@ -1,4 +1,4 @@
-import type { IStreamReadableBuffer } from "./streams.ts";
+import { ChunkSource } from "./chunk_source.ts";
 
 /**
  * A readable buffer implementation that reads data sequentially from a ReadableStream.
@@ -21,7 +21,7 @@ import type { IStreamReadableBuffer } from "./streams.ts";
  * }
  * ```
  */
-export class StreamReadableBuffer implements IStreamReadableBuffer {
+export class StreamReadableBuffer extends ChunkSource {
   #reader: ReadableStreamDefaultReader<Uint8Array>;
 
   /**
@@ -30,6 +30,7 @@ export class StreamReadableBuffer implements IStreamReadableBuffer {
    * @param stream The ReadableStream to read data from.
    */
   public constructor(stream: ReadableStream<Uint8Array>) {
+    super();
     this.#reader = stream.getReader();
   }
 
