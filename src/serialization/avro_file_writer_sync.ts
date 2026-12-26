@@ -131,7 +131,8 @@ export class SyncAvroFileWriter {
 
     const records = this.#block.toUint8Array();
     const count = this.#blockCount;
-    this.#block.truncate(0);
+    // Room for a normal block, which may double in size as it fills up.
+    this.#block.clear(4 * this.#blockSize);
     this.#blockCount = 0;
 
     this.#output(() => this.#writeBlock(records, count));

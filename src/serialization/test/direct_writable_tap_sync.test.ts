@@ -590,4 +590,28 @@ describe("DirectSyncWritableTap", () => {
       }
     });
   });
+
+  it("gives up a large array when cleared", () => {
+    const tap = new DirectSyncWritableTap();
+    const initial = tap.capacity;
+    const large = new Uint8Array(100_000).fill(1);
+    tap.writeFixed(large);
+    const grown = tap.capacity;
+
+    tap.clear(grown);
+    assertEquals([tap.length, tap.capacity], [0, grown]);
+
+    tap.writeFixed(large);
+    tap.clear(grown - 1);
+    assertEquals([tap.length, tap.capacity], [0, initial]);
+
+    // Still works afterwards, and never shrinks below what it starts with.
+    tap.writeDouble(1.5);
+    assertEquals(
+      new DataView(tap.toUint8Array().buffer).getFloat64(0, true),
+      1.5,
+    );
+    tap.clear(1);
+    assertEquals(tap.capacity, initial);
+  });
 });
