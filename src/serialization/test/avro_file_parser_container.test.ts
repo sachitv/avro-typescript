@@ -507,6 +507,50 @@ describe("file parsers and the container", () => {
     assertThrows(() => new SyncAvroFileParser(blob), TypeError, message);
   });
 
+  it("read correctly when a decoder reuses its output", async () => {
+    // A file with one block of two ints, `value` and `value + 1`. Its codec is
+    // "x", so that the parsers use the decoder below.
+    const file = (value: number) =>
+      Uint8Array.from([
+        ...headerBytes([["avro.schema", '"int"'], ["avro.codec", "x"]]),
+
+        // A block starts with its record count and its size in bytes. These
+        // ints are small enough to take one byte each, so both are 2.
+        ...varint(2),
+        ...varint(2),
+
+        // The two records, then the sync marker that ends the block.
+        ...varint(value),
+        ...varint(value + 1),
+        ...SYNC,
+      ]);
+    // Returned by every call, so each block overwrites the one before it.
+    const output = new Uint8Array(2);
+    const decode = (data: Uint8Array) => {
+      output.set(data);
+      return output;
+    };
+
+    // Two readers taking turns, sharing one decoder.
+    const sync = [1, 11].map((value) =>
+      new SyncAvroFileParser(file(value), { decoders: { x: { decode } } })
+        .iterRecords()
+    );
+    assertEquals(
+      [...sync, ...sync].map((records) => records.next().value),
+      [1, 11, 2, 12],
+    );
+    const x = { decode: (data: Uint8Array) => Promise.resolve(decode(data)) };
+    const parsers = [1, 11].map((value) =>
+      new AvroFileParser(file(value), { decoders: { x } }).iterRecords()
+    );
+    const values: unknown[] = [];
+    for (const records of [...parsers, ...parsers]) {
+      values.push((await records.next()).value);
+    }
+    assertEquals(values, [1, 11, 2, 12]);
+  });
+
   it("copy header values, even from a Node Buffer", async () => {
     const bytes = Buffer.from(booleanFile([], [["note", "hi"]]));
     const headers = [
@@ -642,4 +686,67 @@ it("a decoder that detaches its input does not end the file early", async () => 
   const syncRecords = sync.iterRecords();
   assertEquals(syncRecords.next().value, true);
   assertThrows(() => syncRecords.next(), TypeError);
+});
+
+it("refuses a decoder result that is not a Uint8Array", async () => {
+  const bytes = Uint8Array.from([
+    ...headerBytes([["avro.schema", '"int"'], ["avro.codec", "custom"]]),
+
+    // One block: its record count, its size in bytes, 3 bytes of data, and the
+    // sync marker. The decoder ignores the data, so its values do not matter.
+    ...varint(3),
+    ...varint(3),
+    ...[1, 2, 3],
+    ...SYNC,
+  ]);
+  // Passed to `new Uint8Array`, both would make 3 zeros: 3 valid int records.
+  for (const result of [3, new ArrayBuffer(3)]) {
+    const output = result as unknown as Uint8Array;
+    const message = "The decoder must return a Uint8Array";
+    const parser = new AvroFileParser(bytes, {
+      decoders: { custom: { decode: () => Promise.resolve(output) } },
+    });
+    await assertRejects(() => collect(parser), TypeError, message);
+    const sync = new SyncAvroFileParser(bytes, {
+      decoders: { custom: { decode: () => output } },
+    });
+    assertThrows(() => Array.from(sync.iterRecords()), TypeError, message);
+  }
+});
+
+it("refuses a negative length in a dropped field", async () => {
+  // The reader schema below keeps only `x`, so the map `a` is skipped.
+  const fields = [
+    { name: "a", type: { type: "map", values: "string" } },
+    { name: "x", type: "int" },
+  ];
+  const schema = JSON.stringify({ type: "record", name: "R", fields });
+  // One record. The corrupt length comes after 3 bytes, so skipping -3 bytes
+  // would go back to the start of the map, and read it again forever.
+  const data = [
+    // The map `a`: a count of 1, then an entry whose key is the empty string
+    // (length 0), and whose value has a length of -3.
+    ...varint(1),
+    ...varint(0),
+    ...varint(-3),
+    // The count of 0 that ends the map.
+    0,
+    // The int `x`.
+    ...varint(7),
+  ];
+  const bytes = Uint8Array.from([
+    ...headerBytes([["avro.schema", schema]]),
+
+    // One block: its record count, its size in bytes, the record, and the sync
+    // marker.
+    ...varint(1),
+    ...varint(data.length),
+    ...data,
+    ...SYNC,
+  ]);
+  const readerSchema = { type: "record", name: "R", fields: [fields[1]] };
+  const parser = new AvroFileParser(bytes, { readerSchema });
+  await assertRejects(() => collect(parser), RangeError, "negative");
+  const sync = new SyncAvroFileParser(bytes, { readerSchema });
+  assertThrows(() => Array.from(sync.iterRecords()), RangeError, "negative");
 });

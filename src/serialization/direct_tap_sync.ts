@@ -2,6 +2,7 @@ import { decodeUtf8Range } from "./text_encoding.ts";
 import type { SyncReadableTapLike } from "./tap_sync.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { bigIntToSafeNumber } from "./conversion.ts";
+import { ReadBufferError } from "./buffers/buffer_error.ts";
 
 /**
  * Powers of 2^7 for number-space varint accumulation. Seven payload bytes
@@ -40,21 +41,32 @@ function throwVarintFifthByte(): never {
   );
 }
 
+/** Reports a read outside the buffer as {@link SyncReadableTap} does. */
+function throwOutOfBounds(offset: number, size: number, length: number): never {
+  throw new ReadBufferError(
+    size < 0 || offset < 0
+      ? `Offset and size must be non-negative. Got offset=${offset}, size=${size}`
+      : `Operation exceeds buffer bounds. offset=${offset}, size=${size}, bufferLength=${length}`,
+    offset,
+    size,
+    length,
+  );
+}
+
 /**
  * High-performance synchronous readable tap that works directly on a Uint8Array.
  *
  * This tap eliminates the buffer abstraction overhead present in SyncReadableTap:
  * - No virtual dispatch through ISyncReadable interface
- * - No checkBounds() call on every read operation
- * - No subarray() allocation for fixed-size reads
+ * - No subarray() allocation for each byte or number read
  * - Direct array access with a single position cursor
  *
- * Safety model: Unlike SyncReadableTap which validates bounds on every read,
- * this tap defers validation. If you read past the end of the buffer, you'll
- * get undefined values. Use isValid() or canReadMore() to check bounds when needed.
+ * Reads and skips that run past the end of the buffer throw ReadBufferError, so
+ * corrupt data cannot decode to made-up values. Varints are checked once, after
+ * their last byte: a missing byte reads as `undefined`, which ends the varint.
  *
- * This is designed for hot paths where the caller knows the data is well-formed
- * (e.g., reading from a pre-validated Avro container).
+ * `bytes` and `fixed` values are views of the buffer, so it must not change
+ * while they are in use.
  */
 export class DirectSyncReadableTap implements SyncReadableTapLike {
   readonly #buf: Uint8Array;
@@ -71,6 +83,38 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   constructor(buf: Uint8Array, pos = 0) {
     this.#buf = buf;
     this.#pos = pos;
+  }
+
+  /** Advances past `size` bytes, which must exist, returning their offset. */
+  #take(size: number): number {
+    const pos = this.#pos;
+    const end = pos + size;
+    if (size < 0 || pos < 0 || end > this.#buf.length) {
+      throwOutOfBounds(pos, size, this.#buf.length);
+    }
+    this.#pos = end;
+    return pos;
+  }
+
+  /** Moves to `pos`, the end of a varint, unless that is past the buffer. */
+  #endVarint(pos: number): void {
+    if (this.#pos < 0) {
+      throwOutOfBounds(this.#pos, 1, this.#buf.length);
+    }
+    if (pos > this.#buf.length) {
+      throwOutOfBounds(pos - 1, 1, this.#buf.length);
+    }
+    this.#pos = pos;
+  }
+
+  /**
+   * Checks that `count` values of at least one byte each can follow, so a
+   * corrupt count fails before the loop that would read them.
+   */
+  #checkCount(count: number): void {
+    if (this.#pos < 0 || count > this.#buf.length - this.#pos) {
+      throwOutOfBounds(this.#pos, count, this.#buf.length);
+    }
   }
 
   #getDataView(): DataView {
@@ -108,17 +152,17 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads the next byte as a boolean value and advances the cursor. */
   readBoolean(): boolean {
-    return !!this.#buf[this.#pos++];
+    return !!this.#buf[this.#take(1)];
   }
 
   /** Skips a boolean value by advancing the cursor by one byte. */
   skipBoolean(): void {
-    this.#pos++;
+    this.#take(1);
   }
 
   /**
    * Reads a variable-length zig-zag encoded 32-bit signed integer.
-   * Optimized: direct array access without bounds checking.
+   * Optimized: direct array access with one bounds check per varint.
    *
    * Range validation matches {@link SyncReadableTap.readInt} byte for byte:
    * without the six-byte rejection a `1 << 35` shift silently wraps to
@@ -147,7 +191,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
       shift += 7;
     } while ((byte & 0x80) !== 0);
 
-    this.#pos = pos;
+    this.#endVarint(pos);
     return (result >>> 1) ^ -(result & 1);
   }
 
@@ -176,7 +220,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
       i++;
     } while ((byte & 0x80) !== 0);
 
-    this.#pos = pos;
+    this.#endVarint(pos);
     const half = value / 2;
     return value % 2 === 0 ? BigInt(half) : BigInt(-(half + 0.5));
   }
@@ -201,7 +245,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
       shift += 7n;
     } while ((byte & 0x80) !== 0);
 
-    this.#pos = pos;
+    this.#endVarint(pos);
 
     const shifted = BigInt.asUintN(64, result >> 1n);
     const sign = BigInt.asUintN(64, -(result & 1n));
@@ -220,43 +264,38 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     while (buf[pos++]! & 0x80) {
       /* continue until we find a byte without continuation bit */
     }
-    this.#pos = pos;
+    this.#endVarint(pos);
   }
 
   /** Reads a 32-bit little-endian floating point number. */
   readFloat(): number {
-    const pos = this.#pos;
-    this.#pos = pos + 4;
-    return this.#getDataView().getFloat32(pos, true);
+    return this.#getDataView().getFloat32(this.#take(4), true);
   }
 
   /** Skips a 32-bit floating point value by advancing four bytes. */
   skipFloat(): void {
-    this.#pos += 4;
+    this.#take(4);
   }
 
   /** Reads a 64-bit little-endian floating point number. */
   readDouble(): number {
-    const pos = this.#pos;
-    this.#pos = pos + 8;
-    return this.#getDataView().getFloat64(pos, true);
+    return this.#getDataView().getFloat64(this.#take(8), true);
   }
 
   /** Skips a 64-bit floating point value by advancing eight bytes. */
   skipDouble(): void {
-    this.#pos += 8;
+    this.#take(8);
   }
 
-  /** Reads a fixed-length byte sequence. */
+  /** Reads a fixed-length byte sequence, returning a view of the buffer. */
   readFixed(len: number): Readonly<Uint8Array> {
-    const pos = this.#pos;
-    this.#pos += len;
+    const pos = this.#take(len);
     return this.#buf.subarray(pos, pos + len);
   }
 
   /** Skips a fixed-length byte sequence. */
   skipFixed(len: number): void {
-    this.#pos += len;
+    this.#take(len);
   }
 
   /**
@@ -280,11 +319,11 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
       result |= (byte & 0x7f) << shift;
       shift += 7;
     } while ((byte & 0x80) !== 0);
-    this.#pos = pos;
+    this.#endVarint(pos);
     return (result >>> 1) ^ -(result & 1);
   }
 
-  /** Reads a length-prefixed byte sequence. */
+  /** Reads a length-prefixed byte sequence, returning a view of the buffer. */
   readBytes(): Readonly<Uint8Array> {
     const length = this.readLength("readBytes length");
     if (length < 0) {
@@ -299,7 +338,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     if (len < 0) {
       throw new RangeError(`Invalid negative bytes length: ${len}`);
     }
-    this.#pos += len;
+    this.#take(len);
   }
 
   /**
@@ -318,8 +357,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     if (len === 0) {
       return "";
     }
-    const pos = this.#pos;
-    this.#pos += len;
+    const pos = this.#take(len);
     return decodeUtf8Range(this.#buf, pos, pos + len);
   }
 
@@ -329,7 +367,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     if (len < 0) {
       throw new RangeError(`Invalid negative string length: ${len}`);
     }
-    this.#pos += len;
+    this.#take(len);
   }
 
   /** Compares boolean values from this tap and another. */
@@ -423,6 +461,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
    * @param count Number of integers to read.
    */
   readIntArrayInto(result: number[], startIdx: number, count: number): void {
+    this.#checkCount(count);
     const buf = this.#buf;
     let pos = this.#pos;
 
@@ -447,7 +486,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
       result[startIdx + i] = (value >>> 1) ^ -(value & 1);
     }
 
-    this.#pos = pos;
+    this.#endVarint(pos);
   }
 
   /**
@@ -457,6 +496,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
    * @param count Number of longs to read.
    */
   readLongArrayInto(result: bigint[], startIdx: number, count: number): void {
+    this.#checkCount(count);
     const buf = this.#buf;
     let pos = this.#pos;
 
@@ -491,7 +531,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
         : BigInt(-(half + 0.5));
     }
 
-    this.#pos = pos;
+    this.#endVarint(pos);
   }
 
   /**
@@ -502,14 +542,12 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
    */
   readFloatArrayInto(result: number[], startIdx: number, count: number): void {
     const dv = this.#getDataView();
-    let pos = this.#pos;
+    let pos = this.#take(4 * count);
 
     for (let i = 0; i < count; i++) {
       result[startIdx + i] = dv.getFloat32(pos, true);
       pos += 4;
     }
-
-    this.#pos = pos;
   }
 
   /**
@@ -520,14 +558,12 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
    */
   readDoubleArrayInto(result: number[], startIdx: number, count: number): void {
     const dv = this.#getDataView();
-    let pos = this.#pos;
+    let pos = this.#take(8 * count);
 
     for (let i = 0; i < count; i++) {
       result[startIdx + i] = dv.getFloat64(pos, true);
       pos += 8;
     }
-
-    this.#pos = pos;
   }
 
   /**
@@ -542,13 +578,11 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     count: number,
   ): void {
     const buf = this.#buf;
-    let pos = this.#pos;
+    let pos = this.#take(count);
 
     for (let i = 0; i < count; i++) {
       result[startIdx + i] = !!buf[pos++];
     }
-
-    this.#pos = pos;
   }
 
   /**
@@ -558,43 +592,9 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
    * @param count Number of strings to read.
    */
   readStringArrayInto(result: string[], startIdx: number, count: number): void {
-    const buf = this.#buf;
-    let pos = this.#pos;
-
+    this.#checkCount(count);
     for (let i = 0; i < count; i++) {
-      // Inline varint decode for length, mirroring readLength's 32-bit fast
-      // path. Lengths are Avro longs, so a varint reaching a fifth byte is
-      // re-read from the element start through readLength's long fallback,
-      // which returns the already zig-zag-decoded length.
-      const elementStart = pos;
-      let len = 0;
-      let shift = 0;
-      let wide = false;
-      let byte: number;
-      do {
-        byte = buf[pos++]!;
-        if (shift >= 28) {
-          this.#pos = elementStart;
-          len = this.readLength("readString length");
-          pos = this.#pos;
-          wide = true;
-          break;
-        }
-        len |= (byte & 0x7f) << shift;
-        shift += 7;
-      } while ((byte & 0x80) !== 0);
-      if (!wide) {
-        len = (len >>> 1) ^ -(len & 1);
-      }
-      if (len < 0) {
-        throw new RangeError(`Invalid negative string length: ${len}`);
-      }
-
-      const end = pos + len;
-      result[startIdx + i] = decodeUtf8Range(buf, pos, end);
-      pos = end;
+      result[startIdx + i] = this.readString();
     }
-
-    this.#pos = pos;
   }
 }

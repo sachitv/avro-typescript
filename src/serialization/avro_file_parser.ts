@@ -1,6 +1,6 @@
 import type { Resolver } from "../schemas/resolver.ts";
 import type { Type } from "../schemas/type.ts";
-import { SyncReadableTap } from "./tap_sync.ts";
+import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import type { Decoder, DecoderRegistry } from "./decoders/decoder.ts";
 import { DeflateDecoder } from "./decoders/deflate_decoder.ts";
 import { NullDecoder } from "./decoders/null_decoder.ts";
@@ -27,6 +27,7 @@ import {
 import { HeaderParser } from "./container/parse_header.ts";
 import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
+import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { IStreamReadableBuffer } from "./streams/streams.ts";
 
@@ -161,11 +162,12 @@ export class AvroFileParser {
 
     while (await reader.ensure(1)) {
       const { offset, count, data } = await this.#readBlock(sync, decoder);
-      const arrayBuffer = new ArrayBuffer(data.length);
-      new Uint8Array(arrayBuffer).set(data);
       // The whole block is in memory, so decode it synchronously; awaiting
       // per byte here would only add microtask overhead.
-      const recordTap = new SyncReadableTap(arrayBuffer);
+      //
+      // Copied because records are read from it later: bytes values are views of
+      // it, and a decoder may reuse the array it returned.
+      const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
 
       for (let i = 0; i < count; i++) {
         yield resolver
@@ -209,6 +211,10 @@ export class AvroFileParser {
     const data = await decoder.decode(
       block.subarray(head.headLength, dataEnd),
     );
+    // Copying anything else could make zeros, which would read as records.
+    if (!isUint8Array(data)) {
+      throw new TypeError("The decoder must return a Uint8Array");
+    }
     return { offset: blockOffset, count: head.count, data };
   }
 

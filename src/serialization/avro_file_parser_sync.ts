@@ -7,7 +7,7 @@ import type {
   SyncDecoderRegistry,
 } from "./decoders/decoder_sync.ts";
 import { NullDecoderSync } from "./decoders/decoder_null_sync.ts";
-import { SyncReadableTap } from "./tap_sync.ts";
+import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
 import {
   InvalidBlockError,
@@ -31,6 +31,7 @@ import { HeaderParser } from "./container/parse_header.ts";
 import { viewBytes } from "./internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
+import { isUint8Array } from "./internal/is_uint8_array.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ISyncStreamReadableBuffer } from "./streams/streams_sync.ts";
 
@@ -130,9 +131,9 @@ export class SyncAvroFileParser {
 
     while (reader.ensure(1)) {
       const { offset, count, data } = this.#readBlock(sync, decoder);
-      const arrayBuffer = new ArrayBuffer(data.length);
-      new Uint8Array(arrayBuffer).set(data);
-      const recordTap = new SyncReadableTap(arrayBuffer);
+      // Copied because records are read from it later: bytes values are views of
+      // it, and a decoder may reuse the array it returned.
+      const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
 
       for (let i = 0; i < count; i++) {
         yield resolver
@@ -176,6 +177,10 @@ export class SyncAvroFileParser {
     const data = decoder.decode(
       block.subarray(head.headLength, dataEnd),
     );
+    // Copying anything else could make zeros, which would read as records.
+    if (!isUint8Array(data)) {
+      throw new TypeError("The decoder must return a Uint8Array");
+    }
     return { offset: blockOffset, count: head.count, data };
   }
 
