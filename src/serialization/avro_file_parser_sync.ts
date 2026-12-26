@@ -20,7 +20,6 @@ import {
   checkByteLimit,
   type ContainerLimits,
   DEFAULT_MAX_BLOCK_BYTES,
-  DEFAULT_MAX_HEADER_BYTES,
 } from "./container/limits.ts";
 import { isNeedMore } from "./container/need_more.ts";
 import {
@@ -28,7 +27,7 @@ import {
   MAX_BLOCK_HEAD_BYTES,
   parseBlockHead,
 } from "./container/parse_block_head.ts";
-import { parseHeader, startHeader } from "./container/parse_header.ts";
+import { HeaderParser } from "./container/parse_header.ts";
 import { viewBytes } from "./internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
@@ -55,8 +54,7 @@ type AvroHeaderWithDecoder = AvroHeader & { decoder: SyncDecoder };
 export class SyncAvroFileParser {
   #reader: SyncForwardReader;
   #header: AvroHeaderWithDecoder | undefined;
-  #headerProgress = startHeader();
-  #maxHeaderBytes: number;
+  #headerParser: HeaderParser;
   #maxBlockBytes: number;
   #readerSchema: unknown;
   #resolver: Resolver | undefined;
@@ -76,10 +74,7 @@ export class SyncAvroFileParser {
     source: ArrayBuffer | Uint8Array | ISyncStreamReadableBuffer,
     options?: SyncAvroFileParserOptions,
   ) {
-    this.#maxHeaderBytes = checkByteLimit(
-      "maxHeaderBytes",
-      options?.maxHeaderBytes ?? DEFAULT_MAX_HEADER_BYTES,
-    );
+    this.#headerParser = new HeaderParser(options);
     this.#maxBlockBytes = checkByteLimit(
       "maxBlockBytes",
       options?.maxBlockBytes ?? DEFAULT_MAX_BLOCK_BYTES,
@@ -195,16 +190,13 @@ export class SyncAvroFileParser {
    */
   #parseHeader(): AvroHeaderWithDecoder {
     const reader = this.#reader;
-    const options = {
-      maxHeaderBytes: this.#maxHeaderBytes,
-      progress: this.#headerProgress,
-    };
-    let parsed = parseHeader(reader.peek(reader.length), options);
+    const headerParser = this.#headerParser;
+    let parsed = headerParser.parse(reader.peek(reader.length));
     while (isNeedMore(parsed)) {
       if (!reader.ensure(parsed.minBytes ?? reader.length + 1)) {
         throw this.#truncated("the header");
       }
-      parsed = parseHeader(reader.peek(reader.length), options);
+      parsed = headerParser.parse(reader.peek(reader.length));
     }
 
     const schemaType = createWriterType(parsed.schema);

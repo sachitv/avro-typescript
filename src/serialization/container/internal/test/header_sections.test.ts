@@ -10,13 +10,12 @@ import { isNeedMore } from "../../need_more.ts";
 import { avroString, SYNC, varint } from "../../test/container_fixtures.ts";
 import {
   checkMagic,
+  MetadataReader,
   parseSchema,
   readLengthPrefixed,
   readMapBlockCount,
-  readMetadata,
   readMetadataEntry,
   readSyncMarker,
-  startMetadata,
 } from "../header_sections.ts";
 
 const MAGIC = [0x4f, 0x62, 0x6a, 0x01];
@@ -177,9 +176,9 @@ describe("readMetadataEntry", () => {
   });
 });
 
-describe("readMetadata", () => {
+describe("MetadataReader", () => {
   it("reads an empty map", () => {
-    assertEquals(readMetadata(Uint8Array.of(0xff, 0), startMetadata(1)), {
+    assertEquals(new MetadataReader(1).read(Uint8Array.of(0xff, 0)), {
       meta: new Map(),
       next: 2,
     });
@@ -196,7 +195,7 @@ describe("readMetadata", () => {
       ...second,
       0,
     ]);
-    const result = readMetadata(bytes, startMetadata(0));
+    const result = new MetadataReader(0).read(bytes);
     assert(!isNeedMore(result));
     assertEquals([...result.meta.keys()], ["a", "b"]);
     assertEquals(result.next, bytes.length);
@@ -209,7 +208,7 @@ describe("readMetadata", () => {
       ...avroString("value"),
       0,
     ]);
-    const result = readMetadata(bytes, startMetadata(0));
+    const result = new MetadataReader(0).read(bytes);
     assert(!isNeedMore(result));
     bytes.fill(0);
     assertEquals(result.meta.get("k"), encoder.encode("value"));
@@ -224,7 +223,7 @@ describe("readMetadata", () => {
       ...avroString("new"),
       0,
     ]);
-    const result = readMetadata(bytes, startMetadata(0));
+    const result = new MetadataReader(0).read(bytes);
     assert(!isNeedMore(result));
     assertEquals(result.meta.get("k"), encoder.encode("new"));
   });
@@ -238,7 +237,7 @@ describe("readMetadata", () => {
     ]);
     for (let end = 0; end < bytes.length; end++) {
       assert(
-        isNeedMore(readMetadata(bytes.subarray(0, end), startMetadata(0))),
+        isNeedMore(new MetadataReader(0).read(bytes.subarray(0, end))),
       );
     }
   });

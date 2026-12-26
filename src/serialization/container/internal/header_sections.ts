@@ -1,17 +1,17 @@
 /**
  * The sections of an Avro object container file header, one parser each.
  *
- * `parseHeader` (in `../parse_header.ts`) is the
- * entry point; it calls these in file order: {@link checkMagic},
- * {@link readMetadata} (built from {@link readMapBlockCount},
- * {@link readMetadataEntry}, and {@link readLengthPrefixed}),
- * {@link readSyncMarker}, then {@link parseSchema}. They live in `internal/`, outside the
+ * `HeaderParser` (in `../parse_header.ts`) is the entry point; it uses these in
+ * file order: {@link checkMagic}, {@link MetadataReader} (built from
+ * {@link readMapBlockCount}, {@link readMetadataEntry}, and
+ * {@link readLengthPrefixed}), {@link readSyncMarker}, then
+ * {@link parseSchema}. They live in `internal/`, outside the
  * container API, so each section can be tested on its own without becoming
  * something other code depends on.
  *
  * Every section works on a prefix of the file and reports a short input as a
- * `NeedMore`. None of them enforces the header size limit; `parseHeader` does
- * that in one place.
+ * `NeedMore`. None of them enforces the header size limit; `HeaderParser`
+ * does that in one place.
  *
  * @module
  */
@@ -67,71 +67,68 @@ export interface Span {
 }
 
 /**
- * How far {@link readMetadata} has got. Passing the same object to each call
- * lets a retry continue where the last one ran out of bytes.
- */
-export interface MetadataProgress {
-  /** The entries read so far. */
-  meta: Map<string, Uint8Array>;
-  /** Index of the next entry, or of the next block count. */
-  pos: number;
-  /** Entries left in the current map block. */
-  itemsLeft: number;
-  /** Whether the map's terminating 0 has been read. */
-  done: boolean;
-}
-
-/**
- * Creates the progress of a metadata map that has not been read yet.
- * @param pos Index of the map's first block count.
- */
-export function startMetadata(pos: number): MetadataProgress {
-  return { meta: new Map(), pos, itemsLeft: 0, done: false };
-}
-
-/**
- * Reads a metadata map, from wherever `progress` says the last call stopped.
+ * Reads the metadata map. It keeps its place, so when the input ends partway
+ * through, reading a longer prefix continues with the entry that was cut off.
  *
  * Avro writes a map as a series of blocks, each a count followed by that many
  * entries, and ends it with a block whose count is 0. The library's writer
  * uses one block, but other writers may split the map.
- *
- * @param bytes A prefix of the file, at least as long as in the last call.
- * @param progress Updated with each entry read.
- * @returns The metadata and the index after the map's terminating 0, or a
- * {@link NeedMore}. Later entries replace earlier ones with the same key.
- * Values are copies, independent of `bytes`.
- * @throws InvalidHeaderError when a count or length is malformed.
  */
-export function readMetadata(
-  bytes: Uint8Array,
-  progress: MetadataProgress,
-): { meta: Map<string, Uint8Array>; next: number } | NeedMore {
-  while (!progress.done) {
-    if (progress.itemsLeft === 0) {
-      const block = readMapBlockCount(bytes, progress.pos);
-      if (isNeedMore(block)) {
-        return block;
-      }
-      progress.pos = block.next;
-      progress.itemsLeft = block.items;
-      progress.done = block.items === 0;
-      continue;
-    }
-    const entry = readMetadataEntry(bytes, progress.pos);
-    if (isNeedMore(entry)) {
-      return entry;
-    }
-    const { key, value } = entry;
-    // Copied so the header never aliases a buffer the caller may reuse.
-    progress.meta.set(
-      utf8.decode(bytes.subarray(key.start, key.end)),
-      copyBytes(bytes, value.start, value.end),
-    );
-    progress.pos = value.end;
-    progress.itemsLeft--;
+export class MetadataReader {
+  #meta = new Map<string, Uint8Array>();
+  /** Index of the next entry, or of the next block count. */
+  #pos: number;
+  /** Entries left in the current map block. */
+  #itemsLeft = 0;
+  /** Whether the map's terminating 0 has been read. */
+  #done = false;
+
+  /**
+   * Creates a reader for the map that starts at `pos`.
+   * @param pos Index of the map's first block count.
+   */
+  constructor(pos: number) {
+    this.#pos = pos;
   }
-  return { meta: progress.meta, next: progress.pos };
+
+  /**
+   * Reads on from where the last call stopped.
+   *
+   * @param bytes A prefix of the file, at least as long as in the last call.
+   * @returns The metadata and the index after the map's terminating 0, or a
+   * {@link NeedMore}. Later entries replace earlier ones with the same key.
+   * Values are copies, independent of `bytes`.
+   * @throws InvalidHeaderError when a count or length is malformed.
+   */
+  read(
+    bytes: Uint8Array,
+  ): { meta: Map<string, Uint8Array>; next: number } | NeedMore {
+    while (!this.#done) {
+      if (this.#itemsLeft === 0) {
+        const block = readMapBlockCount(bytes, this.#pos);
+        if (isNeedMore(block)) {
+          return block;
+        }
+        this.#pos = block.next;
+        this.#itemsLeft = block.items;
+        this.#done = block.items === 0;
+        continue;
+      }
+      const entry = readMetadataEntry(bytes, this.#pos);
+      if (isNeedMore(entry)) {
+        return entry;
+      }
+      const { key, value } = entry;
+      // Copied so the header never aliases a buffer the caller may reuse.
+      this.#meta.set(
+        utf8.decode(bytes.subarray(key.start, key.end)),
+        copyBytes(bytes, value.start, value.end),
+      );
+      this.#pos = value.end;
+      this.#itemsLeft--;
+    }
+    return { meta: this.#meta, next: this.#pos };
+  }
 }
 
 /**
@@ -172,7 +169,7 @@ export function readMapBlockCount(
 
 /**
  * Locates one metadata entry: a string key, then a bytes value. Nothing is
- * decoded or copied; see {@link readMetadata}.
+ * decoded or copied; see {@link MetadataReader}.
  *
  * @param bytes A prefix of the file.
  * @param pos Index of the key's length prefix.

@@ -183,9 +183,10 @@ A malformed file header or block throws one of the exported subclasses of
 Catch `AvroContainerError` to handle any of them, or a subclass to react to one
 kind. Invalid schema JSON throws `InvalidHeaderError` with the `SyntaxError` as
 its `cause`; valid JSON that is not a valid Avro schema throws
-`InvalidHeaderError` with the original error as its `cause`. A block with a
-negative count or length, or with data left over after its last record, throws
-`InvalidBlockError`.
+`InvalidHeaderError` with the original error as its `cause`. A mistake inside a
+nested record is only found when that record is first used, and throws a plain
+`Error`. A block with a negative count or length, or with data left over after
+its last record, throws `InvalidBlockError`.
 
 Problems inside record data keep their own errors: for example,
 `ReadBufferError` or `RangeError` for corrupt record data (an out-of-range enum
@@ -195,8 +196,8 @@ compressed data.
 Iterating a parser (`AvroFileParser` or `SyncAvroFileParser`) again after a
 `SyncMismatchError` continues with the next block, skipping the mismatched one.
 That relies on the block's length being intact; the parser does not search for
-the next marker. An `AvroReader` or `SyncAvroReader` does not go on after an
-error: reading more throws the same error again.
+the next marker. The iterator of an `AvroReader` or `SyncAvroReader` does not go
+on after an error: its `next()` throws the same error each time.
 
 ## Writing Avro Files
 

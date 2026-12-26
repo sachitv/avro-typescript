@@ -4,9 +4,13 @@ import { SyncAvroFileParser } from "../../avro_file_parser_sync.ts";
 import { InvalidBlockError } from "../errors.ts";
 import { isNeedMore } from "../need_more.ts";
 import { type BlockHead, parseBlockHead } from "../parse_block_head.ts";
-import { parseHeader } from "../parse_header.ts";
 import { matchesSync, SYNC_SIZE } from "../internal/sync_marker.ts";
-import { FIXTURE_FILES, varint, writeContainer } from "./container_fixtures.ts";
+import {
+  FIXTURE_FILES,
+  parseHeader,
+  varint,
+  writeContainer,
+} from "./container_fixtures.ts";
 
 function head(bytes: Uint8Array, fileOffset = 0): BlockHead {
   const result = parseBlockHead(bytes, fileOffset);

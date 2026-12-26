@@ -11,11 +11,12 @@ import { SyncReadableTap } from "../../tap_sync.ts";
 import { InvalidHeaderError, InvalidMagicError } from "../errors.ts";
 import { isNeedMore } from "../need_more.ts";
 import { DEFAULT_MAX_HEADER_BYTES } from "../limits.ts";
-import { type ContainerHeader, parseHeader } from "../parse_header.ts";
+import type { ContainerHeader } from "../parse_header.ts";
 import {
   avroString,
   FIXTURE_FILES,
   headerBytes,
+  parseHeader,
   SYNC,
   varint,
   writeContainer,

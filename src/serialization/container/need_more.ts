@@ -36,14 +36,11 @@ export type PositiveByteCount = number & {
  * the structure being parsed does. Nothing is consumed; the caller fetches more
  * bytes and calls the parser again with the longer buffer.
  *
- * The parsers keep no state of their own, so a retry parses from the start of
- * the buffer again. A header can have many entries, so callers that retry often
- * should pass a `progress` to {@link parseHeader}, or grow their buffer
- * geometrically. Treat `minBytes` as a hint to skip ahead, never as the next
- * read size on its own.
+ * Treat `minBytes` as a hint to skip ahead, never as the next read size on its
+ * own.
  *
  * `minBytes` comes from length prefixes in the file, which may be corrupt or
- * hostile. {@link parseHeader} caps it with `maxHeaderBytes`; callers should
+ * hostile. {@link HeaderParser} caps it with `maxHeaderBytes`; callers should
  * also check it against the source size when they know it.
  */
 export interface NeedMore {

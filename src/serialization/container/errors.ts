@@ -10,9 +10,9 @@
  *
  * Which function throws which error:
  *
- * - {@link InvalidMagicError}: `parseHeader`, when the file does not start
+ * - {@link InvalidMagicError}: `HeaderParser`, when the file does not start
  *   with `Obj\x01`.
- * - {@link InvalidHeaderError}: `parseHeader`, for malformed metadata, a
+ * - {@link InvalidHeaderError}: `HeaderParser`, for malformed metadata, a
  *   missing or unparsable schema, or a header over `maxHeaderBytes`.
  * - {@link InvalidBlockError}: `parseBlockHead`, for a negative, unsafe, or
  *   overlong record count or byte length.

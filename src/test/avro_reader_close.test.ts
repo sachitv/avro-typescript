@@ -435,10 +435,15 @@ describe("iterating again", () => {
     const cut = BYTES.subarray(0, BYTES.length - 1);
     const reader = AvroReader.fromBuffer(cut);
     const first = await assertRejects(() => count(reader), TruncatedFileError);
-    assertStrictEquals(await assertRejects(() => count(reader)), first);
+    // The next read must throw, without going over earlier records again.
+    const again = await assertRejects(() => reader.iterRecords().next());
+    assertStrictEquals(again, first);
     const sync = SyncAvroReader.fromBuffer(cut);
-    const read = () => Array.from(sync.iterRecords());
-    assertStrictEquals(assertThrows(read), assertThrows(read));
+    const syncFirst = assertThrows(() => Array.from(sync.iterRecords()));
+    assertStrictEquals(
+      assertThrows(() => sync.iterRecords().next()),
+      syncFirst,
+    );
   });
 
   it("reads files whose schema has an unused default we cannot use", async () => {

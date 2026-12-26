@@ -14,6 +14,7 @@
  */
 
 import type { IStreamReadableBuffer } from "../streams/streams.ts";
+import { isUint8Array } from "./is_uint8_array.ts";
 
 /** Default chunk size for Blobs: 1 MiB. */
 export const DEFAULT_BLOB_CHUNK_SIZE = 1024 * 1024;
@@ -39,10 +40,10 @@ export function assertChunkSize(chunkSize: number): void {
  * empty file.
  */
 export function viewBytes(input: ArrayBuffer | Uint8Array): Uint8Array {
-  const tag = Object.prototype.toString.call(input);
-  if (tag === "[object Uint8Array]") {
-    return input as Uint8Array;
+  if (isUint8Array(input)) {
+    return input;
   }
+  const tag = Object.prototype.toString.call(input);
   if (tag !== "[object ArrayBuffer]" && tag !== "[object SharedArrayBuffer]") {
     throw new TypeError(`Expected an ArrayBuffer or Uint8Array, got ${tag}`);
   }
