@@ -7,6 +7,7 @@ import type { Encoder, EncoderRegistry } from "./encoders/encoder.ts";
 import { DeflateEncoder } from "./encoders/deflate_encoder.ts";
 import { NullEncoder } from "./encoders/null_encoder.ts";
 import { encode as encodeString } from "./text_encoding.ts";
+import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
 
 /**
  * Default block size in bytes for Avro data blocks.
@@ -67,9 +68,10 @@ export class AvroFileWriter {
   #syncMarker: Uint8Array;
   #metadata: Map<string, Uint8Array>;
 
-  #pendingRecords: Uint8Array[] = [];
-  #pendingBytes = 0;
-  #pendingCount = 0;
+  /** The encoded records of the block being filled. */
+  #block = new DirectSyncWritableTap();
+  #blockCount = 0;
+  #isWritingRecord = false;
 
   /**
    * Settles when everything handed over so far, the header first, is written.
@@ -127,18 +129,11 @@ export class AvroFileWriter {
   public async append(record: unknown): Promise<void> {
     this.#ensureOpen();
 
-    if (!this.#schemaType.isValid(record)) {
-      throw new Error("Record does not conform to the schema.");
-    }
-
     // Encoded before anything is awaited. Otherwise a call made in the meantime
     // could overtake this one, or the caller could change the record.
-    const recordBytes = new Uint8Array(this.#schemaType.toSyncBuffer(record));
-    this.#pendingRecords.push(recordBytes);
-    this.#pendingBytes += recordBytes.length;
-    this.#pendingCount += 1;
+    this.#writeToBlock(record);
 
-    if (this.#pendingBytes >= this.#blockSize) {
+    if (this.#block.length >= this.#blockSize) {
       await this.#writePending();
     } else {
       await this.#startOutput();
@@ -148,8 +143,12 @@ export class AvroFileWriter {
   /**
    * Flush pending data and prevent further writes.
    */
-  public close(): Promise<void> {
-    return this.#closing ??= this.#writePending();
+  public async close(): Promise<void> {
+    if (!this.#closing) {
+      this.#ensureOpen();
+      this.#closing = this.#writePending();
+    }
+    await this.#closing;
   }
 
   /**
@@ -163,6 +162,11 @@ export class AvroFileWriter {
     }
     if (this.#closing) {
       throw new Error("Avro writer is already closed.");
+    }
+    // A getter on the record could get here. Its record is only half written, so
+    // the block must not be added to or flushed.
+    if (this.#isWritingRecord) {
+      throw new Error("Avro writer is in the middle of writing a record.");
     }
   }
 
@@ -320,6 +324,28 @@ export class AvroFileWriter {
   }
 
   /**
+   * Checks a record and encodes it onto the end of the block, or leaves the
+   * block as it was if that fails.
+   */
+  #writeToBlock(record: unknown): void {
+    const block = this.#block;
+    const start = block.length;
+    this.#isWritingRecord = true;
+    try {
+      if (!this.#schemaType.isValid(record)) {
+        throw new Error("Record does not conform to the schema.");
+      }
+      this.#schemaType.writeSyncUnchecked(block, record);
+    } catch (error) {
+      block.truncate(start);
+      throw error;
+    } finally {
+      this.#isWritingRecord = false;
+    }
+    this.#blockCount += 1;
+  }
+
+  /**
    * Manually flush pending records to a block.
    * This can be called to force writing of accumulated records before the block size threshold is reached.
    */
@@ -334,17 +360,16 @@ export class AvroFileWriter {
    */
   #writePending(): Promise<void> {
     const earlier = this.#startOutput();
-    if (this.#pendingCount === 0) {
+    if (this.#blockCount === 0) {
       return earlier;
     }
 
     // Taken now, so that records appended while this block waits or is being
     // written go into the next one.
-    const records = this.#combinePending();
-    const count = this.#pendingCount;
-    this.#pendingRecords = [];
-    this.#pendingBytes = 0;
-    this.#pendingCount = 0;
+    const records = this.#block.toUint8Array();
+    const count = this.#blockCount;
+    this.#block.truncate(0);
+    this.#blockCount = 0;
 
     return this.#output = earlier.then(() =>
       this.#write(() => this.#writeBlock(records, count))
@@ -358,19 +383,5 @@ export class AvroFileWriter {
       sync: this.#syncMarker,
     };
     await BLOCK_TYPE.write(this.#tap, block);
-  }
-
-  /**
-   * Combines all pending record bytes into a single buffer.
-   * @returns The combined record bytes.
-   */
-  #combinePending(): Uint8Array {
-    const combined = new Uint8Array(this.#pendingBytes);
-    let offset = 0;
-    for (const record of this.#pendingRecords) {
-      combined.set(record, offset);
-      offset += record.length;
-    }
-    return combined;
   }
 }

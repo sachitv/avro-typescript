@@ -9,8 +9,8 @@ import type {
 } from "./encoders/encoder_sync.ts";
 import { NullEncoderSync } from "./encoders/encoder_null_sync.ts";
 import { encode as encodeString } from "./text_encoding.ts";
+import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
 import { SyncWritableTap } from "./tap_sync.ts";
-
 const DEFAULT_BLOCK_SIZE_BYTES = 64000;
 const SYNC_MARKER_SIZE = 16;
 const RESERVED_METADATA_KEYS = new Set(["avro.schema", "avro.codec"]);
@@ -46,9 +46,10 @@ export class SyncAvroFileWriter {
   #blockSize: number;
   #syncMarker: Uint8Array;
   #metadata: Map<string, Uint8Array>;
-  #pendingRecords: Uint8Array[] = [];
-  #pendingBytes = 0;
-  #pendingCount = 0;
+  /** The encoded records of the block being filled. */
+  #block = new DirectSyncWritableTap();
+  #blockCount = 0;
+  #isWritingRecord = false;
   #headerWritten = false;
   #closed = false;
   /**
@@ -97,17 +98,10 @@ export class SyncAvroFileWriter {
   public append(record: unknown): void {
     this.#ensureOpen();
 
-    if (!this.#schemaType.isValid(record)) {
-      throw new Error("Record does not conform to the schema.");
-    }
+    this.#writeToBlock(record);
     this.#ensureHeaderWritten();
 
-    const recordBytes = this.#encodeRecord(record);
-    this.#pendingRecords.push(recordBytes);
-    this.#pendingBytes += recordBytes.length;
-    this.#pendingCount += 1;
-
-    if (this.#pendingBytes >= this.#blockSize) {
+    if (this.#block.length >= this.#blockSize) {
       this.flushBlock();
     }
   }
@@ -131,15 +125,14 @@ export class SyncAvroFileWriter {
     this.#ensureOpen();
     this.#ensureHeaderWritten();
 
-    if (this.#pendingCount === 0) {
+    if (this.#blockCount === 0) {
       return;
     }
 
-    const records = this.#combinePending();
-    const count = this.#pendingCount;
-    this.#pendingRecords = [];
-    this.#pendingBytes = 0;
-    this.#pendingCount = 0;
+    const records = this.#block.toUint8Array();
+    const count = this.#blockCount;
+    this.#block.truncate(0);
+    this.#blockCount = 0;
 
     this.#output(() => this.#writeBlock(records, count));
   }
@@ -169,6 +162,11 @@ export class SyncAvroFileWriter {
     }
     if (this.#failure) {
       throw this.#failure.error;
+    }
+    // A getter on the record could get here. Its record is only half written, so
+    // the block must not be added to or flushed.
+    if (this.#isWritingRecord) {
+      throw new Error("Avro writer is in the middle of writing a record.");
     }
   }
 
@@ -276,18 +274,25 @@ export class SyncAvroFileWriter {
     }
   }
 
-  #encodeRecord(record: unknown): Uint8Array {
-    const buffer = this.#schemaType.toSyncBuffer(record);
-    return new Uint8Array(buffer);
-  }
-
-  #combinePending(): Uint8Array {
-    const combined = new Uint8Array(this.#pendingBytes);
-    let offset = 0;
-    for (const record of this.#pendingRecords) {
-      combined.set(record, offset);
-      offset += record.length;
+  /**
+   * Checks a record and encodes it onto the end of the block, or leaves the
+   * block as it was if that fails.
+   */
+  #writeToBlock(record: unknown): void {
+    const block = this.#block;
+    const start = block.length;
+    this.#isWritingRecord = true;
+    try {
+      if (!this.#schemaType.isValid(record)) {
+        throw new Error("Record does not conform to the schema.");
+      }
+      this.#schemaType.writeSyncUnchecked(block, record);
+    } catch (error) {
+      block.truncate(start);
+      throw error;
+    } finally {
+      this.#isWritingRecord = false;
     }
-    return combined;
+    this.#blockCount += 1;
   }
 }
