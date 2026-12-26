@@ -87,23 +87,17 @@ export class RecordWriterCache {
       this.#compiledWriterUnchecked = placeholder;
     }
 
-    // Compile field writers using the strategy
-    const fieldCount = context.fieldTypes.length;
-    const fieldWriters = new Array<CompiledWriter>(fieldCount);
-    for (let i = 0; i < fieldCount; i++) {
-      const fieldType = context.fieldTypes[i]!;
-      fieldWriters[i] = this.#strategy.compileFieldWriter(
-        fieldType,
-        validate,
-        getNestedWriter,
+    let actualWriter: CompiledWriter;
+    try {
+      const fieldWriters = context.fieldTypes.map((fieldType) =>
+        this.#strategy.compileFieldWriter(fieldType, validate, getNestedWriter)
       );
+      actualWriter = this.#strategy.assembleRecordWriter(context, fieldWriters);
+    } catch (error) {
+      // Drops the placeholder with the rest, so that later calls compile again.
+      this.clear();
+      throw error;
     }
-
-    // Assemble the complete record writer
-    const actualWriter = this.#strategy.assembleRecordWriter(
-      context,
-      fieldWriters,
-    );
 
     if (validate) {
       this.#compiledWriterStrict = actualWriter;
@@ -147,23 +141,24 @@ export class RecordWriterCache {
       this.#compiledSyncWriterUnchecked = placeholder;
     }
 
-    // Compile field writers using the strategy
-    const fieldCount = context.fieldTypes.length;
-    const fieldWriters = new Array<CompiledSyncWriter>(fieldCount);
-    for (let i = 0; i < fieldCount; i++) {
-      const fieldType = context.fieldTypes[i]!;
-      fieldWriters[i] = this.#strategy.compileSyncFieldWriter(
-        fieldType,
-        validate,
-        getNestedWriter,
+    let actualWriter: CompiledSyncWriter;
+    try {
+      const fieldWriters = context.fieldTypes.map((fieldType) =>
+        this.#strategy.compileSyncFieldWriter(
+          fieldType,
+          validate,
+          getNestedWriter,
+        )
       );
+      actualWriter = this.#strategy.assembleSyncRecordWriter(
+        context,
+        fieldWriters,
+      );
+    } catch (error) {
+      // Drops the placeholder with the rest, so that later calls compile again.
+      this.clear();
+      throw error;
     }
-
-    // Assemble the complete record writer
-    const actualWriter = this.#strategy.assembleSyncRecordWriter(
-      context,
-      fieldWriters,
-    );
 
     impl[0] = actualWriter;
     if (validate) {

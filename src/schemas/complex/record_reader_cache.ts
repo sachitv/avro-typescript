@@ -62,20 +62,17 @@ export class RecordReaderCache {
     const placeholder: CompiledReader = (tap) => impl[0]!(tap);
     this.#compiledReader = placeholder;
 
-    const fieldCount = context.fieldTypes.length;
-    const fieldReaders = new Array<CompiledReader>(fieldCount);
-    for (let i = 0; i < fieldCount; i++) {
-      const fieldType = context.fieldTypes[i]!;
-      fieldReaders[i] = this.#strategy.compileFieldReader(
-        fieldType,
-        getNestedReader,
+    let actualReader: CompiledReader;
+    try {
+      const fieldReaders = context.fieldTypes.map((fieldType) =>
+        this.#strategy.compileFieldReader(fieldType, getNestedReader)
       );
+      actualReader = this.#strategy.assembleRecordReader(context, fieldReaders);
+    } catch (error) {
+      // Drops the placeholder with the rest, so that later calls compile again.
+      this.clear();
+      throw error;
     }
-
-    const actualReader = this.#strategy.assembleRecordReader(
-      context,
-      fieldReaders,
-    );
 
     this.#compiledReader = actualReader;
     impl[0] = actualReader;
@@ -102,20 +99,21 @@ export class RecordReaderCache {
     const placeholder: CompiledSyncReader = (tap) => impl[0]!(tap);
     this.#compiledSyncReader = placeholder;
 
-    const fieldCount = context.fieldTypes.length;
-    const fieldReaders = new Array<CompiledSyncReader>(fieldCount);
-    for (let i = 0; i < fieldCount; i++) {
-      const fieldType = context.fieldTypes[i]!;
-      fieldReaders[i] = this.#strategy.compileSyncFieldReader(
-        fieldType,
-        getNestedReader,
+    let fieldReaders: CompiledSyncReader[];
+    let actualReader: CompiledSyncReader;
+    try {
+      fieldReaders = context.fieldTypes.map((fieldType) =>
+        this.#strategy.compileSyncFieldReader(fieldType, getNestedReader)
       );
+      actualReader = this.#strategy.assembleSyncRecordReader(
+        context,
+        fieldReaders,
+      );
+    } catch (error) {
+      // Drops the placeholder with the rest, so that later calls compile again.
+      this.clear();
+      throw error;
     }
-
-    const actualReader = this.#strategy.assembleSyncRecordReader(
-      context,
-      fieldReaders,
-    );
 
     impl[0] = actualReader;
     this.#compiledSyncFieldReaders = fieldReaders;
