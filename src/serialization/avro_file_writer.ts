@@ -78,6 +78,8 @@ export class AvroFileWriter {
    * that point, so nothing should follow.
    */
   #output?: Promise<void>;
+  /** Set when a write fails, for calls made after that. */
+  #failure?: { error: unknown };
   #closing?: Promise<void>;
 
   #builtInEncoders: EncoderRegistry;
@@ -151,10 +153,14 @@ export class AvroFileWriter {
   }
 
   /**
-   * Ensures the writer is not closed.
-   * @throws Error if the writer is already closed.
+   * Ensures the writer can still be used.
+   * @throws The error of an earlier write if that failed, or an Error if the
+   * writer is already closed.
    */
   #ensureOpen(): void {
+    if (this.#failure) {
+      throw this.#failure.error;
+    }
     if (this.#closing) {
       throw new Error("Avro writer is already closed.");
     }
@@ -288,7 +294,17 @@ export class AvroFileWriter {
    * @returns A promise for everything handed over so far.
    */
   #startOutput(): Promise<void> {
-    return this.#output ??= this.#writeHeader();
+    return this.#output ??= this.#write(() => this.#writeHeader());
+  }
+
+  /** Runs a write to the output, remembering its error if it fails. */
+  async #write(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      this.#failure = { error };
+      throw error;
+    }
   }
 
   /**
@@ -330,7 +346,9 @@ export class AvroFileWriter {
     this.#pendingBytes = 0;
     this.#pendingCount = 0;
 
-    return this.#output = earlier.then(() => this.#writeBlock(records, count));
+    return this.#output = earlier.then(() =>
+      this.#write(() => this.#writeBlock(records, count))
+    );
   }
 
   async #writeBlock(records: Uint8Array, count: number): Promise<void> {

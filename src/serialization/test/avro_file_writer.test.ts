@@ -455,7 +455,10 @@ describe("AvroFileWriter", () => {
       for (const call of calls) {
         await assertRejects(() => call, Error, "encoder failed");
       }
-      // Still the case once the failure is over.
+      // Still the case once the failure is over, although it is closed as well.
+      const [record] = SAMPLE_RECORDS;
+      await assertRejects(() => writer.append(record), Error, "encoder failed");
+      await assertRejects(() => writer.flushBlock(), Error, "encoder failed");
       await assertRejects(() => writer.close(), Error, "encoder failed");
       assertEquals(encoded, 2);
       assertEquals(buffer.toArrayBuffer().byteLength, byteLength);
