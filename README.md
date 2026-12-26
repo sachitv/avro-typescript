@@ -150,14 +150,15 @@ await reader.close();
 ### Reading over a network
 
 - `AvroReader.fromUrl(url, options)` fetches the URL and reads the response as
-  it downloads, holding one block at a time. Closing the reader cancels the
-  download, then runs the caller's `closeHook`. It fully supports record- vs.
-  schema-resolution via `options.readerSchema`.
+  it downloads, holding one block at a time. Closing the reader stops it,
+  cancels the download, then runs the caller's `closeHook`. It fully supports
+  record- vs. schema-resolution via `options.readerSchema`.
 - `AvroReader.fromStream(stream, options)` accepts any
   `ReadableStream<Uint8Array>`. The stream is read forward, holding only the
   current block (plus the rest of the chunk it ends in), so files larger than
   memory can be read. Closing the reader releases its lock on the stream, then
-  runs the caller's `closeHook`; it does not cancel the stream.
+  runs the caller's `closeHook`; it does not cancel the stream. A closed reader
+  returns no more records.
 
 ### Reader options
 
@@ -248,7 +249,8 @@ await writer.close();
   `AvroReader.fromStream`; with Deno, that is
   `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes an
   `ISyncStreamReadableBuffer`. It locks that object until the reader is closed,
-  so two readers cannot share it.
+  so two readers cannot share it. The lock only stops a second Avro reader: do
+  not read from the stream object yourself while a reader has it.
 - `IReadableBuffer`/`IWritableBuffer` are the extension points for reading and
   writing single values through taps with your own buffer implementations.
   `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.

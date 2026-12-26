@@ -150,9 +150,11 @@ export class SyncAvroReader {
    * ends in. The reader locks the stream, so no other reader can use it until
    * this one is closed.
    *
-   * Closing the reader closes the stream, unlocks it, then runs `closeHook`. To
-   * read the same stream object again, return it to its start first: the closed
-   * reader has usually read past the last record it returned.
+   * Closing the reader closes the stream, unlocks it, then runs `closeHook`,
+   * even if closing the stream fails. Closing from inside `readNext()` runs the
+   * hook before the stream is unlocked. To read the same stream object again,
+   * return it to its start first: the closed reader has usually read past the
+   * last record it returned.
    *
    * @throws Error when `stream` is locked by another reader.
    */
@@ -167,8 +169,8 @@ export class SyncAvroReader {
         stream.close();
       } finally {
         parser.releaseLock();
+        closeHook?.();
       }
-      closeHook?.();
     });
   }
 }

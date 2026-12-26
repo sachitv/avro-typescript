@@ -187,11 +187,23 @@ describe("SyncAvroReader", () => {
 
     first.close();
 
-    assertThrows(() => readAll(first), Error, "This reader was closed");
+    assertThrows(
+      () => first.iterRecords().next(),
+      Error,
+      "This reader was closed",
+    );
     assertWeatherRecords(readAll(second!));
-    failClose = true;
     second!.close();
-    assertWeatherRecords(readAll(SyncAvroReader.fromStream(stream)));
+
+    failClose = true;
+    let third: SyncAvroReaderInstance | undefined;
+    const failing = SyncAvroReader.fromStream(stream, {
+      closeHook: () => {
+        third = SyncAvroReader.fromStream(stream);
+      },
+    });
+    failing.close();
+    assertWeatherRecords(readAll(third!));
   });
 
   it("closes the underlying stream and user hook exactly once", async () => {

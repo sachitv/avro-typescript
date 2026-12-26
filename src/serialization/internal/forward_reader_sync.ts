@@ -45,7 +45,8 @@ const LOCKED_SOURCES = new WeakSet<ISyncStreamReadableBuffer>();
 
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class SyncForwardReader {
-  #source: ISyncStreamReadableBuffer;
+  /** Dropped once unlocked, so a finished reader does not keep it alive. */
+  #source: ISyncStreamReadableBuffer | undefined;
   /** Bytes kept from earlier chunks: `#owned[#ownedStart, #ownedEnd)`. */
   #owned: Uint8Array = EMPTY;
   #ownedStart = 0;
@@ -58,6 +59,8 @@ export class SyncForwardReader {
   #offset = 0;
   #eof = false;
   #reading = false;
+  /** Calls to {@link SyncForwardReader.hold} that have not finished. */
+  #holds = 0;
   #released = false;
 
   /**
@@ -108,18 +111,20 @@ export class SyncForwardReader {
     if (this.#reading) {
       throw new Error("SyncForwardReader: ensure called while already reading");
     }
-    this.#assertNotReleased();
+    this.assertNotReleased();
     this.#reading = true;
     try {
       while (this.length < minLength && !this.#eof) {
         // The source may overwrite the chunk once it is asked for another.
         this.#own(this.length, minLength);
-        const chunk = this.#source.readNext();
-        this.#assertNotReleased();
+        const chunk = this.#source!.readNext();
+        if (chunk !== undefined) {
+          assertChunk(chunk);
+        }
+        this.assertNotReleased();
         if (chunk === undefined) {
           this.#eof = true;
         } else {
-          assertChunk(chunk);
           this.#chunk = chunk;
           this.#chunkStart = 0;
         }
@@ -127,9 +132,27 @@ export class SyncForwardReader {
       return this.length >= minLength;
     } finally {
       this.#reading = false;
-      if (this.#released) {
-        LOCKED_SOURCES.delete(this.#source);
-      }
+      this.#unlockIfReleased();
+    }
+  }
+
+  /**
+   * Calls `use`, which works on bytes from {@link SyncForwardReader.peek}. The
+   * source stays locked until it finishes, even if the lock is released
+   * meanwhile, so that no other reader can overwrite those bytes.
+   *
+   * @throws Error when the lock on the source was released, before `use` or
+   * during it; this replaces whatever `use` returned or threw.
+   */
+  hold<T>(use: () => T): T {
+    this.assertNotReleased();
+    this.#holds++;
+    try {
+      return use();
+    } finally {
+      this.#holds--;
+      this.#unlockIfReleased();
+      this.assertNotReleased();
     }
   }
 
@@ -143,9 +166,12 @@ export class SyncForwardReader {
    * {@link SyncForwardReader.length}.
    * @throws RangeError when `length` is not a non-negative integer or is more
    * than is unconsumed.
+   * @throws Error when the lock on the source was released.
    */
   peek(length: number): Uint8Array {
     assertByteCount("peek", length);
+    // It may have been released since the `ensure` that read these bytes.
+    this.assertNotReleased();
     if (length > this.length) {
       throw new RangeError(
         `peek(${length}) outside the ${this.length} unconsumed bytes`,
@@ -189,8 +215,8 @@ export class SyncForwardReader {
    * reader cannot read any more, and drops the bytes it has not consumed, so
    * the source must be back at its start before a file is read from it again.
    *
-   * A read in progress fails, and the source is unlocked once it has finished.
-   * Releasing again does nothing.
+   * A read or {@link SyncForwardReader.hold} in progress fails, and the source is
+   * unlocked once it has finished. Releasing again does nothing.
    */
   releaseLock(): void {
     if (this.#released) {
@@ -201,12 +227,22 @@ export class SyncForwardReader {
     this.#dropOwned();
     this.#chunk = EMPTY;
     this.#chunkStart = 0;
-    if (!this.#reading) {
-      LOCKED_SOURCES.delete(this.#source);
+    this.#unlockIfReleased();
+  }
+
+  /**
+   * Unlocks a released source once nothing is using it. Nothing can start using
+   * it after that, so this cannot remove a later reader's lock.
+   */
+  #unlockIfReleased(): void {
+    if (this.#released && !this.#reading && this.#holds === 0) {
+      LOCKED_SOURCES.delete(this.#source!);
+      this.#source = undefined;
     }
   }
 
-  #assertNotReleased(): void {
+  /** Throws the closed-reader error once the lock has been released. */
+  assertNotReleased(): void {
     if (this.#released) {
       throw new Error("This reader was closed and cannot read any more");
     }

@@ -655,4 +655,48 @@ describe("SyncForwardReader", () => {
     assertEquals(first.length, 0);
     new SyncForwardReader(source);
   });
+
+  it("stays locked until every use of its bytes has finished", () => {
+    const source = new SyncListSource([fileBytes(4)]);
+    const reader = new SyncForwardReader(source);
+    // Checked outside: hold replaces whatever is thrown inside it.
+    let lockedBetween = false;
+
+    assertThrows(
+      () =>
+        reader.hold(() => {
+          assertThrows(
+            () => reader.hold(() => reader.releaseLock()),
+            Error,
+            "This reader was closed",
+          );
+          try {
+            new SyncForwardReader(source);
+          } catch {
+            lockedBetween = true;
+          }
+        }),
+      Error,
+      "This reader was closed",
+    );
+    assertEquals(lockedBetween, true);
+    new SyncForwardReader(source);
+  });
+
+  it("refuses to show or use bytes once released", () => {
+    const reader = new SyncForwardReader(new SyncListSource([]));
+    assertEquals(reader.hold(() => 1), 1);
+    reader.releaseLock();
+    assertThrows(() => reader.peek(0), Error, "This reader was closed");
+    let used = false;
+    assertThrows(
+      () =>
+        reader.hold(() => {
+          used = true;
+        }),
+      Error,
+      "This reader was closed",
+    );
+    assertEquals(used, false);
+  });
 });

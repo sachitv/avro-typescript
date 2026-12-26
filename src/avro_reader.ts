@@ -143,8 +143,9 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
   /**
    * @param parser The parser to read with.
    * @param closeHook The caller's close hook.
-   * @param release Unlocks the input stream, and for a URL cancels the rest of
-   * the download. Runs before the close hook, so the hook can use the stream.
+   * @param release Closes the input stream and releases the parser, and for a
+   * URL cancels the rest of the download. Runs before the close hook, so the hook
+   * can use the stream.
    */
   constructor(
     parser: AvroFileParser,
@@ -282,8 +283,8 @@ export class AvroReader {
 
   /**
    * Creates an Avro reader from a URL, reading the response as it downloads
-   * (see {@link AvroReader.fromStream}). Closing the reader cancels whatever
-   * has not been downloaded yet.
+   * (see {@link AvroReader.fromStream}). Closing the reader stops it, and
+   * cancels whatever has not been downloaded yet.
    *
    * Close the reader after an error too, since the download stays open until
    * then.
@@ -331,7 +332,7 @@ export class AvroReader {
    * rest of the chunk it ends in, so files larger than memory can be read.
    * Closing the reader releases its lock on the stream, before `closeHook`
    * runs, but does not cancel the stream. Finish reading before closing: a
-   * closed reader cannot read any more of the stream.
+   * closed reader returns no more records.
    *
    * @param stream The readable stream containing Avro data.
    * @param options Configuration options for stream reading.
@@ -346,8 +347,8 @@ export class AvroReader {
 }
 
 /**
- * Opens a reader over `stream`. Closing it releases the lock on the stream,
- * then runs `afterRelease`, then `closeHook`.
+ * Opens a reader over `stream`. Closing it releases the lock on the stream and
+ * the parser, then runs `afterRelease`, then `closeHook`.
  */
 function openStream(
   stream: ReadableStream,
@@ -365,7 +366,12 @@ function openStream(
     throw error;
   }
   return new AvroReaderInstanceImpl(parser, closeHook, async () => {
-    await source.close();
+    try {
+      await source.close();
+    } catch {
+      // The rest of closing still has to happen.
+    }
+    parser.releaseLock();
     afterRelease?.();
   });
 }

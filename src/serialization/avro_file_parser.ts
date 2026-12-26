@@ -175,6 +175,7 @@ export class AvroFileParser {
       const recordTap = new DirectSyncReadableTap(new Uint8Array(data));
 
       for (let i = 0; i < count; i++) {
+        reader.assertNotReleased();
         if (this.#maxItemsPerRecord !== undefined) {
           recordTap.limitItems(this.#maxItemsPerRecord);
         }
@@ -182,6 +183,7 @@ export class AvroFileParser {
           ? resolver.readSync(recordTap)
           : schemaType.readSync(recordTap);
       }
+      reader.assertNotReleased();
       if (recordTap.canReadMore()) {
         throw new InvalidBlockError(
           offset,
@@ -196,6 +198,9 @@ export class AvroFileParser {
    * read any more of the file. It has usually read past the last record it
    * returned, so a chunk source must be back at its start before it is used
    * again. Does not close the source.
+   *
+   * No more records are returned, even from a block already decoded. A read or
+   * decode in progress fails, and the source stays locked until it has finished.
    */
   public releaseLock(): void {
     this.#reader.releaseLock();
@@ -226,8 +231,8 @@ export class AvroFileParser {
       throw new SyncMismatchError(blockOffset);
     }
 
-    const data = await decoder.decode(
-      block.subarray(head.headLength, dataEnd),
+    const data = await reader.hold(() =>
+      decoder.decode(block.subarray(head.headLength, dataEnd))
     );
     // Copying anything else could make zeros, which would read as records.
     if (!isUint8Array(data)) {
@@ -302,6 +307,8 @@ export class AvroFileParser {
 
   /** The error for a source that ended inside `section`. */
   #truncated(section: string): TruncatedFileError {
+    // A release drops the bytes that say where the source ended.
+    this.#reader.assertNotReleased();
     const end = this.#reader.offset + this.#reader.length;
     return new TruncatedFileError(end, section);
   }
