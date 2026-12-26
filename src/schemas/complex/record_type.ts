@@ -310,7 +310,8 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     value: Record<string, unknown>,
   ): void {
     this.#ensureFields();
-    const writer = this.#getOrCreateCompiledSyncWriter(false);
+    const writer = this.#writerCache.syncWriterUnchecked ??
+      this.#getOrCreateCompiledSyncWriter(false);
     writer(tap, value);
   }
 
@@ -386,7 +387,8 @@ export class RecordType extends NamedType<Record<string, unknown>> {
    */
   public override readSync(tap: SyncReadableTapLike): Record<string, unknown> {
     this.#ensureFields();
-    const reader = this.#getOrCreateCompiledSyncReader();
+    const reader = this.#readerCache.syncReader ??
+      this.#getOrCreateCompiledSyncReader();
     return reader(tap) as Record<string, unknown>;
   }
 

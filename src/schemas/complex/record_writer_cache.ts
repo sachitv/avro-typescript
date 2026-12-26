@@ -48,6 +48,14 @@ export class RecordWriterCache {
   }
 
   /**
+   * Returns the compiled sync writer without validation, if there is one yet.
+   * Records look here first, as building the context costs more than the lookup.
+   */
+  public get syncWriterUnchecked(): CompiledSyncWriter | undefined {
+    return this.#compiledSyncWriterUnchecked;
+  }
+
+  /**
    * Gets or creates a compiled async writer.
    *
    * @param validate Whether to validate values during writes.
