@@ -55,7 +55,11 @@ export interface SyncAvroReaderInstance {
 
 /**
  * Iterates over records, and once that fails, throws the same error each time.
- * A generator would finish instead, which looks like the end of the file.
+ *
+ * The parser produces records with a generator. In JavaScript, a generator
+ * that throws is finished: every later `next()` returns `{ done: true }`. As
+ * `iterRecords()` always returns the same iterator, a caller that tries again
+ * after an error would see a normal end of file, and miss the remaining records.
  */
 class SyncRecordIterator implements IterableIterator<unknown> {
   #records: IterableIterator<unknown>;
