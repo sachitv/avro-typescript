@@ -30,7 +30,7 @@ export function readBlockCountSync(
     count = -count;
   }
   if (count !== 0) {
-    tap.claimItems?.(count);
+    tap.claimItems(count);
   }
   return count;
 }

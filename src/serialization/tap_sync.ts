@@ -65,12 +65,13 @@ export interface SyncReadableTapLike {
   /**
    * Called with an array or map block's item count before the block is read or
    * skipped. A block skipped by its byte size is claimed too, but the blocks
-   * nested inside it are never visited, so they are not.
+   * nested inside it are never visited, so they are not. Does nothing on a tap
+   * without an item limit.
    * @param count The block's item count. It may be beyond the safe integer
    * range, and so rounded, for a map block skipped by its byte size.
    * @throws RangeError when the record's item limit is exceeded.
    */
-  claimItems?(count: number): void;
+  claimItems(count: number): void;
   /** Skips a zig-zag encoded 32-bit integer. */
   skipInt(): void;
   /** Skips a zig-zag encoded 64-bit integer. */
@@ -191,6 +192,9 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
   canReadMore(): boolean {
     return this.buffer.canReadMore(this.pos);
   }
+
+  /** Does nothing: this tap has no item limit. */
+  claimItems(_count: number): void {}
 
   /** Returns the buffer contents from the start up to the current cursor. */
   getValue(): Uint8Array {
