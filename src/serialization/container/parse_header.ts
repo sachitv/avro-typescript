@@ -88,8 +88,8 @@ export class HeaderParser {
 
   /**
    * Parses the header, or as much of it as `bytes` holds. Once this has
-   * returned the header, calling it again returns the same header, with the
-   * same `meta` map.
+   * returned the header, calling it again returns an equal one, which
+   * shares its `meta` map.
    *
    * @param bytes A prefix of the file, at least as long as in the last call.
    * @returns The header, or a {@link NeedMore}. `minBytes` is present when the

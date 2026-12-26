@@ -446,6 +446,16 @@ describe("iterating again", () => {
     );
   });
 
+  it("throws the same error for reads that were already waiting", async () => {
+    const records = AvroReader.fromBuffer(Uint8Array.of(0)).iterRecords();
+    const [first, second] = await Promise.allSettled([
+      records.next(),
+      records.next(),
+    ]);
+    assert(first.status === "rejected" && second.status === "rejected");
+    assertStrictEquals(second.reason, first.reason);
+  });
+
   it("reads files whose schema has an unused default we cannot use", async () => {
     // The default is valid Avro. No record needs it, so it must not matter.
     const field = { name: "s", type: ["string", "null"], default: "ready" };

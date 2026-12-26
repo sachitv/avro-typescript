@@ -105,15 +105,16 @@ class RecordIterator implements AsyncIterableIterator<unknown> {
   }
 
   async next(): Promise<IteratorResult<unknown>> {
-    if (this.#failure) {
-      throw this.#failure.error;
-    }
     try {
-      return await this.#records.next();
+      const result = await this.#records.next();
+      // Checked after reading, as an earlier call may have failed meanwhile.
+      if (!this.#failure) {
+        return result;
+      }
     } catch (error) {
       this.#failure = { error };
-      throw error;
     }
+    throw this.#failure.error;
   }
 
   return(): Promise<IteratorResult<unknown>> {
