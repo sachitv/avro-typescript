@@ -147,24 +147,28 @@ export class SyncAvroReader {
   /**
    * Creates a reader from a synchronous stream buffer. The stream is read
    * forward and only the current block is kept, plus the rest of the chunk it
-   * ends in. Closing the reader closes the stream, before `closeHook` runs.
+   * ends in. The reader locks the stream, so no other reader can use it until
+   * this one is closed.
    *
-   * Each reader needs its own stream object, even after an earlier reader is
-   * closed. To read the data again, create a new one rather than rewinding it.
+   * Closing the reader closes the stream, unlocks it, then runs `closeHook`. To
+   * read the same stream object again, return it to its start first: the closed
+   * reader has usually read past the last record it returned.
    *
-   * @throws Error when a reader was already created for `stream`.
+   * @throws Error when `stream` is locked by another reader.
    */
   public static fromStream(
     stream: ISyncStreamReadableBuffer,
     options?: SyncFromStreamOptions,
   ): SyncAvroReaderInstance {
     const closeHook = options?.closeHook?.bind(options);
-    return new SyncAvroReaderInstanceImpl(
-      new SyncAvroFileParser(stream, options),
-      () => {
+    const parser = new SyncAvroFileParser(stream, options);
+    return new SyncAvroReaderInstanceImpl(parser, () => {
+      try {
         stream.close();
-        closeHook?.();
-      },
-    );
+      } finally {
+        parser.releaseLock();
+      }
+      closeHook?.();
+    });
   }
 }

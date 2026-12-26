@@ -322,6 +322,28 @@ describe("file parsers and the container", () => {
     );
   });
 
+  it("free their source for another parser when released", async () => {
+    const bytes = booleanFile([booleanBlock([true]), booleanBlock([false])]);
+    const source = chunksFromBytes(bytes);
+    const syncSource = syncChunksFromBytes(bytes);
+    const parser = new AvroFileParser(source);
+    const syncParser = new SyncAvroFileParser(syncSource);
+    assertThrows(() => new AvroFileParser(source), Error, "locked");
+    assertThrows(() => new SyncAvroFileParser(syncSource), Error, "locked");
+
+    parser.releaseLock();
+    syncParser.releaseLock();
+
+    new AvroFileParser(source);
+    new SyncAvroFileParser(syncSource);
+    await assertRejects(() => collect(parser), Error, "was closed");
+    assertThrows(
+      () => Array.from(syncParser.iterRecords()),
+      Error,
+      "was closed",
+    );
+  });
+
   it("throw SyncMismatchError with the offset of the bad block", async () => {
     const block = booleanBlock([true]);
     block[block.length - 1] ^= 0xff;

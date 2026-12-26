@@ -247,7 +247,8 @@ await writer.close();
   from other storage, expose it as a `ReadableStream<Uint8Array>` and pass it to
   `AvroReader.fromStream`; with Deno, that is
   `AvroReader.fromStream(file.readable)`. `SyncAvroReader.fromStream` takes an
-  `ISyncStreamReadableBuffer`.
+  `ISyncStreamReadableBuffer`. It locks that object until the reader is closed,
+  so two readers cannot share it.
 - `IReadableBuffer`/`IWritableBuffer` are the extension points for reading and
   writing single values through taps with your own buffer implementations.
   `AvroWriter.toBuffer` also accepts an `IWritableBuffer`.

@@ -70,7 +70,8 @@ export class SyncAvroFileParser {
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
    * @throws RangeError when a limit is not a positive safe integer.
-   * @throws Error when a parser was already created for the same chunk source.
+   * @throws Error when the chunk source is locked by another parser; see
+   * {@link SyncAvroFileParser.releaseLock}.
    */
   public constructor(
     source: ArrayBuffer | Uint8Array | ISyncStreamReadableBuffer,
@@ -154,6 +155,16 @@ export class SyncAvroFileParser {
         );
       }
     }
+  }
+
+  /**
+   * Gives up the source, so that another parser can read it. This parser cannot
+   * read any more of the file. It has usually read past the last record it
+   * returned, so a chunk source must be back at its start before it is used
+   * again. Does not close the source.
+   */
+  public releaseLock(): void {
+    this.#reader.releaseLock();
   }
 
   /**

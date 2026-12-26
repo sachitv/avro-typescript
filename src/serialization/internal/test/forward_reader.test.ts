@@ -614,18 +614,64 @@ describe("ForwardReader", () => {
     }
   });
 
-  it("refuses a source that already has a reader", async () => {
+  it("refuses a source that is locked by another reader", async () => {
     const source = new ListSource([fileBytes(4)]);
     const reader = new ForwardReader(source);
 
     assertThrows(
       () => new ForwardReader(source),
       Error,
-      "This source already has a reader",
+      "This source is locked by another reader",
     );
 
     // The first reader still works.
     assertEquals(await reader.ensure(4), true);
     assertEquals(reader.peek(4), fileBytes(4));
+  });
+
+  it("frees its source for another reader when released", async () => {
+    const source = new ListSource(split(fileBytes(12), 4, 4));
+    const first = new ForwardReader(source);
+    await first.ensure(6);
+    first.consume(1);
+
+    first.releaseLock();
+    first.releaseLock();
+
+    // The first reader is finished, and dropped the 7 bytes it still held.
+    assertEquals([first.offset, first.length], [1, 0]);
+    await assertRejects(() => first.ensure(0), Error, "This reader was closed");
+    // The next reader starts at the source's next chunk.
+    const second = new ForwardReader(source);
+    assertEquals(await second.ensure(4), true);
+    assertEquals(second.peek(4), fileBytes(12).subarray(8));
+    // Releasing the first again must not unlock the second.
+    first.releaseLock();
+    assertThrows(() => new ForwardReader(source), Error, "locked");
+  });
+
+  it("stays locked until a read in progress has finished", async () => {
+    let release!: () => void;
+    // Holds the read until the test has released the lock.
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const source: IStreamReadableBuffer = {
+      async readNext() {
+        await gate;
+        return fileBytes(4);
+      },
+      close: () => Promise.resolve(),
+    };
+    const first = new ForwardReader(source);
+    const pending = first.ensure(4);
+
+    first.releaseLock();
+
+    assertThrows(() => new ForwardReader(source), Error, "locked");
+    release();
+    await assertRejects(() => pending, Error, "This reader was closed");
+    assertEquals(first.length, 0);
+    new ForwardReader(source);
   });
 });

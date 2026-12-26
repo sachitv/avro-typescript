@@ -597,18 +597,62 @@ describe("SyncForwardReader", () => {
     }
   });
 
-  it("refuses a source that already has a reader", () => {
+  it("refuses a source that is locked by another reader", () => {
     const source = new SyncListSource([fileBytes(4)]);
     const reader = new SyncForwardReader(source);
 
     assertThrows(
       () => new SyncForwardReader(source),
       Error,
-      "This source already has a reader",
+      "This source is locked by another reader",
     );
 
     // The first reader still works.
     assertEquals(reader.ensure(4), true);
     assertEquals(reader.peek(4), fileBytes(4));
+  });
+
+  it("frees its source for another reader when released", () => {
+    const source = new SyncListSource(split(fileBytes(12), 4, 4));
+    const first = new SyncForwardReader(source);
+    first.ensure(6);
+    first.consume(1);
+
+    first.releaseLock();
+    first.releaseLock();
+
+    // The first reader is finished, and dropped the 7 bytes it still held.
+    assertEquals([first.offset, first.length], [1, 0]);
+    assertThrows(() => first.ensure(0), Error, "This reader was closed");
+    // The next reader starts at the source's next chunk.
+    const second = new SyncForwardReader(source);
+    assertEquals(second.ensure(4), true);
+    assertEquals(second.peek(4), fileBytes(12).subarray(8));
+    // Releasing the first again must not unlock the second.
+    first.releaseLock();
+    assertThrows(() => new SyncForwardReader(source), Error, "locked");
+  });
+
+  it("stays locked until a read in progress has finished", () => {
+    let lockedDuringRead = false;
+    const source: ISyncStreamReadableBuffer = {
+      readNext() {
+        first.releaseLock();
+        try {
+          new SyncForwardReader(source);
+        } catch {
+          lockedDuringRead = true;
+        }
+        return fileBytes(4);
+      },
+      close() {},
+    };
+    const first = new SyncForwardReader(source);
+
+    assertThrows(() => first.ensure(4), Error, "This reader was closed");
+
+    assertEquals(lockedDuringRead, true);
+    assertEquals(first.length, 0);
+    new SyncForwardReader(source);
   });
 });

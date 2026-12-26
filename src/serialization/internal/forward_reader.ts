@@ -40,8 +40,8 @@ const EMPTY = new Uint8Array(0);
  */
 const MAX_RESERVED_BYTES = 1024 * 1024;
 
-/** Sources that a reader was created for; weak, so it does not keep them. */
-const CLAIMED_SOURCES = new WeakSet<IStreamReadableBuffer>();
+/** Sources a reader is using; weak, so an abandoned one can be collected. */
+const LOCKED_SOURCES = new WeakSet<IStreamReadableBuffer>();
 
 /** Reads a chunk source forward, holding only the bytes not yet consumed. */
 export class ForwardReader {
@@ -58,22 +58,23 @@ export class ForwardReader {
   #offset = 0;
   #eof = false;
   #reading = false;
+  #released = false;
 
   /**
-   * Creates a reader positioned at the start of `source`. The caller keeps
-   * ownership of `source` and closes it, but must not read from it or give it
-   * to another reader, since each chunk is served only once.
+   * Creates a reader positioned at the start of `source`, and locks `source`
+   * until {@link ForwardReader.releaseLock}, since each chunk is served only once.
+   * The caller keeps ownership of `source` and closes it, but must not read
+   * from it while it is locked.
    * @param source The chunk source to read.
-   * @throws Error when a reader was already created for `source`, even if that
-   * reader is finished. To read the data again, create a new source object.
+   * @throws Error when `source` is locked by another reader.
    */
   constructor(source: IStreamReadableBuffer) {
-    if (CLAIMED_SOURCES.has(source)) {
+    if (LOCKED_SOURCES.has(source)) {
       throw new Error(
-        "This source already has a reader; each chunk can be read only once",
+        "This source is locked by another reader; each chunk can be read only once",
       );
     }
-    CLAIMED_SOURCES.add(source);
+    LOCKED_SOURCES.add(source);
     this.#source = source;
   }
 
@@ -100,18 +101,21 @@ export class ForwardReader {
    * `Uint8Array` or `undefined`.
    * @throws Error when called while another `ensure` is still reading; the
    * reader has a single consumer.
+   * @throws Error when the lock on the source was released.
    */
   async ensure(minLength: number): Promise<boolean> {
     assertByteCount("ensure", minLength);
     if (this.#reading) {
       throw new Error("ForwardReader: ensure called while already reading");
     }
+    this.#assertNotReleased();
     this.#reading = true;
     try {
       while (this.length < minLength && !this.#eof) {
         // The source may overwrite the chunk once it is asked for another.
         this.#own(this.length, minLength);
         const chunk = await this.#source.readNext();
+        this.#assertNotReleased();
         if (chunk === undefined) {
           this.#eof = true;
         } else {
@@ -123,6 +127,9 @@ export class ForwardReader {
       return this.length >= minLength;
     } finally {
       this.#reading = false;
+      if (this.#released) {
+        LOCKED_SOURCES.delete(this.#source);
+      }
     }
   }
 
@@ -173,12 +180,44 @@ export class ForwardReader {
       this.#ownedStart += length;
       return;
     }
-    // A new buffer is used next time, so views of this one stay valid.
+    this.#dropOwned();
+    this.#advanceChunk(length - owned);
+  }
+
+  /**
+   * Gives up the source, so that another reader can be created for it. This
+   * reader cannot read any more, and drops the bytes it has not consumed, so
+   * the source must be back at its start before a file is read from it again.
+   *
+   * A read in progress fails, and the source is unlocked once it has finished.
+   * Releasing again does nothing.
+   */
+  releaseLock(): void {
+    if (this.#released) {
+      return;
+    }
+    this.#released = true;
+    // The next reader may make the source overwrite these bytes.
+    this.#dropOwned();
+    this.#chunk = EMPTY;
+    this.#chunkStart = 0;
+    if (!this.#reading) {
+      LOCKED_SOURCES.delete(this.#source);
+    }
+  }
+
+  #assertNotReleased(): void {
+    if (this.#released) {
+      throw new Error("This reader was closed and cannot read any more");
+    }
+  }
+
+  /** Forgets the owned bytes; views of their buffer stay valid. */
+  #dropOwned(): void {
     this.#owned = EMPTY;
     this.#ownedStart = 0;
     this.#ownedEnd = 0;
     this.#wanted = 0;
-    this.#advanceChunk(length - owned);
   }
 
   /**

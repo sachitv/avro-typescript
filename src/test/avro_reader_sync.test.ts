@@ -143,7 +143,7 @@ describe("SyncAvroReader", () => {
     assertWeatherRecords(records);
   });
 
-  it("refuses a stream that already has a reader", async () => {
+  it("refuses a stream that is locked by another reader", async () => {
     const stream = new SyncFixedSizeStreamReader(
       await loadWeatherBuffer(),
       256,
@@ -153,10 +153,45 @@ describe("SyncAvroReader", () => {
     assertThrows(
       () => SyncAvroReader.fromStream(stream),
       Error,
-      "This source already has a reader",
+      "This source is locked by another reader",
     );
 
     assertWeatherRecords(readAll(reader));
+  });
+
+  it("unlocks the stream before the close hook, even if closing it fails", async () => {
+    const bytes = await loadWeatherBuffer();
+    let at = 0;
+    let failClose = false;
+    const stream: ISyncStreamReadableBuffer = {
+      readNext() {
+        const chunk = bytes.subarray(at, at + 256);
+        at += chunk.length;
+        return chunk.length === 0 ? undefined : chunk;
+      },
+      close() {
+        // Back to the start, so the stream can be read again.
+        at = 0;
+        if (failClose) {
+          throw new Error("close failure");
+        }
+      },
+    };
+    let second: SyncAvroReaderInstance | undefined;
+    const first = SyncAvroReader.fromStream(stream, {
+      closeHook: () => {
+        second = SyncAvroReader.fromStream(stream);
+      },
+    });
+    first.iterRecords().next();
+
+    first.close();
+
+    assertThrows(() => readAll(first), Error, "This reader was closed");
+    assertWeatherRecords(readAll(second!));
+    failClose = true;
+    second!.close();
+    assertWeatherRecords(readAll(SyncAvroReader.fromStream(stream)));
   });
 
   it("closes the underlying stream and user hook exactly once", async () => {

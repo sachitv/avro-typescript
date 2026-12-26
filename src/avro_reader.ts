@@ -143,7 +143,8 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
   /**
    * @param parser The parser to read with.
    * @param closeHook The caller's close hook.
-   * @param release Lets go of the input; runs before the close hook.
+   * @param release Unlocks the input stream, and for a URL cancels the rest of
+   * the download. Runs before the close hook, so the hook can use the stream.
    */
   constructor(
     parser: AvroFileParser,
