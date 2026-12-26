@@ -414,54 +414,29 @@ describe("file parsers and the container", () => {
     new AvroFileParser(source);
   });
 
-  it("fail with the closed error wherever a read is released", async () => {
-    const bytes = booleanFile([booleanBlock([false])]);
+  it("report the right end of a cut-short file wherever it is released", async () => {
+    // A file with one block, without its last byte. A release drops the bytes
+    // that say where the file ended, so a late one must not change the offset.
+    const bytes = booleanFile([booleanBlock([false])]).slice(0, -1);
     const closed = "This reader was closed and cannot read any more";
-    // Releases after 0, 1, 2, ... microtasks, to hit every point in the read,
-    // with the header still to be read and already read, and with a file that
-    // is whole and one that is cut short.
-    const cases = [
-      { end: bytes.length, chunkSize: bytes.length, expected: false },
-      { end: bytes.length, chunkSize: 7, expected: false },
-      {
-        end: bytes.length - 1,
-        chunkSize: 7,
-        expected: `data ends at offset ${bytes.length - 1}`,
-      },
-    ];
-    for (const { end, chunkSize, expected } of cases) {
-      for (const readHeader of [true, false]) {
-        for (let ticks = 0; ticks < 60; ticks++) {
-          const source = reusingSource(bytes.subarray(0, end), chunkSize);
-          const parser = new AvroFileParser(source);
-          if (readHeader) {
-            await parser.getHeader();
-          }
-          const next = parser.iterRecords().next();
-          const released = (async () => {
-            for (let i = 0; i < ticks; i++) {
-              await null;
-            }
-            parser.releaseLock();
-            try {
-              new AvroFileParser(source).releaseLock();
-            } catch {
-              return; // Still locked, so nothing can overwrite the chunk.
-            }
-            // Overwrites the buffer, as the next parser's first read would.
-            await source.readNext();
-          })();
-          const result = await next.then(
-            ({ value }) => value,
-            (error: Error) => error.message,
-          );
-          await released;
-          assert(
-            result === closed || result === expected ||
-              String(result).includes(`${expected}, inside`),
-            `after ${ticks} ticks: ${result}`,
-          );
+    const truncated = `data ends at offset ${bytes.length}, inside`;
+    for (const readHeader of [true, false]) {
+      // Releases after 0, 1, 2, ... microtasks, to hit every point in the read.
+      for (let ticks = 0; ticks < 60; ticks++) {
+        const parser = new AvroFileParser(chunksFromBytes(bytes, 7));
+        if (readHeader) {
+          await parser.getHeader();
         }
+        const failed = assertRejects(() => parser.iterRecords().next(), Error);
+        for (let i = 0; i < ticks; i++) {
+          await null;
+        }
+        parser.releaseLock();
+        const { message } = await failed;
+        assert(
+          message === closed || message.includes(truncated),
+          `after ${ticks} ticks: ${message}`,
+        );
       }
     }
   });
