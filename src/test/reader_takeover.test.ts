@@ -18,11 +18,6 @@ const BLOCK_SIZE = 8;
 const CHUNK_SIZE = 40;
 /** More microtasks than reading every record takes. */
 const MAX_STEPS = 2000;
-/**
- * Decompressing does not finish while microtasks run, so for deflate more steps
- * would all close the reader at the same point: during the first block.
- */
-const DEFLATE_STEPS = 60;
 
 /** The "flip" codec inverts every byte, so unread or overwritten data shows. */
 const flip = (data: Uint8Array) => data.map((byte) => ~byte);
@@ -154,10 +149,9 @@ describe("closing a reader while another takes over its input", () => {
     for (const codec of ["null", "flip", "deflate"]) {
       it(`never mixes up records of ${name} with codec ${codec}`, async () => {
         const file = await writeFile(codec);
-        const maxSteps = codec === "deflate" ? DEFLATE_STEPS : MAX_STEPS;
         let finished = false;
         // Closes after 0, 1, 2, ... microtasks, until all records are read first.
-        for (let steps = 0; steps < maxSteps && !finished; steps++) {
+        for (let steps = 0; steps < MAX_STEPS && !finished; steps++) {
           const message = `closed after ${steps} microtasks`;
           const data = new ReusedBuffer(file);
           const open = input(data);
@@ -197,7 +191,7 @@ describe("closing a reader while another takes over its input", () => {
           assert(!decoder.inputChanged, message);
         }
         // Otherwise some points were never tried.
-        assertEquals(finished, codec !== "deflate");
+        assert(finished, `not all read within ${MAX_STEPS} microtasks`);
       });
     }
   }
