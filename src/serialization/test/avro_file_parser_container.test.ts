@@ -643,37 +643,3 @@ it("a decoder that detaches its input does not end the file early", async () => 
   assertEquals(syncRecords.next().value, true);
   assertThrows(() => syncRecords.next(), TypeError);
 });
-
-describe("a mistake deep in the schema", () => {
-  const nested = { type: "record", name: "N", fields: [{ name: "x" }] };
-  // Contains itself, which must not make the check go round forever.
-  const node = (type: unknown) => ({
-    type: "record",
-    name: "Node",
-    fields: [{ name: "next", type: ["null", "Node"] }, { name: "n", type }],
-  });
-  for (
-    const [name, type] of Object.entries({
-      record: nested,
-      array: { type: "array", items: nested },
-      map: { type: "map", values: nested },
-      union: ["null", nested],
-      "array without items": { type: "array" },
-    })
-  ) {
-    it(`fails the header each time it is read: ${name}`, async () => {
-      const bytes = headerBytes([["avro.schema", JSON.stringify(node(type))]]);
-      const parser = new AvroFileParser(bytes);
-      const sync = new SyncAvroFileParser(bytes);
-      for (let i = 0; i < 2; i++) {
-        await assertRejects(() => parser.getHeader(), InvalidHeaderError);
-        assertThrows(() => sync.getHeader(), InvalidHeaderError);
-      }
-    });
-  }
-
-  it("accepts a schema that contains itself", async () => {
-    const bytes = headerBytes([["avro.schema", JSON.stringify(node("int"))]]);
-    assertEquals(await readBoth(bytes), []);
-  });
-});

@@ -6,10 +6,6 @@
  */
 
 import { createType, type SchemaLike } from "../../type/create_type.ts";
-import { ArrayType } from "../../schemas/complex/array_type.ts";
-import { MapType } from "../../schemas/complex/map_type.ts";
-import { RecordType } from "../../schemas/complex/record_type.ts";
-import { UnionType } from "../../schemas/complex/union_type.ts";
 import { Type } from "../../schemas/type.ts";
 import { InvalidHeaderError } from "../container/errors.ts";
 
@@ -24,9 +20,7 @@ import { InvalidHeaderError } from "../container/errors.ts";
  */
 export function createWriterType(schema: unknown): Type {
   try {
-    const type = createType(schema as SchemaLike);
-    buildFields(type, new Set());
-    return type;
+    return createType(schema as SchemaLike);
   } catch (cause) {
     throw new InvalidHeaderError(
       `Invalid AVRO file header: invalid avro.schema: ${
@@ -34,31 +28,6 @@ export function createWriterType(schema: unknown): Type {
       }`,
       { cause },
     );
-  }
-}
-
-/**
- * Builds the fields of every record in `type`. Records otherwise build theirs
- * when first used, so a mistake in one would only surface among the records.
- */
-function buildFields(type: Type, seen: Set<Type>): void {
-  // Records can contain themselves.
-  if (seen.has(type)) {
-    return;
-  }
-  seen.add(type);
-  if (type instanceof RecordType) {
-    for (const field of type.getFields()) {
-      buildFields(field.getType(), seen);
-    }
-  } else if (type instanceof ArrayType) {
-    buildFields(type.getItemsType(), seen);
-  } else if (type instanceof MapType) {
-    buildFields(type.getValuesType(), seen);
-  } else if (type instanceof UnionType) {
-    for (const branch of type.getTypes()) {
-      buildFields(branch, seen);
-    }
   }
 }
 

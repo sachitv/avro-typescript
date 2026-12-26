@@ -9,7 +9,12 @@ import { describe, it } from "@std/testing/bdd";
 import { AvroReader, type AvroReaderInstance } from "../avro_reader.ts";
 import { SyncAvroReader } from "../avro_reader_sync.ts";
 import { TruncatedFileError } from "../serialization/container/errors.ts";
-import { writeContainer } from "../serialization/container/test/container_fixtures.ts";
+import {
+  headerBytes,
+  SYNC,
+  varint,
+  writeContainer,
+} from "../serialization/container/test/container_fixtures.ts";
 
 const BYTES = writeContainer(50, { blockSize: 128 });
 
@@ -397,61 +402,61 @@ describe("fromBuffer", () => {
   });
 });
 
-describe("iterating again after an error", () => {
-  it("reads on after a failed read, wherever it was", async () => {
-    const ids = Array.from({ length: 50 }, (_, i) => BigInt(i));
-    // Fails in the header, then partway through the blocks.
-    for (const failAt of [0, 3]) {
-      let calls = 0;
-      const blob = new Blob([BYTES.slice()]);
-      const slice = blob.slice.bind(blob);
-      blob.slice = (start, end) => {
-        if (calls++ === failAt) {
-          throw new Error("read failed");
-        }
-        return slice(start, end);
-      };
-      const reader = AvroReader.fromBlob(blob, { chunkSize: 100 });
-      const records: unknown[] = [];
-      const readOn = async () => {
-        for await (const record of reader.iterRecords()) {
-          records.push((record as { id: bigint }).id);
-        }
-      };
-      await assertRejects(readOn, Error, "read failed");
-      await readOn();
-      assertEquals(records, ids);
+describe("iterating again", () => {
+  it("throws the same error again after a failed read", async () => {
+    // Otherwise a file whose first read failed would look empty.
+    const blob = new Blob([BYTES.slice()]);
+    const slice = blob.slice.bind(blob);
+    blob.slice = () => {
+      blob.slice = slice;
+      throw new Error("read failed");
+    };
+    const reader = AvroReader.fromBlob(blob);
+    const first = await assertRejects(
+      () => count(reader),
+      Error,
+      "read failed",
+    );
+    // Reading would work now, but must not go on after an error.
+    await reader.getHeader();
+    assertStrictEquals(await assertRejects(() => count(reader)), first);
 
-      let syncCalls = 0;
-      let at = 0;
-      const sync = SyncAvroReader.fromStream({
-        readNext() {
-          if (syncCalls++ === failAt) {
-            throw new Error("read failed");
-          }
-          const chunk = BYTES.subarray(at, at + 100);
-          at += chunk.length;
-          return chunk.length === 0 ? undefined : chunk;
-        },
-        close() {},
-      });
-      const syncRecords: unknown[] = [];
-      const syncReadOn = () => {
-        for (const record of sync.iterRecords()) {
-          syncRecords.push((record as { id: bigint }).id);
-        }
-      };
-      assertThrows(syncReadOn, Error, "read failed");
-      syncReadOn();
-      assertEquals(syncRecords, ids);
-    }
+    const sync = SyncAvroReader.fromStream({
+      readNext() {
+        throw new Error("read failed");
+      },
+      close() {},
+    });
+    const read = () => Array.from(sync.iterRecords());
+    assertStrictEquals(assertThrows(read), assertThrows(read));
   });
 
-  it("reports damage that cannot be skipped each time", async () => {
-    const reader = AvroReader.fromBuffer(BYTES.subarray(0, BYTES.length - 1));
-    await assertRejects(() => count(reader), TruncatedFileError);
-    // Straight away: the records before the damage are not read again.
-    await assertRejects(() => reader.iterRecords().next(), TruncatedFileError);
+  it("throws the same error again partway through the file", async () => {
+    const cut = BYTES.subarray(0, BYTES.length - 1);
+    const reader = AvroReader.fromBuffer(cut);
+    const first = await assertRejects(() => count(reader), TruncatedFileError);
+    assertStrictEquals(await assertRejects(() => count(reader)), first);
+    const sync = SyncAvroReader.fromBuffer(cut);
+    const read = () => Array.from(sync.iterRecords());
+    assertStrictEquals(assertThrows(read), assertThrows(read));
+  });
+
+  it("reads files whose schema has an unused default we cannot use", async () => {
+    // The default is valid Avro. No record needs it, so it must not matter.
+    const field = { name: "s", type: ["string", "null"], default: "ready" };
+    const values = { type: "record", name: "V", fields: [field] };
+    const bytes = Uint8Array.from([
+      ...headerBytes([
+        ["avro.schema", JSON.stringify({ type: "map", values })],
+      ]),
+      ...varint(1),
+      ...varint(1),
+      0,
+      ...SYNC,
+    ]);
+    assertEquals(await count(AvroReader.fromBuffer(bytes)), 1);
+    const sync = SyncAvroReader.fromBuffer(bytes);
+    assertEquals(Array.from(sync.iterRecords()).length, 1);
   });
 
   it("ends once every record is read, and stays ended", async () => {

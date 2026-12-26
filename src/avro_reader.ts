@@ -74,9 +74,7 @@ export interface AvroReaderInstance {
 
   /**
    * Returns an async iterator over the records. Every call returns
-   * the same iterator. An error does not end it: reading on tries a failed read
-   * again, and skips the rest of a block whose data was bad. If it cannot go
-   * on, as with a malformed block or a failed stream, it throws again.
+   * the same iterator. Once it has thrown, it throws the same error each time.
    */
   iterRecords(): AsyncIterableIterator<unknown>;
 }
@@ -95,24 +93,25 @@ function takeCloseHook(
 }
 
 /**
- * Iterates over a parser's records, and can go on after an error. The parser's
- * own iterators finish when they throw, which would then look like the end of
- * the file.
+ * Iterates over records, and once that fails, throws the same error each time.
+ * A generator would finish instead, which looks like the end of the file.
  */
 class RecordIterator implements AsyncIterableIterator<unknown> {
-  #parser: AvroFileParser;
   #records: AsyncIterableIterator<unknown>;
+  #failure: { error: unknown } | undefined;
 
-  constructor(parser: AvroFileParser) {
-    this.#parser = parser;
-    this.#records = parser.iterRecords();
+  constructor(records: AsyncIterableIterator<unknown>) {
+    this.#records = records;
   }
 
   async next(): Promise<IteratorResult<unknown>> {
+    if (this.#failure) {
+      throw this.#failure.error;
+    }
     try {
       return await this.#records.next();
     } catch (error) {
-      this.#records = this.#parser.iterRecords();
+      this.#failure = { error };
       throw error;
     }
   }
@@ -147,7 +146,7 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
     release?: () => Promise<void>,
   ) {
     this.#parser = parser;
-    this.#recordIterator = new RecordIterator(parser);
+    this.#recordIterator = new RecordIterator(parser.iterRecords());
     this.#closeHook = closeHook;
     this.#release = release;
   }
