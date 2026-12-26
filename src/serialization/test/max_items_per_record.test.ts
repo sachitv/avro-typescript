@@ -405,8 +405,11 @@ describe("maxItemsPerRecord", () => {
       name: "DropHugeMap",
       fields: [{ name: "keep", type: "int" }],
     };
-    // The count is outside the safe integer range, but only the size is needed.
-    const payload = [...varint(-(2n ** 60n)), ...varint(0), 0, ...varint(7)];
+    // As a number this count rounds down to 2 ** 53, still over the largest
+    // limit. Skipping needs only the size, so the 3 bytes need not be entries.
+    const count = 2n ** 53n + 1n;
+    const block = [...varint(-count), ...varint(3), 0xff, 0xff, 0xff];
+    const payload = [...block, 0, ...varint(7)];
     const bytes = fileBytes(writerSchema, [payload]);
     await assertBothRead(bytes, { readerSchema }, [{ keep: 7 }]);
     await assertBothRefuse(
