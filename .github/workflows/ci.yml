@@ -55,7 +55,7 @@ jobs:
       - name: Run tests with coverage enabled
         run: deno task test:ci
       - name: Check coverage
-        run: deno run -A jsr:@ashishkujoy/deno-coverage-checker
+        run: deno task coverage:verify
       - name: Generate LCOV report
         run: deno coverage coverage --lcov > coverage.lcov
       - name: Upload coverage reports to Codecov
