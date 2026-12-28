@@ -286,6 +286,15 @@ function constructNewType(
   );
 }
 
+/** Whether a schema gives a fixed type by its name, not by its definition. */
+function isFixedByName(schema: SchemaObject): boolean {
+  let type: unknown = schema.type;
+  while (typeof type === "object") {
+    type = (type as SchemaObject).type;
+  }
+  return typeof type === "string" && type !== "fixed";
+}
+
 function createLogicalType(
   schema: SchemaObject,
   logicalType: unknown,
@@ -304,7 +313,9 @@ function createLogicalType(
   const underlying = buildUnderlying();
 
   const replaceIfNamed = (logical: Type): Type => {
-    if (underlying instanceof NamedType) {
+    // A logical type added to a type's name only applies there. The name still
+    // means the type as it was defined.
+    if (underlying instanceof NamedType && !isFixedByName(schema)) {
       registerType(underlying.getFullName(), logical, context);
     }
     return logical;

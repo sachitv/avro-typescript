@@ -409,10 +409,9 @@ export function withLogicalTypeJSON(
  * - Not yet defined: the fixed's definition is written with the annotation,
  *   and the name now stands for the logical type.
  * - Defined by this logical type (or one with the same schema): the bare name.
- * - Defined as a plain fixed, or with a different logical type: refused. Avro
- *   annotates definitions, not references, and this library's parser resolves
- *   an annotated reference differently depending on when nested records are
- *   built, so writing one could change the type when the file is read.
+ * - Defined as a plain fixed, or with a different logical type: refused. The
+ *   specification does not say if a logical type can be added to a type's name.
+ *   This library's parser accepts that, but other libraries may not.
  *
  * @param logical The logical type being written.
  * @param underlying Its underlying type.
@@ -450,7 +449,7 @@ export function logicalTypeSchemaJSON(
   assertReferable(underlying, defined, scope);
   if (defined.logical === undefined) {
     throw new Error(
-      `Cannot apply logicalType ${logicalType} to ${fullName}: the schema already defines it without one, and Avro annotates definitions, not references.`,
+      `Cannot apply logicalType ${logicalType} to ${fullName}: the schema already defines it without one. Add the logicalType to its definition instead.`,
     );
   }
   if (!sameSchema(defined.logical, logical, scope)) {
