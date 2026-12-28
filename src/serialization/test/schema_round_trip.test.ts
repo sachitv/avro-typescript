@@ -576,8 +576,9 @@ describe("schemas that cannot be written", () => {
   };
 
   it("refuses a logical type applied to a plain fixed by reference", () => {
-    // Avro annotates definitions, not references. This library's parser accepts
-    // the form, but other libraries may not, so it is not written.
+    // The specification does not say if a logical type can be added to a type's
+    // name. This library's parser accepts that, but other libraries may not, so
+    // it is not written.
     const parsed = createType(flat as never);
     assertInstanceOf(fieldType(parsed, "raw"), FixedType);
     assertInstanceOf(fieldType(parsed, "amount"), DecimalLogicalType);
@@ -590,8 +591,8 @@ describe("schemas that cannot be written", () => {
   });
 
   it("refuses it when a nested record uses the fixed first", () => {
-    // Only `amount` is a decimal: the logical type does not change what Word
-    // means elsewhere, whichever field is built first.
+    // Only `amount` is a decimal. The name Word means the type as it was
+    // defined, whichever field is built first.
     const parsed = createType(nested as never);
     assertInstanceOf(fieldType(parsed, "amount"), DecimalLogicalType);
     assertInstanceOf(fieldType(parsed, "inner", "x"), FixedType);
