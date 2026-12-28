@@ -305,6 +305,20 @@ Use the stream classes above with taps if you want to read from or write to the
 Web Streams API, or follow the buffer interfaces above to integrate with custom
 storage backends (filesystems, in-memory caches, etc.).
 
+When the data is already in memory, use a `SyncReadableTap` with `readSync`. It
+is much faster, as it does not wait for each value. This reads several values
+that were written one after another, like the records of a decompressed block:
+
+```typescript
+import { SyncReadableTap, type Type } from "jsr:@sachitv/avro-typescript";
+
+function readValues(type: Type, data: Uint8Array, count: number): unknown[] {
+  // A tap takes an ArrayBuffer, so this copies the bytes that `data` views.
+  const tap = new SyncReadableTap(new Uint8Array(data).buffer);
+  return Array.from({ length: count }, () => type.readSync(tap));
+}
+```
+
 # Avro Protocol Wire Format Support
 
 The TypeScript runtime exposes utilities for composing and parsing Avro RPC
