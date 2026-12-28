@@ -10,6 +10,10 @@ export const encoder = new TextEncoder();
 // A leading U+FEFF is part of the string. By default it is taken for a byte
 // order mark and dropped.
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const strictDecoder = new TextDecoder("utf-8", {
+  ignoreBOM: true,
+  fatal: true,
+});
 
 /**
  * Encodes a string into a Uint8Array using UTF-8 encoding.
@@ -71,6 +75,25 @@ export function utf8ByteLength(input: string): number {
  * @returns The decoded string.
  */
 export const decode = (bytes: Uint8Array): string => decoder.decode(bytes);
+
+/**
+ * Decodes a value written as Avro `bytes` into a string.
+ *
+ * The specification lets `bytes` be read as a `string`, but does not say what
+ * to do with bytes that are not UTF-8. Those are an error, as replacing them
+ * would change the data without a sign of it.
+ * @param bytes The Uint8Array to decode.
+ * @returns The decoded string.
+ * @throws Error when the bytes are not valid UTF-8, or too many for a string.
+ */
+export function decodeBytesAsString(bytes: Uint8Array): string {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch (cause) {
+    const reason = (cause as Error).message;
+    throw new Error(`Cannot read bytes as a string: ${reason}`, { cause });
+  }
+}
 
 /**
  * Threshold for using fromCharCode ASCII fast-path vs TextDecoder.
