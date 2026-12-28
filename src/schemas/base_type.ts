@@ -37,6 +37,9 @@ export abstract class BaseType<T = unknown> extends Type<T> {
    * Deserializes an ArrayBuffer into a value using the schema. The bytes are
    * already in memory, so this reads them synchronously: waiting for each field
    * would only make it slower.
+   *
+   * Array items that take no bytes, such as nulls, can make at most 10 million
+   * values, as a wrong count could otherwise use up all memory.
    * @param buffer The ArrayBuffer to deserialize.
    * @returns The deserialized value.
    */
@@ -81,6 +84,9 @@ export abstract class BaseType<T = unknown> extends Type<T> {
 
   /**
    * Deserializes an ArrayBuffer into a value synchronously using the schema.
+   *
+   * Array items that take no bytes, such as nulls, can make at most 10 million
+   * values, as a wrong count could otherwise use up all memory.
    * @param buffer The ArrayBuffer to deserialize.
    * @returns The deserialized value.
    */

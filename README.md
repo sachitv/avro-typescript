@@ -176,12 +176,13 @@ await reader.close();
   safe integer. There is no limit by default, except on array items that take no
   space in the file, such as nulls and records of nulls. Those can make 10
   million values, or as many as this option when it is higher: a wrong count in
-  a tiny file could otherwise use up all memory. This does not make files from
-  untrusted sources safe to read, as a schema can be made to turn little data
-  into very many values in other ways. Read such files in a process of their
-  own, with a memory limit. Fields that `readerSchema` drops count too, except
-  items nested in a dropped block that is stored with its byte size, which is
-  skipped whole. Iterating to a record over the limit throws a `RangeError`.
+  a tiny file could otherwise use up all memory. Null fields that `readerSchema`
+  drops count towards that as well. This does not make files from untrusted
+  sources safe to read, as a schema can be made to turn little data into very
+  many values in other ways. Read such files in a process of their own, with a
+  memory limit. Fields that `readerSchema` drops count too, except items nested
+  in a dropped block that is stored with its byte size, which is skipped whole.
+  Iterating to a record over the limit throws a `RangeError`.
 - `closeHook`: run cleanup once the reader is closed. A closed reader returns no
   more records, so finish reading first.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.

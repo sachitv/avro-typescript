@@ -32,8 +32,8 @@ export interface ContainerLimits {
    * There is no limit by default, except on array items that take up no space
    * in the file, such as nulls and records of nulls. Those can make 10 million
    * values, counting each record and each of its fields, or as many as this
-   * option when it is higher. A wrong count in a tiny file could otherwise use
-   * up all memory.
+   * option when it is higher. Null fields that the reader schema drops count
+   * too. A wrong count in a tiny file could otherwise use up all memory.
    *
    * This does not make files from untrusted sources safe to read: a schema can
    * be made to turn little data into very many values in other ways. Read such

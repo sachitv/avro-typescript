@@ -127,7 +127,7 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     const values = count * emptyValues;
     if (values > this.#emptyValuesLeft) {
       throw new RangeError(
-        `Record has more than ${this.#maxEmptyValues} values in array items that take no bytes. When reading a file, a higher maxItemsPerRecord allows more.`,
+        `Record has more than ${this.#maxEmptyValues} values in array items that take no bytes. When reading a file, a maxItemsPerRecord above that allows more.`,
       );
     }
     this.#emptyValuesLeft -= values;

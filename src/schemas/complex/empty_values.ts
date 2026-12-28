@@ -47,6 +47,9 @@ export function countEmptyValues(
  * @param writer The type the data was written with.
  */
 export function countResolvedEmptyValues(reader: Type, writer: Type): number {
+  if (reader instanceof LogicalType) {
+    return countResolvedEmptyValues(reader.getUnderlyingType(), writer);
+  }
   const count = countEmptyValues(writer);
   return count > 0 && reader instanceof RecordType
     ? Math.max(count, 1 + reader.getFields().length)
