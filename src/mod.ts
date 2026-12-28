@@ -51,6 +51,7 @@ export { LocalTimestampNanosLogicalType } from "./schemas/logical/temporal_logic
 
 // Schema utilities
 export { Resolver } from "./schemas/resolver.ts";
+export type { RecordResolverCache } from "./schemas/complex/record_resolver_cache.ts";
 export { ValidationError } from "./schemas/error.ts";
 export { safeStringify } from "./schemas/json.ts";
 
