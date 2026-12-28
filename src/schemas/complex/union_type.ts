@@ -1,3 +1,4 @@
+import { createWriterUnionResolver } from "./writer_union_resolver.ts";
 import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
@@ -137,6 +138,9 @@ export function getBranchTypeName(type: Type): string {
  * Avro `union` type that supports values conforming to one of multiple schemas.
  */
 export class UnionType extends BaseType<UnionValue> {
+  /** Marks union types for modules that cannot import this one. */
+  static readonly __AVRO_UNION_TYPE__ = true;
+
   readonly #types: Type[];
   readonly #branches: BranchInfo[];
   readonly #indices: Map<string, number>;
@@ -557,7 +561,9 @@ export class UnionType extends BaseType<UnionValue> {
   /**
    * Creates a resolver for schema evolution from the writer type to this union type.
    * If the writer is also a union, creates resolvers for each branch.
-   * Otherwise, finds a compatible branch in this union and creates a resolver for it.
+   * Otherwise uses the first branch that matches, even if a later one is the
+   * same type. The specification says: "The first schema in the reader's union
+   * that matches the writer's schema is recursively resolved against it."
    * @param writerType The writer type to resolve from.
    * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for the union value.
@@ -567,10 +573,7 @@ export class UnionType extends BaseType<UnionValue> {
     resolvers?: RecordResolverCache,
   ): Resolver<UnionValue> {
     if (writerType instanceof UnionType) {
-      const branchResolvers = writerType.getTypes().map((branch) =>
-        this.createResolver(branch, resolvers)
-      );
-      return new UnionFromUnionResolver(this, branchResolvers);
+      return createWriterUnionResolver(this, writerType, resolvers);
     }
 
     for (let i = 0; i < this.#branches.length; i++) {
@@ -700,34 +703,5 @@ class UnionBranchResolver extends Resolver<UnionValue> {
       return null;
     }
     return wrapUnionValue(this.#branch.name, resolvedValue);
-  }
-}
-
-class UnionFromUnionResolver extends Resolver<UnionValue> {
-  readonly #resolvers: Resolver<UnionValue>[];
-
-  constructor(reader: UnionType, resolvers: Resolver<UnionValue>[]) {
-    super(reader);
-    this.#resolvers = resolvers;
-  }
-
-  public override async read(
-    tap: ReadableTapLike,
-  ): Promise<UnionValue> {
-    const index = await tap.readInt();
-    const resolver = this.#resolvers[index];
-    if (!resolver) {
-      throw new Error(`Invalid union index: ${index}`);
-    }
-    return await resolver.read(tap);
-  }
-
-  public override readSync(tap: SyncReadableTapLike): UnionValue {
-    const index = tap.readInt();
-    const resolver = this.#resolvers[index];
-    if (!resolver) {
-      throw new Error(`Invalid union index: ${index}`);
-    }
-    return resolver.readSync(tap);
   }
 }

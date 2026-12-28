@@ -4,6 +4,11 @@ import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { Type } from "./type.ts";
 import { Resolver } from "./resolver.ts";
 import { safeStringify } from "./json.ts";
+import type { RecordResolverCache } from "./complex/record_resolver_cache.ts";
+import {
+  createWriterUnionResolver,
+  isWriterUnion,
+} from "./complex/writer_union_resolver.ts";
 
 /**
  * A callback function invoked when a validation error occurs.
@@ -60,9 +65,16 @@ export abstract class BaseType<T = unknown> extends Type<T> {
   /**
    * Creates a resolver for schema evolution from a writer type to this reader type.
    * @param writerType The writer schema type.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for reading the writer type as this type.
    */
-  public createResolver(writerType: Type): Resolver {
+  public createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
+    if (isWriterUnion(writerType)) {
+      return createWriterUnionResolver(this, writerType, resolvers);
+    }
     if (this.constructor === writerType.constructor) {
       return new class extends Resolver {
         async read(tap: ReadableTapLike) {
