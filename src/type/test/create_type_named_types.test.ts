@@ -175,7 +175,7 @@ describe("a shared registry", () => {
     // The logical type replaces Length, and then the second branch fails.
     assertThrows(
       () =>
-        createType([{ type: "Length", logicalType: "duration" }, "Unknown"], {
+        createType([{ type: length, logicalType: "duration" }, "Unknown"], {
           registry,
         }),
       Error,

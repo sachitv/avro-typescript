@@ -394,9 +394,8 @@ export function withLogicalTypeJSON(
  *   and the name now stands for the logical type.
  * - Defined by this logical type (or one with the same schema): the bare name.
  * - Defined as a plain fixed, or with a different logical type: refused. Avro
- *   annotates definitions, not references, and this library's parser resolves
- *   an annotated reference differently depending on when nested records are
- *   built, so writing one could change the type when the file is read.
+ *   annotates definitions, not references. This library's parser accepts an
+ *   annotated reference, but other libraries may not.
  *
  * @param logical The logical type being written.
  * @param underlying Its underlying type.
