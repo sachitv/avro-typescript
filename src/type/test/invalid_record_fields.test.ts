@@ -44,6 +44,11 @@ describe("a record with an unknown field type", () => {
     const type = createType(OUTER);
     assertAlwaysReportsUnknown(() => type.fromSyncBuffer(new ArrayBuffer(0)));
   });
+
+  it("fails in the same way on every unchecked write of a record around it", () => {
+    const type = createType(OUTER, { validate: false });
+    assertAlwaysReportsUnknown(() => type.toSyncBuffer({ inner: {} }));
+  });
 });
 
 describe("a record with the same field name twice", () => {
