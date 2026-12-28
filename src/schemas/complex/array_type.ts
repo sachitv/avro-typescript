@@ -1,3 +1,4 @@
+import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
@@ -629,15 +630,20 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   /**
    * Creates a resolver for schema evolution between array types.
    * @param writerType The writer's array type.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for reading data written with the writer type.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
     if (!(writerType instanceof ArrayType)) {
       return super.createResolver(writerType);
     }
 
     const itemResolver = this.#itemsType.createResolver(
       writerType.getItemsType(),
+      resolvers,
     ) as Resolver<T>;
 
     return new ArrayResolver<T>(this, itemResolver);

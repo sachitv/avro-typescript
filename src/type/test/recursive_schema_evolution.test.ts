@@ -1,8 +1,10 @@
 import { assertEquals, assertNotStrictEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType, type SchemaLike } from "../create_type.ts";
+import { RecordResolverCache } from "../../schemas/complex/record_resolver_cache.ts";
 import { RecordType } from "../../schemas/complex/record_type.ts";
 import { resolveNames } from "../../schemas/complex/resolve_names.ts";
+import { LogicalType } from "../../schemas/logical/logical_type.ts";
 import { IntType } from "../../schemas/primitive/int_type.ts";
 import { ReadableTap } from "../../serialization/tap.ts";
 import { SyncReadableTap } from "../../serialization/tap_sync.ts";
@@ -67,6 +69,24 @@ describe("schema evolution of a record that contains itself", () => {
     };
     const value = { children: [{ children: [] }, { children: [] }] };
     assertEquals(resolveSync(tree, tree, value), value);
+  });
+
+  it("works through a map", () => {
+    const tree: SchemaLike = {
+      type: "record",
+      name: "Tree",
+      fields: [{ name: "children", type: { type: "map", values: "Tree" } }],
+    };
+    const value = { children: new Map([["a", { children: new Map() }]]) };
+    assertEquals(resolveSync(tree, tree, value), value);
+  });
+
+  it("works through a union on both sides", () => {
+    const value = { Node: LIST_VALUE };
+    assertEquals(
+      resolveSync(["null", LIST], ["null", NEW_LIST], value),
+      { Node: NEW_LIST_VALUE },
+    );
   });
 
   it("works for two records that contain each other", () => {
@@ -229,5 +249,50 @@ describe("schema evolution of records that are used many times", () => {
         ],
       }) as SchemaLike;
     createType(nested(40)).createResolver(createType(nested(40)));
+  });
+});
+
+describe("schema evolution of a logical type that is stored as a record", () => {
+  type Value = Record<string, unknown>;
+
+  class WrappedType extends LogicalType<Value, Value> {
+    constructor(record: RecordType) {
+      super(record);
+    }
+    protected override isInstance(value: unknown): value is Value {
+      return typeof value === "object";
+    }
+    protected override toUnderlying(value: Value): Value {
+      return value;
+    }
+    protected override fromUnderlying(value: Value): Value {
+      return value;
+    }
+    public override toJSON() {
+      return "wrapped";
+    }
+  }
+
+  const names = resolveNames({ name: "Pair" });
+  const reader = new RecordType({ ...names, fields: [] });
+  const writer = new RecordType({ ...names, fields: [] });
+
+  /** Fails when the cache has no resolver for the two records yet. */
+  function assertShared(resolvers: RecordResolverCache) {
+    resolvers.getOrCreate(reader, writer, [], () => {
+      throw new Error("The record's resolver is not in the cache.");
+    });
+  }
+
+  it("shares the record's resolver when both sides have it", () => {
+    const resolvers = new RecordResolverCache();
+    new WrappedType(reader).createResolver(new WrappedType(writer), resolvers);
+    assertShared(resolvers);
+  });
+
+  it("shares the record's resolver when the writer has a plain record", () => {
+    const resolvers = new RecordResolverCache();
+    new WrappedType(reader).createResolver(writer, resolvers);
+    assertShared(resolvers);
   });
 });

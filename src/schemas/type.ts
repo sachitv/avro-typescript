@@ -1,3 +1,4 @@
+import type { RecordResolverCache } from "./complex/record_resolver_cache.ts";
 import type { ReadableTapLike, WritableTapLike } from "../serialization/tap.ts";
 import type {
   SyncReadableTapLike,
@@ -125,9 +126,15 @@ export abstract class Type<T = unknown> {
   /**
    * Creates a resolver for schema evolution from a writer type to this reader type.
    * @param writerType The writer schema type.
+   * @param resolvers The resolvers made so far, when this is part of another one.
+   * Types that contain other types pass it on to them, so that a record that
+   * contains itself can refer back to its own resolver.
    * @returns A resolver for reading the writer type as this type.
    */
-  public abstract createResolver(writerType: Type): Resolver;
+  public abstract createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver;
 
   /**
    * Writes a value to the tap. Must be implemented by subclasses.

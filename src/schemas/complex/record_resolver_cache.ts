@@ -6,12 +6,24 @@ import type { RecordType } from "./record_type.ts";
  * Keeps one resolver for each pair of a reader and a writer record. A record
  * that contains itself then refers back to its own resolver, instead of making
  * new ones without end.
+ *
+ * The outermost record makes a cache, and each type passes it on to the types
+ * it contains.
  */
-class RecordResolverCache {
+export class RecordResolverCache {
   readonly #resolvers = new Map<RecordType, Map<RecordType, RecordResolver>>();
   /** All pairs in the order they were added. */
   readonly #pairs: [reader: RecordType, writer: RecordType][] = [];
 
+  /**
+   * Returns the resolver for a pair of records, making it if there is none yet.
+   *
+   * @param reader The record type to read into.
+   * @param writer The record type the data was written with.
+   * @param readerFields The reader's fields, which the mappings refer to by index.
+   * @param mapFields Fills in the field mappings of a new resolver. When it
+   * throws, that resolver and all those added since are removed again.
+   */
   getOrCreate(
     reader: RecordType,
     writer: RecordType,
@@ -49,34 +61,5 @@ class RecordResolverCache {
     }
     byWriter.set(writer, resolver);
     this.#pairs.push([reader, writer]);
-  }
-}
-
-/** Used until the outermost `createResolver` call of a record returns. */
-let current: RecordResolverCache | undefined;
-
-/**
- * Returns the resolver for a pair of records. Records inside another one share
- * the resolvers that were already made for it.
- *
- * @param reader The record type to read into.
- * @param writer The record type the data was written with.
- * @param readerFields The reader's fields, which the mappings refer to by index.
- * @param mapFields Fills in the field mappings of a new resolver.
- */
-export function getRecordResolver(
-  reader: RecordType,
-  writer: RecordType,
-  readerFields: readonly RecordField[],
-  mapFields: (mappings: FieldMapping[]) => void,
-): RecordResolver {
-  if (current) {
-    return current.getOrCreate(reader, writer, readerFields, mapFields);
-  }
-  current = new RecordResolverCache();
-  try {
-    return current.getOrCreate(reader, writer, readerFields, mapFields);
-  } finally {
-    current = undefined;
   }
 }
