@@ -1,6 +1,7 @@
 import type { ProtocolLike } from "../../rpc/definitions/protocol_definitions.ts";
 import type { MetadataInit } from "../../rpc/protocol/wire_format/metadata.ts";
 import type { Message } from "../../rpc/definitions/message_definition.ts";
+import { isNestedType } from "../../type/create_type.ts";
 
 /** TextEncoder instance for encoding strings to UTF-8 bytes. */
 export const textEncoder = new TextEncoder();
@@ -32,7 +33,10 @@ export function normalizeProtocolName(
  * @returns The JSON string representation of the protocol.
  */
 export function stringifyProtocol(protocol: ProtocolLike): string {
-  const namedTypes = protocol.getNamedTypes();
+  // Types defined inside another one are written there.
+  const namedTypes = protocol.getNamedTypes().filter((type) =>
+    !isNestedType(type)
+  );
   const messages: Record<string, Message> = {};
   for (const [name, message] of protocol.getMessages()) {
     messages[name] = message;

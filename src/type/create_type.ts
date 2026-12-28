@@ -96,6 +96,10 @@ interface CreateTypeContext {
   registry: Map<string, Type>;
   validate: boolean;
   writerStrategy?: RecordWriterStrategy;
+  /** The types that {@link declareNamedTypes} made, by their definition. */
+  declared: Map<unknown, Type>;
+  /** What the registry held before, for each name that was registered. */
+  replaced: Map<string, Type | undefined>;
 }
 
 /**
@@ -170,11 +174,52 @@ export function createType(
     registry,
     validate: options.validate ?? true,
     writerStrategy: options.writerStrategy,
+    declared: new Map(),
+    replaced: new Map(),
   };
-  return constructType(schema, context);
+  try {
+    return constructType(schema, context);
+  } catch (error) {
+    // Leaves a shared registry as it was, so that a corrected schema can
+    // define the same names.
+    for (const [name, type] of context.replaced) {
+      if (type) {
+        registry.set(name, type);
+      } else {
+        registry.delete(name);
+      }
+    }
+    throw error;
+  }
+}
+
+const nestedTypes = new WeakSet<Type>();
+
+/** Whether a named type was defined inside a record, not on its own. */
+export function isNestedType(type: Type): boolean {
+  return nestedTypes.has(type);
+}
+
+function registerType(
+  fullName: string,
+  type: Type,
+  context: CreateTypeContext,
+): void {
+  const { registry, replaced } = context;
+  if (!replaced.has(fullName)) {
+    replaced.set(fullName, registry.get(fullName));
+  }
+  registry.set(fullName, type);
 }
 
 function constructType(schema: SchemaLike, context: CreateTypeContext): Type {
+  return context.declared.get(schema) ?? constructNewType(schema, context);
+}
+
+function constructNewType(
+  schema: SchemaLike,
+  context: CreateTypeContext,
+): Type {
   if (schema instanceof Type) {
     return schema;
   }
@@ -220,9 +265,8 @@ function constructType(schema: SchemaLike, context: CreateTypeContext): Type {
       return createPrimitiveType(type, context.validate);
     }
     return createFromTypeName(type, {
+      ...context,
       namespace: extractNamespace(schema, context.namespace),
-      registry: context.registry,
-      validate: context.validate,
     });
   }
 
@@ -261,7 +305,7 @@ function createLogicalType(
 
   const replaceIfNamed = (logical: Type): Type => {
     if (underlying instanceof NamedType) {
-      context.registry.set(underlying.getFullName(), logical);
+      registerType(underlying.getFullName(), logical, context);
     }
     return logical;
   };
@@ -389,13 +433,6 @@ function createFromTypeName(
     return found;
   }
 
-  materializeLazyRecordFields(context.registry);
-
-  const materialized = context.registry.get(fullName);
-  if (materialized) {
-    return materialized;
-  }
-
   throw new Error(`Undefined Avro type reference: ${name}`);
 }
 
@@ -419,10 +456,9 @@ function createRecordType(
   });
 
   const childContext: CreateTypeContext = {
+    ...context,
     namespace: resolved.namespace || undefined,
-    registry: context.registry,
-    validate: context.validate,
-    writerStrategy: context.writerStrategy,
+    declared: new Map(),
   };
 
   const fieldsValue = schema.fields;
@@ -500,7 +536,10 @@ function createRecordType(
   const record = new RecordType(params);
 
   if (shouldRegister) {
-    context.registry.set(resolved.fullName, record);
+    registerType(resolved.fullName, record, context);
+    for (const field of fieldsValue) {
+      declareNamedTypes(field?.type, childContext);
+    }
   }
 
   return record;
@@ -549,7 +588,7 @@ function createEnumType(
   }
 
   const enumType = new EnumType(params);
-  context.registry.set(resolved.fullName, enumType);
+  registerType(resolved.fullName, enumType, context);
   return enumType;
 }
 
@@ -584,7 +623,7 @@ function createFixedType(
   };
 
   const fixed = new FixedType(params);
-  context.registry.set(resolved.fullName, fixed);
+  registerType(resolved.fullName, fixed, context);
   return fixed;
 }
 
@@ -631,13 +670,48 @@ function isPrimitiveTypeName(value: unknown): value is PrimitiveTypeName {
     value === "bytes" || value === "string";
 }
 
-function materializeLazyRecordFields(registry: Map<string, Type>): void {
-  for (const type of registry.values()) {
-    if (type instanceof RecordType) {
-      // Ensures nested named types defined inside record fields are registered.
-      type.getFields();
+/**
+ * Registers the named types defined in a record field's schema. A record only
+ * builds its fields when it is first used, but other records can refer to the
+ * types inside them before that.
+ */
+function declareNamedTypes(schema: unknown, context: CreateTypeContext): void {
+  if (Array.isArray(schema)) {
+    for (const branch of schema) {
+      declareNamedTypes(branch, context);
     }
+    return;
   }
+  if (
+    schema === null || typeof schema !== "object" || schema instanceof Type
+  ) {
+    return;
+  }
+
+  const definition = schema as SchemaObject;
+  const { type } = definition;
+  if (type === "array") {
+    declareNamedTypes(definition.items, context);
+  } else if (type === "map") {
+    declareNamedTypes(definition.values, context);
+  } else if (typeof type !== "string") {
+    declareNamedTypes(type, context);
+    if (context.declared.has(type)) {
+      // A logical type around a named type is registered in its place.
+      declareType(definition, context);
+    }
+  } else if (isRecordTypeName(type) || type === "enum" || type === "fixed") {
+    declareType(definition, context);
+  }
+}
+
+function declareType(
+  definition: SchemaObject,
+  context: CreateTypeContext,
+): void {
+  const type = constructNewType(definition, context);
+  context.declared.set(definition, type);
+  nestedTypes.add(type);
 }
 
 function isRecordTypeName(
