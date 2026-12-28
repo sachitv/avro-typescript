@@ -1,3 +1,7 @@
+import {
+  createWriterUnionResolver,
+  isWriterUnion,
+} from "../complex/writer_union_resolver.ts";
 import type { RecordResolverCache } from "../complex/record_resolver_cache.ts";
 import type {
   ReadableTapLike,
@@ -263,6 +267,10 @@ export abstract class LogicalType<TValue, TUnderlying> extends Type<TValue> {
     writerType: Type,
     resolvers?: RecordResolverCache,
   ): Resolver {
+    if (isWriterUnion(writerType)) {
+      // Before unwrapping this type, as branches can be logical types too.
+      return createWriterUnionResolver(this, writerType, resolvers);
+    }
     if (writerType instanceof LogicalType) {
       if (!this.canReadFromLogical(writerType)) {
         throw new Error(

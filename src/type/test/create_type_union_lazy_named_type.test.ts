@@ -2,6 +2,7 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 
 import { createType } from "../create_type.ts";
+import { SyncReadableTap } from "../../serialization/tap_sync.ts";
 import { TestTap as Tap } from "../../serialization/test/test_tap.ts";
 
 const WRITER_BRANCH_NAME = "example.compat.BranchReferencingFoo";
@@ -578,7 +579,7 @@ describe("createType nested named type materialization", () => {
     assertEquals(resolved, value);
   });
 
-  it("fails schema evolution when reader adds required nested fields without defaults", () => {
+  it("fails to read a branch whose nested record needs a field without a default", () => {
     const readerSchema = {
       type: "record",
       name: "Envelope",
@@ -623,7 +624,26 @@ describe("createType nested named type materialization", () => {
 
     const writerType = createType(WRITER_SCHEMA);
     const readerType = createType(readerSchema);
-    assertThrows(() => readerType.createResolver(writerType)); // Incompatible: reader adds Foo.extra without a default.
+    const resolver = readerType.createResolver(writerType);
+    const read = (unionField: unknown) =>
+      resolver.readSync(
+        new SyncReadableTap(writerType.toSyncBuffer({ unionField })),
+      );
+
+    // The reader adds Foo.extra without a default, which only matters for
+    // values that have a Foo.
+    assertEquals(read(null), { unionField: null });
+    assertThrows(
+      () =>
+        read({
+          "example.compat.BranchWithFooDefinition": {
+            foo: { id: "a", count: 1 },
+            note: "",
+          },
+        }),
+      Error,
+      "Cannot read a value of branch 2 of the writer's union",
+    );
   });
 
   it("surfaces errors for missing deeply nested named types", () => {

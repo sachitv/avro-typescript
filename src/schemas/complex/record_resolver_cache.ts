@@ -5,14 +5,18 @@ import type { RecordType } from "./record_type.ts";
 /**
  * Keeps one resolver for each pair of a reader and a writer record. A record
  * that contains itself then refers back to its own resolver, instead of making
- * new ones without end.
+ * new ones without end. A pair that does not fit is kept as its error, as unions
+ * go on after one and may come to the same pair many times.
  *
  * The outermost record makes a cache, and each type passes it on to the types
  * it contains.
  */
 export class RecordResolverCache {
-  readonly #resolvers = new Map<RecordType, Map<RecordType, RecordResolver>>();
-  /** All pairs in the order they were added. */
+  readonly #resolvers = new Map<
+    RecordType,
+    Map<RecordType, RecordResolver | Error>
+  >();
+  /** All pairs with a resolver, in the order they were added. */
   readonly #pairs: [reader: RecordType, writer: RecordType][] = [];
 
   /**
@@ -23,6 +27,7 @@ export class RecordResolverCache {
    * @param readerFields The reader's fields, which the mappings refer to by index.
    * @param mapFields Fills in the field mappings of a new resolver. When it
    * throws, that resolver and all those added since are removed again.
+   * @throws The error of `mapFields`, also when asked for the same pair again.
    */
   getOrCreate(
     reader: RecordType,
@@ -31,6 +36,9 @@ export class RecordResolverCache {
     mapFields: (mappings: FieldMapping[]) => void,
   ): RecordResolver {
     const existing = this.#resolvers.get(reader)?.get(writer);
+    if (existing instanceof Error) {
+      throw existing;
+    }
     if (existing) {
       return existing;
     }
@@ -38,7 +46,8 @@ export class RecordResolverCache {
     const mappings: FieldMapping[] = [];
     const resolver = new RecordResolver(reader, mappings, readerFields);
     const pairsBefore = this.#pairs.length;
-    this.#add(reader, writer, resolver);
+    this.#set(reader, writer, resolver);
+    this.#pairs.push([reader, writer]);
     try {
       // The resolver is already in the cache, as the fields may need it.
       mapFields(mappings);
@@ -48,18 +57,26 @@ export class RecordResolverCache {
       for (const [r, w] of this.#pairs.splice(pairsBefore)) {
         this.#resolvers.get(r)?.delete(w);
       }
+      // A pair that failed always will: the pairs it is part of were taken to
+      // fit. Only running out of stack depends on where it is asked for.
+      if (error instanceof Error && !(error instanceof RangeError)) {
+        this.#set(reader, writer, error);
+      }
       throw error;
     }
     return resolver;
   }
 
-  #add(reader: RecordType, writer: RecordType, resolver: RecordResolver): void {
+  #set(
+    reader: RecordType,
+    writer: RecordType,
+    result: RecordResolver | Error,
+  ): void {
     let byWriter = this.#resolvers.get(reader);
     if (!byWriter) {
       byWriter = new Map();
       this.#resolvers.set(reader, byWriter);
     }
-    byWriter.set(writer, resolver);
-    this.#pairs.push([reader, writer]);
+    byWriter.set(writer, result);
   }
 }

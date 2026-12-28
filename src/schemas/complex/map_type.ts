@@ -453,7 +453,7 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
     resolvers?: RecordResolverCache,
   ): Resolver {
     if (!(writerType instanceof MapType)) {
-      return super.createResolver(writerType);
+      return super.createResolver(writerType, resolvers);
     }
 
     const valueResolver = this.#valuesType.createResolver(

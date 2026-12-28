@@ -743,7 +743,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   ): Resolver {
     this.#ensureFields();
     if (!(writerType instanceof RecordType)) {
-      return super.createResolver(writerType);
+      return super.createResolver(writerType, resolvers);
     }
 
     const acceptableNames = new Set<string>([

@@ -638,7 +638,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     resolvers?: RecordResolverCache,
   ): Resolver {
     if (!(writerType instanceof ArrayType)) {
-      return super.createResolver(writerType);
+      return super.createResolver(writerType, resolvers);
     }
 
     const itemResolver = this.#itemsType.createResolver(

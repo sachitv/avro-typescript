@@ -91,9 +91,29 @@ describe("RecordResolverCache", () => {
     );
   });
 
-  it("makes a pair again after it failed", () => {
+  it("throws the same error for a pair that failed, without mapping it", () => {
     const cache = new RecordResolverCache();
     fail(cache, a, b);
+    assertThrows(
+      () =>
+        get(cache, a, b, () => {
+          throw new Error("mapped again");
+        }),
+      Error,
+      "does not fit",
+    );
+  });
+
+  it("makes a pair again after it ran out of stack", () => {
+    const cache = new RecordResolverCache();
+    const overflow = new RangeError("Maximum call stack size exceeded");
+    assertThrows(
+      () =>
+        get(cache, a, b, () => {
+          throw overflow;
+        }),
+      RangeError,
+    );
     let mapped = false;
     get(cache, a, b, () => {
       mapped = true;
