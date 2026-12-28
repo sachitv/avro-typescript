@@ -11,7 +11,7 @@ import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
-import { decode } from "../../serialization/text_encoding.ts";
+import { decodeBytesAsString } from "../../serialization/text_encoding.ts";
 
 /**
  * String type.
@@ -75,14 +75,12 @@ export class StringType extends PrimitiveType<string> {
       return new class extends Resolver {
         public override async read(tap: ReadableTapLike): Promise<string> {
           const bytes = await tap.readBytes();
-          // Convert bytes to string (assuming UTF-8)
-          return decode(bytes);
+          return decodeBytesAsString(bytes);
         }
 
         public override readSync(tap: SyncReadableTapLike): string {
           const bytes = tap.readBytes();
-          // Convert bytes to string (assuming UTF-8)
-          return decode(bytes);
+          return decodeBytesAsString(bytes);
         }
       }(this);
     } else {
