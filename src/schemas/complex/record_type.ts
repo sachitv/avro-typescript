@@ -47,7 +47,8 @@ import {
   type RecordFieldOrder,
   type RecordFieldParams,
 } from "./record_field.ts";
-import { type FieldMapping, RecordResolver } from "./record_resolver.ts";
+import type { FieldMapping } from "./record_resolver.ts";
+import { RecordResolverCache } from "./record_resolver_cache.ts";
 import {
   type CompiledSyncWriter,
   type CompiledWriter,
@@ -733,9 +734,13 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   /**
    * Creates a resolver for schema evolution from the writer type to this reader type.
    * @param writerType The writer type to resolve from.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for reading writer data with this schema.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers: RecordResolverCache = new RecordResolverCache(),
+  ): Resolver {
     this.#ensureFields();
     if (!(writerType instanceof RecordType)) {
       return super.createResolver(writerType);
@@ -752,6 +757,20 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       );
     }
 
+    return resolvers.getOrCreate(
+      this,
+      writerType,
+      this.#fields,
+      (mappings) => this.#mapFields(writerType, mappings, resolvers),
+    );
+  }
+
+  /** Adds how each field of the writer maps to the fields of this type. */
+  #mapFields(
+    writerType: RecordType,
+    mappings: FieldMapping[],
+    resolvers: RecordResolverCache,
+  ): void {
     const readerFields = this.#fields;
     const writerFields = writerType.getFields();
 
@@ -764,7 +783,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     });
 
     const assignedReaderIndexes = new Set<number>();
-    const mappings: FieldMapping[] = [];
 
     writerFields.forEach((writerField) => {
       let readerIndex = readerNameToIndex.get(writerField.getName());
@@ -799,7 +817,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       const writerFieldType = writerField.getType();
       const resolver = readerType === writerFieldType
         ? undefined
-        : readerType.createResolver(writerFieldType);
+        : readerType.createResolver(writerFieldType, resolvers);
 
       mappings.push({
         readerIndex,
@@ -817,8 +835,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         );
       }
     });
-
-    return new RecordResolver(this, mappings, readerFields);
   }
 
   #isRecord(value: unknown): value is Record<string, unknown> {

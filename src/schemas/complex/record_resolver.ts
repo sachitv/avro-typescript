@@ -25,7 +25,7 @@ export interface FieldMapping {
  */
 export class RecordResolver extends Resolver<Record<string, unknown>> {
   #mappings: FieldMapping[];
-  #readerFields: RecordField[];
+  #readerFields: readonly RecordField[];
 
   /**
    * Creates a new RecordResolver.
@@ -36,7 +36,7 @@ export class RecordResolver extends Resolver<Record<string, unknown>> {
   constructor(
     reader: RecordType,
     mappings: FieldMapping[],
-    readerFields: RecordField[],
+    readerFields: readonly RecordField[],
   ) {
     super(reader);
     this.#mappings = mappings;

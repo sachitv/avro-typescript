@@ -1,3 +1,4 @@
+import type { RecordResolverCache } from "../complex/record_resolver_cache.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -255,8 +256,13 @@ export abstract class LogicalType<TValue, TUnderlying> extends Type<TValue> {
 
   /**
    * Creates a resolver for reading from the writer type, handling logical types specially.
+   * @param writerType The writer schema type.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
     if (writerType instanceof LogicalType) {
       if (!this.canReadFromLogical(writerType)) {
         throw new Error(
@@ -265,12 +271,14 @@ export abstract class LogicalType<TValue, TUnderlying> extends Type<TValue> {
       }
       const resolver = this.underlyingType.createResolver(
         writerType.getUnderlyingType() as Type<TUnderlying>,
+        resolvers,
       );
       return new LogicalResolver(this, resolver);
     }
 
     const resolver = this.underlyingType.createResolver(
       writerType as Type<TUnderlying>,
+      resolvers,
     );
     return new LogicalResolver(this, resolver);
   }

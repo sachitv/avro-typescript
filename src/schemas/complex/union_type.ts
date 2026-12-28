@@ -1,3 +1,4 @@
+import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { NamedType } from "./named_type.ts";
@@ -558,12 +559,16 @@ export class UnionType extends BaseType<UnionValue> {
    * If the writer is also a union, creates resolvers for each branch.
    * Otherwise, finds a compatible branch in this union and creates a resolver for it.
    * @param writerType The writer type to resolve from.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for the union value.
    */
-  public override createResolver(writerType: Type): Resolver<UnionValue> {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver<UnionValue> {
     if (writerType instanceof UnionType) {
       const branchResolvers = writerType.getTypes().map((branch) =>
-        this.createResolver(branch)
+        this.createResolver(branch, resolvers)
       );
       return new UnionFromUnionResolver(this, branchResolvers);
     }
@@ -571,7 +576,7 @@ export class UnionType extends BaseType<UnionValue> {
     for (let i = 0; i < this.#branches.length; i++) {
       const branch = this.#branches[i];
       try {
-        const resolver = branch.type.createResolver(writerType);
+        const resolver = branch.type.createResolver(writerType, resolvers);
         return new UnionBranchResolver(this, branch, resolver);
       } catch {
         // Continue searching for compatible branch.

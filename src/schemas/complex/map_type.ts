@@ -1,3 +1,4 @@
+import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
@@ -444,15 +445,20 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
   /**
    * Creates a resolver for schema evolution from a writer type to this reader type.
    * @param writerType The writer schema type.
+   * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for reading the writer type as this type.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
     if (!(writerType instanceof MapType)) {
       return super.createResolver(writerType);
     }
 
     const valueResolver = this.#valuesType.createResolver(
       writerType.getValuesType(),
+      resolvers,
     ) as Resolver<T>;
 
     return new MapResolver(this, valueResolver);
