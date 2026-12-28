@@ -44,6 +44,10 @@ export class StreamChunkSource extends ChunkSource {
     if (done) {
       return undefined;
     }
+    if (value === undefined) {
+      // Would be taken for the end of the stream, and lose the data after it.
+      throw new TypeError("Expected Uint8Array chunks, got undefined");
+    }
     return value;
   }
 
