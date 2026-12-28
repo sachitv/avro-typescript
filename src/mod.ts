@@ -148,6 +148,8 @@ export { NullDecoderSync } from "./serialization/decoders/decoder_null_sync.ts";
 // Taps
 export type { ReadableTapLike, WritableTapLike } from "./serialization/tap.ts";
 export { ReadableTap, WritableTap } from "./serialization/tap.ts";
+export type { SyncReadableTapLike } from "./serialization/tap_sync.ts";
+export { SyncReadableTap } from "./serialization/tap_sync.ts";
 
 // Utilities
 export { decode, encode } from "./serialization/text_encoding.ts";
