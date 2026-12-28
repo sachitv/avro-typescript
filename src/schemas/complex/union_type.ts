@@ -557,7 +557,8 @@ export class UnionType extends BaseType<UnionValue> {
   /**
    * Creates a resolver for schema evolution from the writer type to this union type.
    * If the writer is also a union, creates resolvers for each branch.
-   * Otherwise, finds a compatible branch in this union and creates a resolver for it.
+   * Otherwise, uses the branch of the writer's own type, or else the first
+   * branch that can read it.
    * @param writerType The writer type to resolve from.
    * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for the union value.
@@ -573,8 +574,17 @@ export class UnionType extends BaseType<UnionValue> {
       return new UnionFromUnionResolver(this, branchResolvers);
     }
 
-    for (let i = 0; i < this.#branches.length; i++) {
-      const branch = this.#branches[i];
+    // An earlier branch may accept the data but change it, like a string that
+    // is read from bytes, so the writer's own type is tried first.
+    const isWriterType = ({ type }: BranchInfo) =>
+      type.constructor === writerType.constructor &&
+      (!(type instanceof NamedType) || !(writerType instanceof NamedType) ||
+        type.getFullName() === writerType.getFullName());
+    const branches = [
+      ...this.#branches.filter((branch) => isWriterType(branch)),
+      ...this.#branches.filter((branch) => !isWriterType(branch)),
+    ];
+    for (const branch of branches) {
       try {
         const resolver = branch.type.createResolver(writerType, resolvers);
         return new UnionBranchResolver(this, branch, resolver);
