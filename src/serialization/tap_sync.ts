@@ -69,9 +69,11 @@ export interface SyncReadableTapLike {
    * without an item limit.
    * @param count The block's item count. It may be beyond the safe integer
    * range, and so rounded, for a map block skipped by its byte size.
+   * @param emptyValues How many values each item makes out of no bytes, or 0
+   * (the default) when it takes up bytes. Some taps limit these on their own.
    * @throws RangeError when the record's item limit is exceeded.
    */
-  claimItems(count: number): void;
+  claimItems(count: number, emptyValues?: number): void;
   /** Skips a zig-zag encoded 32-bit integer. */
   skipInt(): void;
   /** Skips a zig-zag encoded 64-bit integer. */

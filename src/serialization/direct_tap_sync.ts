@@ -22,6 +22,13 @@ const VARINT_POW7 = [
 ];
 
 /**
+ * Most values to make in one record, by default, from array items that take no
+ * bytes, such as nulls. All the data has is their count, so a few bytes could
+ * otherwise claim enough of them to run out of memory, which ends the process.
+ */
+const MAX_EMPTY_VALUES = 10_000_000;
+
+/**
  * Rejects a varint that needs more than the five bytes an int32 can occupy.
  *
  * Kept out of line so the inline decode loops stay small enough for V8 to
@@ -73,6 +80,8 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   #pos: number;
   #maxItems: number | undefined;
   #itemsLeft = 0;
+  #maxEmptyValues = MAX_EMPTY_VALUES;
+  #emptyValuesLeft = MAX_EMPTY_VALUES;
   // Created lazily: only float/double reads need it, and constructing a
   // DataView is a measurable cost when a tap is created per decode call.
   #dataView: DataView | null = null;
@@ -88,29 +97,40 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   }
 
   /**
-   * Starts a new per-record item count with the given limit.
-   * @param max The most array items and map entries to read in one record.
+   * Starts a new per-record item count.
+   * @param max The most array items and map entries to read in one record. The
+   * values in items that take no bytes always have a limit of their own, which
+   * a higher `max` raises.
    */
-  limitItems(max: number): void {
-    this.#itemsLeft = max;
+  limitItems(max?: number): void {
     this.#maxItems = max;
+    this.#itemsLeft = max ?? 0;
+    this.#maxEmptyValues = Math.max(max ?? 0, MAX_EMPTY_VALUES);
+    this.#emptyValuesLeft = this.#maxEmptyValues;
   }
 
   /**
    * Claims one array or map block's items against the record's limit.
    * @param count The block's item count.
-   * @throws RangeError when the record's item limit is exceeded.
+   * @param emptyValues How many values each item makes out of no bytes.
+   * @throws RangeError when one of the record's limits is exceeded.
    */
-  claimItems(count: number): void {
-    if (this.#maxItems === undefined) {
-      return;
+  claimItems(count: number, emptyValues = 0): void {
+    if (this.#maxItems !== undefined) {
+      if (count > this.#itemsLeft) {
+        throw new RangeError(
+          `Record has more than maxItemsPerRecord (${this.#maxItems}) array items and map entries`,
+        );
+      }
+      this.#itemsLeft -= count;
     }
-    if (count > this.#itemsLeft) {
+    const values = count * emptyValues;
+    if (values > this.#emptyValuesLeft) {
       throw new RangeError(
-        `Record has more than maxItemsPerRecord (${this.#maxItems}) array items and map entries`,
+        `Record has more than ${this.#maxEmptyValues} values in array items that take no bytes. When reading a file, a higher maxItemsPerRecord allows more.`,
       );
     }
-    this.#itemsLeft -= count;
+    this.#emptyValuesLeft -= values;
   }
 
   /** Advances past `size` bytes, which must exist, returning their offset. */

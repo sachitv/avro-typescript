@@ -19,6 +19,7 @@ import {
   compiledSyncRecordBlockReader,
   type CompiledSyncRecordBlockReaderProvider,
 } from "./record_reader_strategy.ts";
+import { countEmptyValues, countResolvedEmptyValues } from "./empty_values.ts";
 import { readBlockCountSync } from "../../serialization/block_count_sync.ts";
 import { BooleanType } from "../primitive/boolean_type.ts";
 import { DoubleType } from "../primitive/double_type.ts";
@@ -48,13 +49,15 @@ const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
  * is only moved a few times as it grows.
  *
  * @param tap The tap to read from.
+ * @param emptyValues How many values each item makes out of no bytes.
  * @param readRun Reads `count` items into `items`, from index `start`.
  */
 function readItemsSync<T>(
   tap: SyncReadableTapLike,
+  emptyValues: number,
   readRun: (items: T[], start: number, count: number) => void,
 ): T[] {
-  let left = readBlockCountSync(tap, "Array block length");
+  let left = readBlockCountSync(tap, "Array block length", emptyValues);
   assertArrayLength(left);
   let count = Math.min(left, MAX_PREALLOCATED_ITEMS);
   // Reserve slots for the first (and almost always only) block here: growing an
@@ -67,7 +70,7 @@ function readItemsSync<T>(
     end += count;
     left -= count;
     if (left === 0) {
-      left = readBlockCountSync(tap, "Array block length");
+      left = readBlockCountSync(tap, "Array block length", emptyValues);
     }
     count = Math.min(left, Math.max(MAX_PREALLOCATED_ITEMS, 3 * end));
     if (count > 0) {
@@ -132,6 +135,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   #bulkKind: BulkArrayKind | null | undefined = undefined;
   #recordBlockReader: CompiledSyncRecordBlockReader | null | undefined =
     undefined;
+  #emptyValues: number | undefined;
 
   /**
    * Creates a new ArrayType.
@@ -182,6 +186,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       }
     }
     return this.#bulkKind;
+  }
+
+  /** How many values each item makes out of no bytes. */
+  #getEmptyValues(): number {
+    return this.#emptyValues ??= countEmptyValues(this.#itemsType);
   }
 
   /**
@@ -339,15 +348,17 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
         break;
       }
       let count = bigIntToSafeNumber(rawCount, "Array block length");
-      tap.claimItems(Math.abs(count));
       if (count < 0) {
         count = -count;
+        // Skipped whole, so items that take no bytes cost nothing here.
+        tap.claimItems(count);
         const blockSize = bigIntToSafeNumber(
           tap.readLong(),
           "Array block size",
         );
         tap.skipFixed(blockSize);
       } else {
+        tap.claimItems(count, this.#getEmptyValues());
         for (let i = 0; i < count; i++) {
           this.#itemsType.skipSync(tap);
         }
@@ -392,11 +403,15 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     }
 
     const itemsType = this.#itemsType;
-    return readItemsSync<T>(tap, (items, start, count) => {
-      for (let i = start; i < start + count; i++) {
-        items[i] = itemsType.readSync(tap);
-      }
-    });
+    return readItemsSync<T>(
+      tap,
+      this.#getEmptyValues(),
+      (items, start, count) => {
+        for (let i = start; i < start + count; i++) {
+          items[i] = itemsType.readSync(tap);
+        }
+      },
+    );
   }
 
   #getRecordBlockReader(): CompiledSyncRecordBlockReader | null {
@@ -418,12 +433,13 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   ): T[] {
     return readItemsSync<Record<string, unknown>>(
       tap,
+      this.#getEmptyValues(),
       (items, start, count) => readBlock(tap, items, start, count),
     ) as T[];
   }
 
   #readSyncBulk(tap: DirectSyncReadableTap, kind: BulkArrayKind): T[] {
-    return readItemsSync<unknown>(tap, (items, start, count) => {
+    return readItemsSync<unknown>(tap, 0, (items, start, count) => {
       switch (kind) {
         case "int":
           tap.readIntArrayInto(items as number[], start, count);
@@ -640,19 +656,26 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       writerType.getItemsType(),
     ) as Resolver<T>;
 
-    return new ArrayResolver<T>(this, itemResolver);
+    return new ArrayResolver<T>(
+      this,
+      itemResolver,
+      countResolvedEmptyValues(this.#itemsType, writerType.getItemsType()),
+    );
   }
 }
 
 class ArrayResolver<T> extends Resolver<T[]> {
   #itemResolver: Resolver<T>;
+  #emptyValues: number;
 
   constructor(
     reader: ArrayType<T>,
     itemResolver: Resolver<T>,
+    emptyValues: number,
   ) {
     super(reader);
     this.#itemResolver = itemResolver;
+    this.#emptyValues = emptyValues;
   }
 
   public override async read(tap: ReadableTapLike): Promise<T[]> {
@@ -671,7 +694,7 @@ class ArrayResolver<T> extends Resolver<T[]> {
 
   public override readSync(tap: SyncReadableTapLike): T[] {
     const itemResolver = this.#itemResolver;
-    return readItemsSync<T>(tap, (items, start, count) => {
+    return readItemsSync<T>(tap, this.#emptyValues, (items, start, count) => {
       for (let i = start; i < start + count; i++) {
         items[i] = itemResolver.readSync(tap);
       }

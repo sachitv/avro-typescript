@@ -173,11 +173,15 @@ await reader.close();
   data (default: 64 MiB).
 - `maxItemsPerRecord`: most array items and map entries to read in one record,
   counted over all its arrays and maps, nested ones included. Must be a positive
-  safe integer (no limit by default). Useful for untrusted files because items
-  such as nulls take no space in the file. Fields that `readerSchema` drops
-  count too, except items nested in a dropped block that is stored with its byte
-  size, which is skipped whole. Iterating to a record over the limit throws a
-  `RangeError`.
+  safe integer. There is no limit by default, except on array items that take no
+  space in the file, such as nulls and records of nulls. Those can make 10
+  million values, or as many as this option when it is higher: a wrong count in
+  a tiny file could otherwise use up all memory. This does not make files from
+  untrusted sources safe to read, as a schema can be made to turn little data
+  into very many values in other ways. Read such files in a process of their
+  own, with a memory limit. Fields that `readerSchema` drops count too, except
+  items nested in a dropped block that is stored with its byte size, which is
+  skipped whole. Iterating to a record over the limit throws a `RangeError`.
 - `closeHook`: run cleanup once the reader is closed. A closed reader returns no
   more records, so finish reading first.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.
