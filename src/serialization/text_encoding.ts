@@ -7,7 +7,9 @@
  * - Used in writeString() for Unicode string optimization
  */
 export const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+// A leading U+FEFF is part of the string. By default it is taken for a byte
+// order mark and dropped.
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * Encodes a string into a Uint8Array using UTF-8 encoding.
