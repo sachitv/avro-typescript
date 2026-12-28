@@ -1,6 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { createType, SyncReadableTap } from "../mod.ts";
+import {
+  createType,
+  SyncReadableTap,
+  type SyncReadableTapLike,
+} from "../mod.ts";
 
 describe("SyncReadableTap from mod.ts", () => {
   it("reads values that follow each other with readSync", () => {
@@ -13,7 +17,7 @@ describe("SyncReadableTap from mod.ts", () => {
     const data = Uint8Array.from(
       rows.flatMap((row) => [...new Uint8Array(type.toSyncBuffer(row))]),
     );
-    const tap = new SyncReadableTap(data.buffer);
+    const tap: SyncReadableTapLike = new SyncReadableTap(data.buffer);
     assertEquals([type.readSync(tap), type.readSync(tap)], rows);
   });
 });
