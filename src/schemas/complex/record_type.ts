@@ -47,7 +47,8 @@ import {
   type RecordFieldOrder,
   type RecordFieldParams,
 } from "./record_field.ts";
-import { type FieldMapping, RecordResolver } from "./record_resolver.ts";
+import type { FieldMapping } from "./record_resolver.ts";
+import { getRecordResolver } from "./record_resolver_cache.ts";
 import {
   type CompiledSyncWriter,
   type CompiledWriter,
@@ -752,6 +753,16 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       );
     }
 
+    return getRecordResolver(
+      this,
+      writerType,
+      this.#fields,
+      (mappings) => this.#mapFields(writerType, mappings),
+    );
+  }
+
+  /** Adds how each field of the writer maps to the fields of this type. */
+  #mapFields(writerType: RecordType, mappings: FieldMapping[]): void {
     const readerFields = this.#fields;
     const writerFields = writerType.getFields();
 
@@ -764,7 +775,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     });
 
     const assignedReaderIndexes = new Set<number>();
-    const mappings: FieldMapping[] = [];
 
     writerFields.forEach((writerField) => {
       let readerIndex = readerNameToIndex.get(writerField.getName());
@@ -817,8 +827,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         );
       }
     });
-
-    return new RecordResolver(this, mappings, readerFields);
   }
 
   #isRecord(value: unknown): value is Record<string, unknown> {
