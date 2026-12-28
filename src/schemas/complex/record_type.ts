@@ -672,8 +672,15 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     if (this.#fieldsThunk) {
       const builder = this.#fieldsThunk;
       this.#fieldsThunk = undefined;
-      const resolved = builder();
-      this.#setFields(resolved);
+      try {
+        this.#setFields(builder());
+      } catch (error) {
+        // Fail in the same way each time, not go on as a record without fields.
+        this.#fieldsThunk = () => {
+          throw error;
+        };
+        throw error;
+      }
     }
   }
 
