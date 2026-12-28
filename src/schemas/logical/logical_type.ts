@@ -433,7 +433,7 @@ export function logicalTypeSchemaJSON(
   assertReferable(underlying, defined, scope);
   if (defined.logical === undefined) {
     throw new Error(
-      `Cannot apply logicalType ${logicalType} to ${fullName}: the schema already defines it without one, and Avro annotates definitions, not references.`,
+      `Cannot apply logicalType ${logicalType} to ${fullName}: the schema already defines it without one. Add the logicalType to its definition instead.`,
     );
   }
   if (!sameSchema(defined.logical, logical, scope)) {
