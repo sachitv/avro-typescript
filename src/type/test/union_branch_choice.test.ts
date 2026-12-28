@@ -96,4 +96,29 @@ describe("the branch a union is read into", () => {
       Other: value,
     });
   });
+
+  it("is found quickly for a record that contains itself twice", () => {
+    // Needs one resolver for each pair of records: the union tries Node before
+    // Other, and Node leads back to the union from both of its fields.
+    const node = (type: SchemaLike): SchemaLike => ({
+      type: "record",
+      name: "Node",
+      fields: [{ name: "left", type }, { name: "right", type }],
+    });
+    const other: SchemaLike = {
+      type: "record",
+      name: "Other",
+      aliases: ["Node"],
+      fields: [],
+    };
+    const value = { left: { Node: { left: null, right: null } }, right: null };
+    assertEquals(
+      resolveSync(
+        node(["null", "Node"]),
+        [other, node(["null", "Other", "Node"])],
+        value,
+      ),
+      { Node: value },
+    );
+  });
 });
