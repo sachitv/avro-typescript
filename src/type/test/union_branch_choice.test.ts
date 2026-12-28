@@ -38,6 +38,16 @@ describe("the branch a union is read into", () => {
     assertEquals(resolveSync("int", ["long", "int"], 7), { int: 7 });
   });
 
+  it("stays int when the reader has long before int", () => {
+    const value = { int: 1 };
+    assertEquals(resolveSync(["int", "long"], ["long", "int"], value), value);
+  });
+
+  it("stays long when the reader has int before long", () => {
+    const value = { long: 1n };
+    assertEquals(resolveSync(["long", "int"], ["int", "long"], value), value);
+  });
+
   it("is the record of the same name, not one with an alias for it", () => {
     const writer: SchemaLike = {
       type: "record",
