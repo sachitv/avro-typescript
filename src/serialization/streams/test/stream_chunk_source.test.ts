@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { StreamChunkSource } from "../stream_chunk_source.ts";
 
@@ -53,6 +53,26 @@ describe("StreamChunkSource", () => {
       assertEquals(chunk, undefined);
 
       await buffer.close();
+    });
+
+    it("refuses an undefined chunk instead of ending there", async () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+          controller.enqueue(undefined);
+          controller.enqueue(new Uint8Array([2]));
+          controller.close();
+        },
+      });
+      const source = new StreamChunkSource(stream);
+
+      assertEquals(await source.readNext(), new Uint8Array([1]));
+      await assertRejects(
+        () => source.readNext(),
+        TypeError,
+        "Expected Uint8Array chunks, got undefined",
+      );
+      await source.close();
     });
   });
 });
