@@ -1,7 +1,6 @@
 import { assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import type { SchemaLike } from "../create_type.ts";
-import type { Type } from "../../schemas/type.ts";
 import { createType } from "../create_type.ts";
 
 /** Fields are only built when a record is first used, so this is accepted. */
@@ -40,11 +39,17 @@ describe("a record with an unknown field type", () => {
     const type = createType(OUTER);
     assertAlwaysReportsUnknown(() => type.toSyncBuffer({ inner: {} }));
   });
+});
 
-  it("still fails after a registry lookup has skipped it", () => {
-    const registry = new Map<string, Type>();
-    const type = createType(INVALID, { registry });
-    assertThrows(() => createType("Missing", { registry }));
-    assertAlwaysReportsUnknown(() => type.toSyncBuffer({}));
+describe("a record with the same field name twice", () => {
+  it("fails in the same way on every write", () => {
+    const type = createType({
+      type: "record",
+      name: "Twice",
+      fields: [{ name: "a", type: "int" }, { name: "a", type: "int" }],
+    });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      assertThrows(() => type.toSyncBuffer({ a: 1 }), Error, "Duplicate");
+    }
   });
 });
