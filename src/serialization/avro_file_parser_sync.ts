@@ -146,9 +146,7 @@ export class SyncAvroFileParser {
 
       for (let i = 0; i < count; i++) {
         reader.assertNotReleased();
-        if (this.#maxItemsPerRecord !== undefined) {
-          recordTap.limitItems(this.#maxItemsPerRecord);
-        }
+        recordTap.limitItems(this.#maxItemsPerRecord);
         yield resolver
           ? resolver.readSync(recordTap)
           : schemaType.readSync(recordTap);

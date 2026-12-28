@@ -7,6 +7,8 @@ import {
   type AvroFileParserOptions,
 } from "../avro_file_parser.ts";
 import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
+import { DirectSyncReadableTap } from "../direct_tap_sync.ts";
+import { createType } from "../../type/create_type.ts";
 import {
   avroString,
   headerBytes,
@@ -103,6 +105,193 @@ async function assertBothRefuse(
   await assertRejects(() => records.next(), RangeError, message);
   assertThrows(() => syncRecords.next(), RangeError, message);
 }
+
+/** Checks that both parsers refuse a record without a limit being set. */
+async function assertBothRefuseByDefault(
+  bytes: Uint8Array,
+  options?: ParserOptions,
+): Promise<void> {
+  const message = "values in array items that take no bytes";
+  await assertRejects(() => collectAsync(bytes, options), RangeError, message);
+  assertThrows(() => collectSync(bytes, options), RangeError, message);
+}
+
+/** Reads a file of null arrays with both parsers, returning their lengths. */
+async function nullArrayLengths(
+  bytes: Uint8Array,
+  options?: ParserOptions,
+): Promise<number[][]> {
+  const lengths = (records: unknown[]) =>
+    records.map((record) => (record as null[]).length);
+  return [
+    lengths(await collectAsync(bytes, options)),
+    lengths(collectSync(bytes, options)),
+  ];
+}
+
+describe("without maxItemsPerRecord", () => {
+  const MILLION = 1_000_000;
+
+  it("reads an array of 10 million nulls", async () => {
+    const bytes = fileBytes(NULL_ARRAY, [nullArrayBytes(10 * MILLION)]);
+    assertEquals(await nullArrayLengths(bytes), [[10 * MILLION], [
+      10 * MILLION,
+    ]]);
+  });
+
+  it("refuses an array of 11 million nulls", async () => {
+    await assertBothRefuseByDefault(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(11 * MILLION)]),
+    );
+  });
+
+  it("adds nulls up over the blocks of an array", async () => {
+    await assertBothRefuseByDefault(
+      fileBytes(NULL_ARRAY, [nullArrayBytes(6 * MILLION, 6 * MILLION)]),
+    );
+  });
+
+  it("starts the count again for each record", async () => {
+    const record = nullArrayBytes(6 * MILLION);
+    assertEquals(
+      await nullArrayLengths(fileBytes(NULL_ARRAY, [record, record])),
+      [
+        [6 * MILLION, 6 * MILLION],
+        [6 * MILLION, 6 * MILLION],
+      ],
+    );
+  });
+
+  /** An array whose items are records of `count` null fields. */
+  const nullRecords = (count: number) => ({
+    type: "array",
+    items: {
+      type: "record",
+      name: "Empty",
+      fields: Array.from({ length: count }, (_, i) => ({
+        name: `f${i}`,
+        type: "null",
+      })),
+    },
+  });
+
+  it("counts a record of nulls as itself and its fields", async () => {
+    // Each makes 20 values, so half a million make 10 million.
+    const schema = nullRecords(19);
+    const atLimit = fileBytes(schema, [nullArrayBytes(MILLION / 2)]);
+    assertEquals(await nullArrayLengths(atLimit), [[MILLION / 2], [
+      MILLION / 2,
+    ]]);
+    await assertBothRefuseByDefault(
+      fileBytes(schema, [nullArrayBytes(MILLION / 2 + 1)]),
+    );
+  });
+
+  it("counts fields that readerSchema adds to an empty record", async () => {
+    const reader = nullRecords(19);
+    for (const field of reader.items.fields) {
+      Object.assign(field, { default: null });
+    }
+    await assertBothRefuseByDefault(
+      fileBytes(nullRecords(0), [nullArrayBytes(MILLION / 2 + 1)]),
+      { readerSchema: reader },
+    );
+  });
+
+  it("does not allow more nulls in a larger file", async () => {
+    const schema = {
+      type: "record",
+      name: "Padded",
+      fields: [
+        { name: "nulls", type: NULL_ARRAY },
+        { name: "padding", type: "bytes" },
+      ],
+    };
+    const padding = new Array(MILLION).fill(0);
+    await assertBothRefuseByDefault(
+      fileBytes(schema, [[
+        ...nullArrayBytes(10 * MILLION + 1),
+        ...varint(padding.length),
+        ...padding,
+      ]]),
+    );
+  });
+
+  it("does not limit records that contain themselves", () => {
+    const type = createType({
+      type: "record",
+      name: "Tree",
+      fields: [
+        { name: "children", type: { type: "array", items: "Tree" } },
+        { name: "nothing", type: "null" },
+      ],
+    });
+    const value = {
+      children: [{ children: [], nothing: null }],
+      nothing: null,
+    };
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+  });
+
+  it("refuses too many nulls in a dropped field", async () => {
+    const field = (name: string, type: unknown) => ({ name, type });
+    const record = (...fields: unknown[]) => ({
+      type: "record",
+      name: "R",
+      fields,
+    });
+    const keep = field("keep", "int");
+    await assertBothRefuseByDefault(
+      fileBytes(record(field("drop", NULL_ARRAY), keep), [
+        [...nullArrayBytes(11 * MILLION), ...varint(7)],
+      ]),
+      { readerSchema: record(keep) },
+    );
+  });
+
+  it("allows more when maxItemsPerRecord does", async () => {
+    const bytes = fileBytes(NULL_ARRAY, [nullArrayBytes(11 * MILLION)]);
+    const options = { maxItemsPerRecord: 11 * MILLION };
+    assertEquals(await nullArrayLengths(bytes, options), [[11 * MILLION], [
+      11 * MILLION,
+    ]]);
+  });
+
+  it("still applies when maxItemsPerRecord is lower", async () => {
+    // Half a million items are allowed, but not the 20 values in each.
+    await assertBothRefuseByDefault(
+      fileBytes(nullRecords(19), [nullArrayBytes(MILLION / 2 + 1)]),
+      { maxItemsPerRecord: MILLION },
+    );
+  });
+
+  it("does not limit nulls in a block that is skipped by its size", () => {
+    // A negative count is followed by the block's size, which is 0 here.
+    const bytes = Uint8Array.from([...varint(-11 * MILLION), 0, 0]);
+    const tap = new DirectSyncReadableTap(bytes);
+    createType(NULL_ARRAY).skipSync(tap);
+    assertEquals(tap.pos, bytes.length);
+  });
+
+  it("refuses too many nulls in fromSyncBuffer", () => {
+    const data = Uint8Array.from(nullArrayBytes(11 * MILLION));
+    assertThrows(
+      () => createType(NULL_ARRAY).fromSyncBuffer(data.buffer),
+      RangeError,
+      "values in array items that take no bytes",
+    );
+  });
+
+  it("does not limit items that take up space", () => {
+    // The count, one byte for each boolean, and the 0 that ends the array.
+    const count = 11 * MILLION;
+    const prefix = varint(count);
+    const data = new Uint8Array(prefix.length + count + 1);
+    data.set(prefix);
+    const type = createType({ type: "array", items: "boolean" });
+    assertEquals((type.fromSyncBuffer(data.buffer) as boolean[]).length, count);
+  });
+});
 
 describe("maxItemsPerRecord", () => {
   it("refuses an array of nulls claiming far more items", async () => {

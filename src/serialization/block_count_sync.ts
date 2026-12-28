@@ -18,11 +18,14 @@ import type { SyncReadableTapLike } from "./tap_sync.ts";
  * @param tap The tap positioned at a block header.
  * @param context Names the count in the RangeError raised when it is outside
  * the safe integer range.
+ * @param emptyValues How many values each item makes out of no bytes. See
+ * {@link SyncReadableTapLike.claimItems}.
  * @returns The number of items in the block; zero marks the end.
  */
 export function readBlockCountSync(
   tap: SyncReadableTapLike,
   context: string,
+  emptyValues = 0,
 ): number {
   let count = tap.readLength(context);
   if (count < 0) {
@@ -30,7 +33,7 @@ export function readBlockCountSync(
     count = -count;
   }
   if (count !== 0) {
-    tap.claimItems(count);
+    tap.claimItems(count, emptyValues);
   }
   return count;
 }
