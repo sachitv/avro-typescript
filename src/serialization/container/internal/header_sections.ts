@@ -25,7 +25,11 @@ import { SYNC_SIZE } from "./sync_marker.ts";
 /** Metadata key that holds the writer schema as JSON. */
 export const SCHEMA_KEY = "avro.schema";
 
-const utf8 = new TextDecoder();
+// Keeps a leading U+FEFF, so that keys which only differ by it stay apart.
+const keyDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+// Drops a byte order mark, which JSON.parse does not accept.
+const schemaDecoder = new TextDecoder();
 
 /**
  * Throws an {@link InvalidHeaderError} with the standard header-error prefix.
@@ -121,7 +125,7 @@ export class MetadataReader {
       const { key, value } = entry;
       // Copied so the header never aliases a buffer the caller may reuse.
       this.#meta.set(
-        utf8.decode(bytes.subarray(key.start, key.end)),
+        keyDecoder.decode(bytes.subarray(key.start, key.end)),
         copyBytes(bytes, value.start, value.end),
       );
       this.#pos = value.end;
@@ -189,7 +193,10 @@ export function readMetadataEntry(
     bytes,
     key.end,
     // Only decoded to name the key in an error message.
-    () => `metadata value "${utf8.decode(bytes.subarray(key.start, key.end))}"`,
+    () =>
+      `metadata value "${
+        keyDecoder.decode(bytes.subarray(key.start, key.end))
+      }"`,
   );
   if (isNeedMore(value)) {
     return value;
@@ -268,7 +275,7 @@ export function parseSchema(meta: ReadonlyMap<string, Uint8Array>): unknown {
     throw new InvalidHeaderError("AVRO schema not found in metadata");
   }
   try {
-    return JSON.parse(utf8.decode(schemaBytes));
+    return JSON.parse(schemaDecoder.decode(schemaBytes));
   } catch (cause) {
     throw new InvalidHeaderError(
       "Invalid AVRO file header: avro.schema is not valid JSON",
