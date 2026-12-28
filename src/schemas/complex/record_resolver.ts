@@ -3,6 +3,7 @@ import type { SyncReadableTapLike } from "../../serialization/tap_sync.ts";
 import { Resolver } from "../resolver.ts";
 import type { RecordField } from "./record_field.ts";
 import type { RecordType } from "./record_type.ts";
+import { setRecordField } from "./set_record_field.ts";
 
 /**
  * Mapping between writer and reader fields during schema evolution.
@@ -65,14 +66,14 @@ export class RecordResolver extends Resolver<Record<string, unknown>> {
         : await mapping.writerField.getType().read(tap);
 
       const readerField = this.#readerFields[mapping.readerIndex];
-      result[readerField.getName()] = value;
+      setRecordField(result, readerField.getName(), value);
       seen[mapping.readerIndex] = true;
     }
 
     for (let i = 0; i < this.#readerFields.length; i++) {
       if (!seen[i]) {
         const field = this.#readerFields[i];
-        result[field.getName()] = field.getDefault();
+        setRecordField(result, field.getName(), field.getDefault());
       }
     }
 
@@ -101,14 +102,14 @@ export class RecordResolver extends Resolver<Record<string, unknown>> {
         : mapping.writerField.getType().readSync(tap);
 
       const readerField = this.#readerFields[mapping.readerIndex];
-      result[readerField.getName()] = value;
+      setRecordField(result, readerField.getName(), value);
       seen[mapping.readerIndex] = true;
     }
 
     for (let i = 0; i < this.#readerFields.length; i++) {
       if (!seen[i]) {
         const field = this.#readerFields[i];
-        result[field.getName()] = field.getDefault();
+        setRecordField(result, field.getName(), field.getDefault());
       }
     }
 

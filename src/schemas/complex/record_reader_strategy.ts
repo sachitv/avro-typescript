@@ -1,3 +1,4 @@
+import { setRecordField } from "./set_record_field.ts";
 import type { SyncReadableTapLike } from "../../serialization/tap_sync.ts";
 import type { ReadableTapLike } from "../../serialization/tap.ts";
 import type { Type } from "../type.ts";
@@ -151,23 +152,6 @@ export interface RecordReaderStrategy {
  */
 function isRecordType(type: Type): boolean {
   return "__AVRO_RECORD_TYPE__" in type.constructor;
-}
-
-function setRecordField(
-  record: Record<string, unknown>,
-  name: string,
-  value: unknown,
-): void {
-  if (name === "__proto__") {
-    Object.defineProperty(record, name, {
-      configurable: true,
-      enumerable: true,
-      value,
-      writable: true,
-    });
-  } else {
-    record[name] = value;
-  }
 }
 
 /**
