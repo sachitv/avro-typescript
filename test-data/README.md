@@ -16,4 +16,8 @@ for convenience when running or validating the repository's test suites.
   them, with 3-byte payloads and in 256-byte blocks with the deflate codec. The
   golden read results pin its exact bytes, and deflate output differs between
   Deno versions, so do not regenerate it.
+- `python-deflate.avro` was written by the Apache Avro Python library 1.12.2. It
+  holds the one string `hello hello hello hello` with the deflate codec, and its
+  block keeps three bytes after the end of the deflate data, as that library
+  writes it.
 - `golden/read_results.json` is written by `deno task golden:update`.

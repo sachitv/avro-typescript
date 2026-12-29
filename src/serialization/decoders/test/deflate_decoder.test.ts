@@ -102,4 +102,85 @@ describe("DeflateDecoder", () => {
 
     await assertRejects(() => decoder.decode(garbageData), Error);
   });
+
+  describe("with bytes after the final block", () => {
+    // As Python's `zlib.compress(data)[2:-1]` makes it: the deflate data, and
+    // three of the four bytes of the checksum of zlib.
+    const compressed = fromHex("13cb48cdc9c9d751482c2bca1743620300655008");
+    const plain = new TextEncoder().encode("\x16hello, avro\x16hello, avro");
+
+    it("ignores them", async () => {
+      assertEquals(await new DeflateDecoder().decode(compressed), plain);
+    });
+
+    it("is not affected by changes to its input while it runs", async () => {
+      const input = compressed.slice();
+      const decoding = new DeflateDecoder().decode(input);
+      input.fill(0);
+
+      assertEquals(await decoding, plain);
+    });
+
+    it("reads only the bytes of a view of a larger buffer", async () => {
+      const larger = new Uint8Array(compressed.length + 8).fill(255);
+      larger.set(compressed, 4);
+
+      assertEquals(
+        await new DeflateDecoder().decode(
+          larger.subarray(4, 4 + compressed.length),
+        ),
+        plain,
+      );
+    });
+  });
+
+  describe("still refuses", () => {
+    // "hello" in a block that is not the final one.
+    const notFinal = "000500faff68656c6c6f";
+    const damaged: Record<string, string> = {
+      "no data": "",
+      "data that is cut": "13cb48cdc9c9",
+      "data without a final block": notFinal,
+      "data without a final block, ending between blocks":
+        `${notFinal}000000ffff`,
+      "a block type that does not exist": "0700",
+      "a stored block with a wrong length": "010500000068656c6c6f",
+      "data with the header of zlib": "789ccb48cdc9c90700062c0215",
+    };
+
+    for (const [name, hex] of Object.entries(damaged)) {
+      it(name, async () => {
+        await assertRejects(
+          () => new DeflateDecoder().decode(fromHex(hex)),
+          TypeError,
+        );
+      });
+    }
+
+    it("with the error of DecompressionStream", async () => {
+      const cut = fromHex("13cb48cdc9c9");
+      const expected = await assertRejects(
+        () =>
+          new Response(
+            new Blob([cut.slice()]).stream().pipeThrough(
+              new DecompressionStream("deflate-raw"),
+            ),
+          ).arrayBuffer(),
+        TypeError,
+      );
+
+      await assertRejects(
+        () => new DeflateDecoder().decode(cut),
+        TypeError,
+        expected.message,
+      );
+    });
+  });
 });
+
+function fromHex(hex: string): Uint8Array {
+  return Uint8Array.from(
+    hex.match(/../g) ?? [],
+    (pair) => parseInt(pair, 16),
+  );
+}

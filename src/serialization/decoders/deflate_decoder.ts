@@ -1,3 +1,4 @@
+import { inflate } from "../internal/inflate.ts";
 import type { Decoder } from "./decoder.ts";
 
 /**
@@ -5,6 +6,9 @@ import type { Decoder } from "./decoder.ts";
  *
  * Uses the 'deflate-raw' format which corresponds to RFC 1951 as specified
  * in the Avro specification (no zlib header or checksum).
+ *
+ * Bytes after the end of the compressed data are ignored: the specification
+ * says nothing about them, but Apache Avro's Python library leaves some there.
  */
 export class DeflateDecoder implements Decoder {
   /**
@@ -19,19 +23,32 @@ export class DeflateDecoder implements Decoder {
       );
     }
 
+    // Copied before the first await, because closing the reader lets others
+    // overwrite the input while this is still running.
+    const input = new Uint8Array(compressedData);
     const stream = new ReadableStream({
       start(controller) {
-        // Copied because closing the reader lets others overwrite the input while
-        // this is still running.
-        controller.enqueue(new Uint8Array(compressedData));
+        controller.enqueue(input);
         controller.close();
       },
     });
+    // Not in the `try`: a runtime that does not know the format says so.
+    const decompressor = new DecompressionStream("deflate-raw");
 
-    const decompressed = await new Response(
-      stream.pipeThrough(new DecompressionStream("deflate-raw")),
-    ).arrayBuffer();
-
-    return new Uint8Array(decompressed);
+    try {
+      const decompressed = await new Response(
+        stream.pipeThrough(decompressor),
+      ).arrayBuffer();
+      return new Uint8Array(decompressed);
+    } catch (error) {
+      // Some runtimes refuse bytes after the final block, which `inflate`
+      // ignores. It refuses all other damage too, and then the error of the
+      // runtime is the one to report.
+      try {
+        return inflate(input);
+      } catch {
+        throw error;
+      }
+    }
   }
 }

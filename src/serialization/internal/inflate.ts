@@ -1,8 +1,9 @@
 /**
  * A synchronous decompressor for the "deflate" format of RFC 1951.
  *
- * Only the synchronous reader uses it. The asynchronous one uses the web
- * standard `DecompressionStream`, which has no synchronous form.
+ * The synchronous reader uses it. The asynchronous one uses the web standard
+ * `DecompressionStream`, which has no synchronous form, and tries this only if
+ * that fails.
  *
  * @module
  */
