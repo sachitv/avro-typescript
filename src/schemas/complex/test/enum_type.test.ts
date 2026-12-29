@@ -360,17 +360,35 @@ describe("EnumType", () => {
       assertEquals(resolver.readSync(new SyncReadableTap(buffer)), "A");
     });
 
-    it("throws when writer symbols are incompatible", () => {
-      const reader = createEnum({
-        name: "Letter",
-        symbols: ["A", "B"],
-      });
-      const writer = createEnum({
-        name: "Letter",
-        symbols: ["A", "C"],
+    // The specification: "if the writer's symbol is not present in the reader's
+    // enum and the reader has a default value, then that value is used,
+    // otherwise an error is signalled." That is about the symbol of a value.
+    describe("when the reader lacks a symbol and has no default", () => {
+      const reader = createEnum({ name: "Letter", symbols: ["A", "B"] });
+      const writer = createEnum({ name: "Letter", symbols: ["C", "A"] });
+      const resolver = reader.createResolver(writer);
+      const message =
+        "Symbol C is not in the reader's enum Letter, which has no default.";
+
+      it("reads the other symbols", async () => {
+        const tap = new Tap(await writer.toBuffer("A"));
+        assertEquals(await resolver.read(tap), "A");
       });
 
-      assertThrows(() => reader.createResolver(writer));
+      it("reads the other symbols synchronously", () => {
+        const tap = new SyncReadableTap(writer.toSyncBuffer("A"));
+        assertEquals(resolver.readSync(tap), "A");
+      });
+
+      it("throws for a value with that symbol", async () => {
+        const tap = new Tap(await writer.toBuffer("C"));
+        await assertRejects(() => resolver.read(tap), Error, message);
+      });
+
+      it("throws for a value with that symbol synchronously", () => {
+        const tap = new SyncReadableTap(writer.toSyncBuffer("C"));
+        assertThrows(() => resolver.readSync(tap), Error, message);
+      });
     });
 
     it("throws when writer name is not acceptable", () => {

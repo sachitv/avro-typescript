@@ -266,67 +266,46 @@ export class EnumType extends NamedType<string> {
       );
     }
 
-    const writerSymbols = writerType.getSymbols();
-    const allSymbolsSupported = writerSymbols.every((symbol) =>
-      this.#indices.has(symbol)
-    );
+    return new EnumResolver(this, writerType);
+  }
+}
 
-    if (allSymbolsSupported) {
-      return new class extends Resolver<string> {
-        #writer: EnumType;
+/**
+ * Reads an enum that was written with other symbols. As the specification says:
+ * "if the writer's symbol is not present in the reader's enum and the reader
+ * has a default value, then that value is used, otherwise an error is
+ * signalled." So only values with such a symbol fail, not the whole schema.
+ */
+class EnumResolver extends Resolver<string> {
+  readonly #reader: EnumType;
+  readonly #writer: EnumType;
+  readonly #symbols: Set<string>;
 
-        constructor(reader: EnumType, writer: EnumType) {
-          super(reader);
-          this.#writer = writer;
-        }
+  constructor(reader: EnumType, writer: EnumType) {
+    super(reader);
+    this.#reader = reader;
+    this.#writer = writer;
+    this.#symbols = new Set(reader.getSymbols());
+  }
 
-        public override async read(tap: ReadableTapLike): Promise<string> {
-          return await this.#writer.read(tap);
-        }
+  public override async read(tap: ReadableTapLike): Promise<string> {
+    return this.#resolve(await this.#writer.read(tap));
+  }
 
-        /**
-         * Reads a symbol via the underlying writer enum synchronously.
-         */
-        public override readSync(tap: SyncReadableTapLike): string {
-          return this.#writer.readSync(tap);
-        }
-      }(this, writerType);
-    } else if (this.#default !== undefined) {
-      return new class extends Resolver<string> {
-        #writer: EnumType;
-        #reader: EnumType;
+  public override readSync(tap: SyncReadableTapLike): string {
+    return this.#resolve(this.#writer.readSync(tap));
+  }
 
-        constructor(reader: EnumType, writer: EnumType) {
-          super(reader);
-          this.#reader = reader;
-          this.#writer = writer;
-        }
-
-        public override async read(tap: ReadableTapLike): Promise<string> {
-          const writerSymbol = await this.#writer.read(tap);
-          if (this.#reader.#indices.has(writerSymbol)) {
-            return writerSymbol;
-          } else {
-            return this.#reader.#default!;
-          }
-        }
-
-        /**
-         * Reads a writer symbol and falls back to the reader default synchronously.
-         */
-        public override readSync(tap: SyncReadableTapLike): string {
-          const writerSymbol = this.#writer.readSync(tap);
-          if (this.#reader.#indices.has(writerSymbol)) {
-            return writerSymbol;
-          } else {
-            return this.#reader.#default!;
-          }
-        }
-      }(this, writerType);
-    } else {
+  #resolve(symbol: string): string {
+    if (this.#symbols.has(symbol)) {
+      return symbol;
+    }
+    const defaultSymbol = this.#reader.getDefault();
+    if (defaultSymbol === undefined) {
       throw new Error(
-        `Schema evolution not supported from writer type: ${writerType.getFullName()} to reader type: ${this.getFullName()}`,
+        `Symbol ${symbol} is not in the reader's enum ${this.#reader.getFullName()}, which has no default.`,
       );
     }
+    return defaultSymbol;
   }
 }
