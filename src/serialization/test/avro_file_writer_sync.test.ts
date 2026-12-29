@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { spy } from "@std/testing/mock";
 import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
@@ -196,6 +196,44 @@ describe("SyncAvroFileWriter", () => {
         Error,
         "Unsupported codec: custom",
       );
+    });
+  });
+
+  describe("schema metadata", () => {
+    it("keeps the sign of a default of -0", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{ name: "f", type: "double", default: -0 }],
+        },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      const schema = new TextDecoder().decode(header.meta.get("avro.schema"));
+      assert(schema.includes('"default":-0.0'), schema);
+    });
+  });
+
+  describe("sparse array defaults", () => {
+    it("writes the holes of an array default as null", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{
+            name: "f",
+            type: { type: "array", items: "null" },
+            default: new Array(2),
+          }],
+        },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      const schema = new TextDecoder().decode(header.meta.get("avro.schema"));
+      assertEquals(JSON.parse(schema).fields[0].default, [null, null]);
     });
   });
 
