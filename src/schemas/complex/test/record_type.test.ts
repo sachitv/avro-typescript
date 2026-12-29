@@ -2339,3 +2339,45 @@ describe("RecordType defaults", () => {
     assertEquals(type.defaultFromJSON([1]), [1]);
   });
 });
+
+describe("RecordType.createResolver with clashing field aliases", () => {
+  const field = (name: string, ...aliases: string[]): FieldSpec => ({
+    name,
+    type: new IntType(),
+    aliases,
+  });
+  const writer = createRecord({ name: "R", fields: [field("a"), field("b")] });
+
+  it("refuses an alias that is the name of another field", () => {
+    const reader = createRecord({
+      name: "R",
+      fields: [field("a"), field("c", "a")],
+    });
+    assertThrows(
+      () => reader.createResolver(writer),
+      Error,
+      "Alias a of field c in R is also a name or an alias of field a.",
+    );
+  });
+
+  it("refuses an alias that is an alias of another field", () => {
+    const reader = createRecord({
+      name: "R",
+      fields: [field("c", "a"), field("d", "a")],
+    });
+    assertThrows(
+      () => reader.createResolver(writer),
+      Error,
+      "Alias a of field d in R is also a name or an alias of field c.",
+    );
+  });
+
+  it("accepts aliases that do not clash", () => {
+    const reader = createRecord({
+      name: "R",
+      fields: [field("a", "a"), field("c", "b")],
+    });
+    const tap = new SyncReadableTap(writer.toSyncBuffer({ a: 1, b: 2 }));
+    assertEquals(reader.createResolver(writer).readSync(tap), { a: 1, c: 2 });
+  });
+});
