@@ -408,3 +408,31 @@ describe("FloatType defaults", () => {
     );
   });
 });
+
+describe("FloatType.createResolver rounding", () => {
+  const type = new FloatType();
+
+  it("rounds an int to 32 bits", async () => {
+    const writer = new IntType();
+    const tap = new Tap(await writer.toBuffer(16777217));
+    assertEquals(await type.createResolver(writer).read(tap), 16777216);
+  });
+
+  it("rounds an int to 32 bits synchronously", () => {
+    const writer = new IntType();
+    const tap = new SyncReadableTap(writer.toSyncBuffer(16777217));
+    assertEquals(type.createResolver(writer).readSync(tap), 16777216);
+  });
+
+  it("rounds a long to 32 bits", async () => {
+    const writer = new LongType();
+    const tap = new Tap(await writer.toBuffer(16777217n));
+    assertEquals(await type.createResolver(writer).read(tap), 16777216);
+  });
+
+  it("rounds a long to 32 bits synchronously", () => {
+    const writer = new LongType();
+    const tap = new SyncReadableTap(writer.toSyncBuffer(16777217n));
+    assertEquals(type.createResolver(writer).readSync(tap), 16777216);
+  });
+});
