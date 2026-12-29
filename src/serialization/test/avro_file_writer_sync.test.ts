@@ -473,16 +473,6 @@ describe("SyncAvroFileWriter", () => {
         new TextDecoder().decode(headerObj.meta.get("note")),
         "object-meta",
       );
-
-      assertThrows(
-        () =>
-          new SyncAvroFileWriter(createWritableBuffer(), {
-            schema: SIMPLE_SCHEMA,
-            metadata: { "": "oops" },
-          }),
-        Error,
-        "non-empty",
-      );
       assertThrows(
         () =>
           new SyncAvroFileWriter(createWritableBuffer(), {
@@ -491,6 +481,32 @@ describe("SyncAvroFileWriter", () => {
           }),
         Error,
         "reserved",
+      );
+    });
+
+    it("accepts an empty metadata key", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        metadata: { "": "empty key" },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      assertEquals(
+        header.meta.get(""),
+        new TextEncoder().encode("empty key"),
+      );
+    });
+
+    it("rejects a metadata key that is not a string", () => {
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            metadata: new Map([[1 as unknown as string, new Uint8Array()]]),
+          }),
+        Error,
+        "Metadata keys must be strings.",
       );
     });
 

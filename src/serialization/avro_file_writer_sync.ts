@@ -267,8 +267,9 @@ export class SyncAvroFileWriter {
   }
 
   #assertMetadataKey(key: string): void {
-    if (typeof key !== "string" || key.length === 0) {
-      throw new Error("Metadata keys must be non-empty strings.");
+    // The metadata is an Avro map, and "" is a valid map key.
+    if (typeof key !== "string") {
+      throw new Error("Metadata keys must be strings.");
     }
     if (RESERVED_METADATA_KEYS.has(key)) {
       throw new Error(

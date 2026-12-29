@@ -289,16 +289,28 @@ describe("AvroFileWriter", () => {
       );
     });
 
-    it("rejects invalid metadata keys", () => {
+    it("accepts an empty metadata key", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        metadata: { "": "empty key" },
+      });
+      await writer.close();
+
+      const header = await createParser(buffer).getHeader();
+      assertEquals(header.meta.get(""), encodeString("empty key"));
+    });
+
+    it("rejects a metadata key that is not a string", () => {
       const buffer = new CollectingWritableBuffer();
       assertThrows(
         () =>
           new AvroFileWriter(buffer, {
             schema: SIMPLE_SCHEMA,
-            metadata: { "": "empty key" },
+            metadata: new Map([[1 as unknown as string, new Uint8Array()]]),
           }),
         Error,
-        "Metadata keys must be non-empty strings.",
+        "Metadata keys must be strings.",
       );
     });
   });
