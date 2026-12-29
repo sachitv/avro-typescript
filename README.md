@@ -150,6 +150,12 @@ A number that is too large for 32 bits, such as `1e300`, becomes `Infinity`.
 Round a number with `Math.fround()` to get the value that will be read back, or
 use a `double` to keep all 64 bits.
 
+### A default of -0
+
+The file writers write a `float` or `double` default of -0 as `-0.0` in the
+schema of the file. `JSON.stringify(type.toJSON())` writes it as `0`, so schema
+text that you make this way loses the sign.
+
 ## Reading Avro Files
 
 `AvroReader` exposes four factory helpers that cater to the most common data

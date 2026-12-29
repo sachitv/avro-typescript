@@ -79,6 +79,25 @@ describe("RecordField", () => {
       );
     });
 
+    it("has no default if it is undefined", () => {
+      const type = new IntType();
+      const field = new RecordField({ name: "f", type, default: undefined });
+      assertEquals(field.hasDefault(), false);
+    });
+
+    it("rejects field aliases that are not an array", () => {
+      assertThrows(
+        () =>
+          new RecordField({
+            name: "f",
+            type: new IntType(),
+            aliases: "old" as unknown as string[],
+          }),
+        Error,
+        "Invalid record field aliases: old",
+      );
+    });
+
     it("accepts any string as an alias", () => {
       const aliases = ["123-old name", "a.b", ""];
       const field = new RecordField({
@@ -219,6 +238,15 @@ describe("RecordField", () => {
       const default1 = field.getDefault();
       const default2 = field.getDefault();
       assertEquals(default1, default2);
+    });
+
+    it("throws when the type refuses the default", () => {
+      const field = new RecordField({
+        name: "id",
+        type: new IntType(),
+        default: "a",
+      });
+      assertThrows(() => field.getDefault(), Error, "Invalid value: 'a'");
     });
 
     it("throws when field has no default", () => {

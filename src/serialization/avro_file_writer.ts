@@ -9,6 +9,7 @@ import { NullEncoder } from "./encoders/null_encoder.ts";
 import { encode as encodeString } from "./text_encoding.ts";
 import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
 import { ValidationError } from "../schemas/error.ts";
+import { schemaText } from "../schemas/schema_text.ts";
 
 /**
  * Default block size in bytes for Avro data blocks.
@@ -114,7 +115,7 @@ export class AvroFileWriter {
     this.#metadata = this.#buildMetadata(options.metadata);
     this.#metadata.set(
       "avro.schema",
-      encodeString(JSON.stringify(this.#schemaType.toJSON())),
+      encodeString(schemaText(this.#schemaType.toJSON())),
     );
     if (this.#codec !== "null") {
       this.#metadata.set("avro.codec", encodeString(this.#codec));
@@ -284,8 +285,9 @@ export class AvroFileWriter {
    * @throws Error if the key is invalid or reserved.
    */
   #assertMetadataKey(key: string): void {
-    if (typeof key !== "string" || key.length === 0) {
-      throw new Error("Metadata keys must be non-empty strings.");
+    // The metadata is an Avro map, and "" is a valid map key.
+    if (typeof key !== "string") {
+      throw new Error("Metadata keys must be strings.");
     }
     // The specification: 'All metadata properties that start with "avro." are
     // reserved.'

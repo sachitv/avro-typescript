@@ -747,3 +747,20 @@ describe("FixedType defaults", () => {
     );
   });
 });
+
+describe("FixedType default strings", () => {
+  it("refuses a code point above 255", () => {
+    assertThrows(
+      () => createFixedType("F", 2).cloneFromValue("a\u0100"),
+      Error,
+      "Invalid fixed string: only the code points 0-255 stand for a byte.",
+    );
+  });
+
+  it("reads the code point 255 as a byte", () => {
+    assertEquals(
+      createFixedType("F", 2).cloneFromValue("a\u00ff"),
+      new Uint8Array([97, 255]),
+    );
+  });
+});

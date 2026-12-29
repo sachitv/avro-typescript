@@ -1345,16 +1345,14 @@ describe("UnionType.schemaJSON", () => {
 describe("UnionType defaults", () => {
   const timestamp = { type: "long", logicalType: "timestamp-millis" };
 
-  it("writes null, and other values wrapped in their branch", () => {
+  it("writes the value of a branch without its name", () => {
     assertEquals(createType(["null", "long"]).defaultToJSON(null), null);
-    assertEquals(createType(["long", "null"]).defaultToJSON({ long: 5n }), {
-      long: 5,
-    });
+    assertEquals(createType(["long", "null"]).defaultToJSON({ long: 5n }), 5);
     assertEquals(
       createType(["null", { type: "map", values: "long" }]).defaultToJSON({
         map: new Map([["k", 1n]]),
       }),
-      { map: { k: 1 } },
+      { k: 1 },
     );
     assertEquals(
       createType([
@@ -1366,11 +1364,11 @@ describe("UnionType defaults", () => {
           fields: [{ name: "n", type: "long" }],
         },
       ]).defaultToJSON({ "a.b.In": { n: 2n } }),
-      { "a.b.In": { n: 2 } },
+      { n: 2 },
     );
     assertEquals(
       createType(["null", timestamp]).defaultToJSON({ long: new Date(7) }),
-      { long: 7 },
+      7,
     );
   });
 
@@ -1381,10 +1379,10 @@ describe("UnionType defaults", () => {
     );
   });
 
-  it("leaves a default that is not branch-wrapped for cloneFromValue", () => {
+  it("leaves a default that matches no branch for cloneFromValue", () => {
     const type = createType(["null", timestamp]);
     assertEquals(type.defaultFromJSON(null), null);
-    assertEquals(type.defaultFromJSON(5), 5);
+    assertEquals(type.defaultFromJSON("abc"), "abc");
     assertEquals(type.defaultFromJSON({ int: 1 }), { int: 1 });
     assertEquals(type.defaultFromJSON({ a: 1, b: 2 }), { a: 1, b: 2 });
   });

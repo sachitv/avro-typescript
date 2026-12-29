@@ -33,6 +33,7 @@
 
 import type { NamedType } from "./complex/named_type.ts";
 import { safeStringify } from "./json.ts";
+import { schemaText } from "./schema_text.ts";
 import type { JSONType, Type } from "./type.ts";
 
 /** What a name written in the schema stands for. */
@@ -172,14 +173,21 @@ export function sameSchema(a: Type, b: Type, scope: SchemaJSONScope): boolean {
 
 /** Compares object properties without changing schema output or array order. */
 function comparisonJSON(schema: JSONType): string {
-  return JSON.stringify(
-    schema,
-    (_key, value) =>
-      value !== null && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(
-          Object.keys(value).sort().map((key) => [key, value[key]]),
-        )
-        : value,
+  // Reading the text back leaves only plain JSON values, also where a custom
+  // type put another object, such as a Date, in its schema.
+  return schemaText(sortKeys(JSON.parse(schemaText(schema))));
+}
+
+/** Copies schema JSON with the properties of every object in one order. */
+function sortKeys(json: JSONType): JSONType {
+  if (Array.isArray(json)) {
+    return json.map(sortKeys);
+  }
+  if (typeof json !== "object" || json === null) {
+    return json;
+  }
+  return Object.fromEntries(
+    Object.keys(json).sort().map((key) => [key, sortKeys(json[key])]),
   );
 }
 

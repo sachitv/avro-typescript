@@ -718,6 +718,11 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       );
       this.#fields.push(field);
     });
+
+    // Only now that all fields are known, as a default can contain this record.
+    for (const getDefault of this.#fieldDefaultGetters) {
+      getDefault?.();
+    }
   }
 
   #getOrderValue(order: RecordFieldOrder): number {
