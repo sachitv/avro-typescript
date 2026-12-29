@@ -460,7 +460,7 @@ function createRecordType(
     );
   }
 
-  const aliases = toStringArray(schema.aliases);
+  const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
     namespace: extractNamespace(schema, context.namespace),
@@ -503,7 +503,10 @@ function createRecordType(
         childContext,
       );
 
-      const fieldAliases = toStringArray((field as SchemaObject).aliases);
+      const fieldAliases = parseAliases(
+        fieldName,
+        (field as SchemaObject).aliases,
+      );
       const order = (field as SchemaObject).order;
       const fieldParams: RecordFieldParams = {
         name: fieldName,
@@ -567,7 +570,7 @@ function createEnumType(
     );
   }
 
-  const aliases = toStringArray(schema.aliases);
+  const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
     namespace: extractNamespace(schema, context.namespace),
@@ -614,7 +617,7 @@ function createFixedType(
     );
   }
 
-  const aliases = toStringArray(schema.aliases);
+  const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
     namespace: extractNamespace(schema, context.namespace),
@@ -731,11 +734,25 @@ function isRecordTypeName(
   return value === "record" || value === "error" || value === "request";
 }
 
-function toStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
+/**
+ * Reads the aliases of a named type or a field. The specification calls them
+ * "a JSON array of strings", so anything else is an error.
+ */
+function parseAliases(name: string, aliases: unknown): string[] {
+  if (aliases === undefined) {
     return [];
   }
-  return value.filter((entry) => typeof entry === "string") as string[];
+  if (
+    !Array.isArray(aliases) ||
+    !aliases.every((alias) => typeof alias === "string")
+  ) {
+    throw new Error(
+      `The aliases of ${name} must be an array of strings: ${
+        safeStringify(aliases)
+      }`,
+    );
+  }
+  return aliases;
 }
 
 function extractNamespace(
