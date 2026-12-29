@@ -1410,3 +1410,36 @@ describe("UnionType branches whose schema JSON cannot be written", () => {
     );
   });
 });
+
+describe("UnionType.createResolver for a logical type", () => {
+  const date = createType({ type: "int", logicalType: "date" });
+  const read = (reader: UnionType, writer: Type, value: unknown) =>
+    reader.createResolver(writer).readSync(
+      new SyncReadableTap(writer.toSyncBuffer(value)),
+    );
+
+  it("tries the same logical type before an earlier plain type", () => {
+    const reader = new UnionType({ types: [new LongType(), date] });
+    assertEquals(read(reader, date, 7), { int: 7 });
+  });
+
+  it("uses the first plain type without the same logical type", () => {
+    const reader = new UnionType({ types: [new LongType(), new FloatType()] });
+    assertEquals(read(reader, date, 7), { long: 7n });
+  });
+
+  it("keeps the order for a plain type", () => {
+    const reader = new UnionType({ types: [new LongType(), date] });
+    assertEquals(read(reader, new IntType(), 7), { long: 7n });
+  });
+
+  it("refuses a different logical type", () => {
+    const time = createType({ type: "int", logicalType: "time-millis" });
+    const reader = new UnionType({ types: [new NullType(), time] });
+    assertThrows(
+      () => reader.createResolver(date),
+      Error,
+      "Schema evolution not supported",
+    );
+  });
+});

@@ -1,3 +1,4 @@
+import { isWriterLogicalType } from "./logical/writer_logical_type.ts";
 import type { ReadableTapLike } from "../serialization/tap.ts";
 import type { SyncReadableTapLike } from "../serialization/tap_sync.ts";
 import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
@@ -74,6 +75,10 @@ export abstract class BaseType<T = unknown> extends Type<T> {
   ): Resolver {
     if (isWriterUnion(writerType)) {
       return createWriterUnionResolver(this, writerType, resolvers);
+    }
+    if (isWriterLogicalType(writerType)) {
+      // The data is the same as without the logical type.
+      return this.createResolver(writerType.getUnderlyingType(), resolvers);
     }
     if (this.constructor === writerType.constructor) {
       return new class extends Resolver {

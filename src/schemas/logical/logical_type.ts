@@ -28,6 +28,9 @@ import { type ErrorHook, throwInvalidError } from "../error.ts";
  * while exposing a richer TypeScript representation.
  */
 export abstract class LogicalType<TValue, TUnderlying> extends Type<TValue> {
+  /** Marks logical types for modules that cannot import this one. */
+  static readonly __AVRO_LOGICAL_TYPE__ = true;
+
   /** The underlying type that this logical type wraps. */
   protected readonly underlyingType: Type<TUnderlying>;
 
