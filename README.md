@@ -19,6 +19,7 @@ multiple JavaScript runtimes.
 - [Goals](#goals)
 - [Development](#development)
 - [Working with Avro Types and Streaming IO](#working-with-avro-types-and-streaming-io)
+- [Differences from the Avro Specification](#differences-from-the-avro-specification)
 - [Avro Protocol Wire Format Support](#avro-protocol-wire-format-support)
 
 ## Installation
@@ -317,6 +318,38 @@ function readValues(type: Type, data: Uint8Array, count: number): unknown[] {
   const tap = new SyncReadableTap(new Uint8Array(data).buffer);
   return Array.from({ length: count }, () => type.readSync(tap));
 }
+```
+
+# Differences from the Avro Specification
+
+This library follows the text of the
+[Avro specification](https://avro.apache.org/docs/1.12.0/specification/), except
+where this section says otherwise.
+
+## Named types are matched by their full name
+
+When data is read with another schema, the specification matches records, enums
+and fixed types by their unqualified name, so `a.User` can be read as `b.User`.
+This library compares the full name, namespace included, and refuses that. Two
+types that only share a short name are often not the same type, and in a union
+such as `["b.User", "a.User"]` a value could silently end up in the wrong one.
+
+To read data after a namespace has changed, give the reader's type the old full
+name as an alias:
+
+```typescript
+import { createType } from "jsr:@sachitv/avro-typescript";
+
+const fields = [{ name: "id", type: "int" }];
+const writer = createType({ type: "record", name: "a.User", fields });
+const reader = createType({
+  type: "record",
+  name: "b.User",
+  aliases: ["a.User"],
+  fields,
+});
+
+const resolver = reader.createResolver(writer);
 ```
 
 # Avro Protocol Wire Format Support
