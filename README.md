@@ -390,14 +390,18 @@ In a union, a decimal, UUID or duration on a `fixed` has the full name of the
 and as Avro's Java and C++ libraries do. This library goes further than those in
 two cases:
 
-- When writing, the key `fixed` is still accepted if only one branch can be
-  meant, as earlier versions of this library used it.
+- In values and defaults that you pass in, the key `fixed` is still accepted if
+  only one branch can be meant, as earlier versions of this library used it.
+  Values that are read have the full name, except in the next case.
 - A `fixed` may itself be named `map` or `array`. The specification permits such
   names: they are "always unambiguous for binary serialization". If the union
   also has a map or an array, both would have the same key, so the logical type
   on the `fixed` has the key `fixed` there. Avro's Java and C++ libraries refuse
   such a union, so give the `fixed` a namespace, such as `shop.map`, in files
   that they have to read.
+
+  The same goes for a logical type of your own on a record or an enum with such
+  a name: next to a map or an array, its key is `record` or `enum`.
 
 # Avro Protocol Wire Format Support
 
