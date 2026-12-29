@@ -644,6 +644,24 @@ describe("FixedType", () => {
       assertEquals(fixedType.matchesName("org.example.types.Unknown"), false);
     });
 
+    it("resolves a writer's name that is an alias of the reader", () => {
+      const reader = createFixedType("New", 2, undefined, ["Old"]);
+      const writer = createFixedType("Old", 2);
+      const bytes = new Uint8Array([1, 2]);
+      const tap = new SyncReadableTap(writer.toSyncBuffer(bytes));
+      assertEquals(reader.createResolver(writer).readSync(tap), bytes);
+    });
+
+    it("does not use the aliases of the writer", () => {
+      const reader = createFixedType("Old", 2);
+      const writer = createFixedType("New", 2, undefined, ["Old"]);
+      assertThrows(
+        () => reader.createResolver(writer),
+        Error,
+        "Schema evolution not supported from writer type: New to reader type: Old",
+      );
+    });
+
     it("falls back to base resolver for non-FixedType", () => {
       const fixedType = createFixedType("MD5", 16, "org.example.types");
 

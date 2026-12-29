@@ -243,21 +243,10 @@ export class FixedType extends NamedType<Uint8Array> {
       return super.createResolver(writerType);
     }
 
-    const acceptableNames = new Set<string>([
-      this.getFullName(),
-      ...this.getAliases(),
-    ]);
-
-    const writerNames = new Set<string>([
-      writerType.getFullName(),
-      ...writerType.getAliases(),
-    ]);
-
-    const hasCompatibleName = Array.from(writerNames).some((name) =>
-      acceptableNames.has(name)
-    );
-
-    if (!hasCompatibleName) {
+    // Only the aliases of the reader count, not those of the writer. The
+    // specification: "Aliases function by re-writing the writer's schema using
+    // aliases from the reader's schema."
+    if (!this.matchesName(writerType.getFullName())) {
       throw new Error(
         `Schema evolution not supported from writer type: ${writerType.getFullName()} to reader type: ${this.getFullName()}`,
       );
