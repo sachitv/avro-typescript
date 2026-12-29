@@ -43,7 +43,8 @@ export class DeflateDecoder implements Decoder {
     } catch (error) {
       // Some runtimes refuse bytes after the final block, which `inflate`
       // ignores. It refuses all other damage too, and then the error of the
-      // runtime is the one to report.
+      // runtime is the one to report. This decompresses the block a second time,
+      // which only blocks with such bytes and damaged blocks need.
       try {
         return inflate(input);
       } catch {

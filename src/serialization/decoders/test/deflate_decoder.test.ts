@@ -113,6 +113,21 @@ describe("DeflateDecoder", () => {
       assertEquals(await new DeflateDecoder().decode(compressed), plain);
     });
 
+    const deflated = compressed.subarray(0, -3);
+    for (const count of [1, 2, 3, 4, 20]) {
+      it(`ignores ${count} of them`, async () => {
+        const input = new Uint8Array(deflated.length + count).fill(255);
+        input.set(deflated);
+
+        assertEquals(await new DeflateDecoder().decode(input), plain);
+      });
+    }
+
+    it("ignores a second deflate stream", async () => {
+      const input = Uint8Array.of(...deflated, ...deflated);
+      assertEquals(await new DeflateDecoder().decode(input), plain);
+    });
+
     it("is not affected by changes to its input while it runs", async () => {
       const input = compressed.slice();
       const decoding = new DeflateDecoder().decode(input);
