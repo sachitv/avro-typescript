@@ -19,19 +19,21 @@ export function longToFloat32(value: bigint): number {
 }
 
 /**
- * Returns the shortest number to write in JSON that rounds to a 32-bit float,
- * so `0.1` instead of `0.10000000149011612`. Integers are kept as they are.
+ * Returns a short number to write in JSON that rounds to a 32-bit float, so
+ * `0.1` instead of `0.10000000149011612`.
+ *
+ * A float keeps six digits of any number, so a number with up to six comes back
+ * as it was: `1e11` is not written as `99999997952`. An integer that needs more
+ * is written in full, as in `2147483648`.
  */
 export function shortenFloat32(value: number): number {
-  if (Number.isSafeInteger(value)) {
-    return value;
-  }
   // Nine digits are always enough for a 32-bit float.
-  for (let digits = 1; digits < 9; digits++) {
+  const maxDigits = Number.isSafeInteger(value) ? 6 : 9;
+  for (let digits = 1; digits <= maxDigits; digits++) {
     const shorter = Number(value.toPrecision(digits));
-    if (Math.fround(shorter) === value) {
+    if (Object.is(Math.fround(shorter), value)) {
       return shorter;
     }
   }
-  return Number(value.toPrecision(9));
+  return value;
 }

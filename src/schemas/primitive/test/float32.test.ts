@@ -37,11 +37,14 @@ describe("longToFloat32", () => {
 describe("shortenFloat32", () => {
   const cases: [string, number, number][] = [
     ["a short fraction", 0.1, 0.1],
-    ["a fraction that needs nine digits", 8589973504.5, 8589973504],
+    ["a fraction that needs nine digits", 10.0029955, 10.0029955],
     ["a very small number", 1e-45, 1e-45],
     ["a very large number", 1e20, 1e20],
     ["a negative fraction", -2.7, -2.7],
-    ["an integer", 2147483648, 2147483648],
+    ["a large integer with one digit", 1e11, 1e11],
+    ["a negative large integer", -1e15, -1e15],
+    ["a large integer with six digits", 123456e8, 123456e8],
+    ["an integer that needs more than six digits", 2147483648, 2147483648],
     ["zero", 0, 0],
     ["negative zero", -0, -0],
   ];
