@@ -1,3 +1,4 @@
+import { compareCodePoints } from "./compare_code_points.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
@@ -54,10 +55,12 @@ export class StringType extends PrimitiveType<string> {
   }
 
   /**
-   * Compares two string values.
+   * Compares two string values by Unicode code point, as the specification
+   * says. Binary data is in the same order, except for strings with half a
+   * surrogate pair, which UTF-8 cannot represent.
    */
   public override compare(val1: string, val2: string): number {
-    return val1 < val2 ? -1 : val1 > val2 ? 1 : 0;
+    return compareCodePoints(val1, val2);
   }
 
   /**
