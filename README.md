@@ -119,6 +119,60 @@ const type = createType(schema, { namespace: "example" });
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
 
+### A record needs all its fields when it is written
+
+A field with a default can be left out of older data, but not out of a record
+that you write. The specification: "The presence of a default value does not
+make the field optional at encoding time." Writing such a record is an error,
+and `isValid()` returns `false` for it. `cloneFromValue()` makes a copy in which
+the missing fields have their defaults:
+
+```typescript
+import { createType } from "jsr:@sachitv/avro-typescript";
+
+const type = createType({
+  type: "record",
+  name: "User",
+  fields: [
+    { name: "id", type: "int" },
+    { name: "role", type: "string", default: "guest" },
+  ],
+});
+const user = { id: 1 };
+
+// type.toSyncBuffer(user) throws a ValidationError.
+type.toSyncBuffer(type.cloneFromValue(user)); // role is "guest"
+```
+
+Only the object's own properties count. A value that it inherits, such as a
+getter of its class, is an error too, also in `cloneFromValue()`. Copy it to a
+property of the object first.
+
+### The default of a record can leave out fields
+
+A schema can give a default for a field that holds a record. Fields of that
+record that have a default of their own can be left out of it:
+
+```json
+{
+  "name": "position",
+  "type": {
+    "type": "record",
+    "name": "Position",
+    "fields": [
+      { "name": "x", "type": "int" },
+      { "name": "y", "type": "int", "default": 0 }
+    ]
+  },
+  "default": { "x": 1 }
+}
+```
+
+The default is `{ x: 1, y: 0 }`. The specification does not say if this is
+allowed. Avro's Java library accepts it and its C++ library refuses the schema.
+This library does what Java does. It writes the whole default, `{"x":1,"y":0}`,
+in the schemas of its files, which C++ accepts as well.
+
 ### `float` values are rounded to 32 bits
 
 An Avro `float` has 32 bits, but every JavaScript `number` has 64. The library

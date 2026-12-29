@@ -21,7 +21,7 @@ describe("RecordResolver", () => {
       });
 
       const resolver = record.createResolver(record);
-      const buffer = await record.toBuffer({ id: 1 });
+      const buffer = await record.toBuffer({ id: 1, note: "same-instance" });
       const tap = new Tap(buffer);
       assertEquals(await resolver.read(tap), {
         id: 1,

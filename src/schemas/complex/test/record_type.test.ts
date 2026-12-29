@@ -41,12 +41,14 @@ function createRecord(params: {
   namespace?: string;
   aliases?: string[];
   fields: FieldSpec[];
+  validate?: boolean;
 }): RecordType {
-  const { fields, ...names } = params;
+  const { fields, validate, ...names } = params;
   const resolved = resolveNames(names);
   return new RecordType({
     ...resolved,
     fields,
+    validate,
   });
 }
 
@@ -210,7 +212,7 @@ describe("RecordType", () => {
       });
 
       assert(type.check({ id: 1, name: "Ann" }));
-      assert(type.check({ id: 2 }));
+      assert(!type.check({ id: 2 }));
       assert(!type.check({ name: "Ann" }));
 
       // We want to verify that the error is reported in the errorHook.
@@ -360,7 +362,7 @@ describe("RecordType", () => {
   });
 
   describe("Serialization", () => {
-    it("serializes and deserializes records with defaults", async () => {
+    it("serializes and deserializes clones filled in with defaults", async () => {
       const type = createRecord({
         name: "example.Person",
         fields: [
@@ -369,7 +371,7 @@ describe("RecordType", () => {
         ],
       });
 
-      const buffer = await type.toBuffer({ id: 5 });
+      const buffer = await type.toBuffer(type.cloneFromValue({ id: 5 }));
       const tap = new Tap(buffer);
       const decoded = await type.read(tap);
       assertEquals(decoded, { id: 5, name: "unknown" });
@@ -378,7 +380,7 @@ describe("RecordType", () => {
       assertEquals(roundTrip, { id: 5, name: "unknown" });
     });
 
-    it("writes records with default values for missing fields", async () => {
+    it("refuses to write a missing field that has a default", async () => {
       const type = createRecord({
         name: "example.Person",
         fields: [
@@ -387,14 +389,11 @@ describe("RecordType", () => {
         ],
       });
 
-      const buffer = new ArrayBuffer(16);
-      const tap = new Tap(buffer);
-      await type.write(tap, { id: 42 }); // name is missing but has default
-
-      // Verify the written data can be read back correctly
-      const readTap = new Tap(buffer);
-      const decoded = await type.read(readTap);
-      assertEquals(decoded, { id: 42, name: "unknown" });
+      const error = await assertRejects(
+        () => type.write(new Tap(new ArrayBuffer(16)), { id: 42 }),
+        ValidationError,
+      );
+      assertEquals(error.path, ["name"]);
     });
 
     it("throws when missing required field during write for non-nested records", async () => {
@@ -576,10 +575,10 @@ describe("RecordType", () => {
       ],
     } as const;
 
-    it("applies empty-map default and round-trips", async () => {
+    it("clones an empty-map default and round-trips it", async () => {
       const type = createType(schema);
 
-      const buffer = await type.toBuffer({});
+      const buffer = await type.toBuffer(type.cloneFromValue({}));
       const decoded = await type.fromBuffer(buffer) as {
         items: Map<string, unknown>;
       };
@@ -606,6 +605,19 @@ describe("RecordType", () => {
   });
 
   describe("clone", () => {
+    it("refuses to clone a value with an inherited field", () => {
+      const type = createRecord({
+        name: "example.Person",
+        fields: [{ name: "id", type: new IntType(), default: 9 }],
+      });
+
+      assertThrows(
+        () => type.cloneFromValue(Object.create({ id: 1 })),
+        Error,
+        "Record field id is inherited. Set it on the value itself.",
+      );
+    });
+
     it("clones records and supplies defaults", () => {
       const type = createRecord({
         name: "example.Person",
@@ -881,7 +893,7 @@ describe("RecordType", () => {
       });
 
       const resolver = record.createResolver(record);
-      const buffer = await record.toBuffer({ id: 1 });
+      const buffer = await record.toBuffer({ id: 1, note: "same-instance" });
       const tap = new Tap(buffer);
       assertEquals(await resolver.read(tap), {
         id: 1,
@@ -1405,8 +1417,8 @@ describe("RecordType", () => {
       );
     });
 
-    it("applies defaults when writing sync data", () => {
-      const defaultType = createRecord({
+    it("refuses to write a missing field that has a default synchronously", () => {
+      const type = createRecord({
         name: "example.DefaultSync",
         fields: [
           { name: "id", type: new IntType() },
@@ -1414,22 +1426,12 @@ describe("RecordType", () => {
         ],
       });
 
-      const recordValue = { id: 9 };
-      const buffer = new ArrayBuffer(64);
-      const writeTap = new SyncWritableTap(buffer);
-      defaultType.writeSync(writeTap, recordValue);
-      const readTap = new SyncReadableTap(buffer);
-
-      assertEquals(
-        defaultType.readSync(readTap),
-        { id: 9, rating: 7 },
+      const error = assertThrows(
+        () =>
+          type.writeSync(new SyncWritableTap(new ArrayBuffer(64)), { id: 9 }),
+        ValidationError,
       );
-
-      const syncBuffer = defaultType.toSyncBuffer(recordValue);
-      assertEquals(defaultType.fromSyncBuffer(syncBuffer), {
-        id: 9,
-        rating: 7,
-      });
+      assertEquals(error.path, ["rating"]);
     });
 
     it("throws when missing required field during writeSync", () => {
@@ -1806,10 +1808,9 @@ describe("RecordType", () => {
       assertEquals(syncDecoded, value);
     });
 
-    it("applies defaults in unchecked mode without throwing", async () => {
-      const names = resolveNames({ name: "example.DefaultsUnchecked" });
-      const type = new RecordType({
-        ...names,
+    it("refuses a missing field with a default in unchecked mode", () => {
+      const type = createRecord({
+        name: "example.DefaultsUnchecked",
         fields: [
           { name: "id", type: new IntType() },
           { name: "score", type: new IntType(), default: 0 },
@@ -1817,16 +1818,11 @@ describe("RecordType", () => {
         validate: false,
       });
 
-      // Missing 'score' field - should use default
-      const value = { id: 10 };
-
-      const asyncBuffer = await type.toBuffer(value);
-      const asyncDecoded = await type.fromBuffer(asyncBuffer);
-      assertEquals(asyncDecoded, { id: 10, score: 0 });
-
-      const syncBuffer = type.toSyncBuffer(value);
-      const syncDecoded = type.fromSyncBuffer(syncBuffer);
-      assertEquals(syncDecoded, { id: 10, score: 0 });
+      const error = assertThrows(
+        () => type.toSyncBuffer({ id: 10 }),
+        ValidationError,
+      );
+      assertEquals(error.path, ["score"]);
     });
   });
 
@@ -2029,7 +2025,7 @@ describe("RecordType", () => {
   });
 
   describe("unchecked mode edge cases", () => {
-    it("still throws at primitive level when missing required field in unchecked async mode", async () => {
+    it("refuses a missing required field in unchecked async mode", async () => {
       const names = resolveNames({ name: "example.NoDefaultUnchecked" });
       const type = new RecordType({
         ...names,
@@ -2040,18 +2036,16 @@ describe("RecordType", () => {
         validate: false,
       });
 
-      // Missing 'optional' field with no default - in unchecked mode this passes undefined
-      // to the primitive serializer, which will throw because it can't convert undefined to int
       const buffer = new ArrayBuffer(64);
       const tap = new Tap(buffer);
       await assertRejects(
         async () => await type.writeUnchecked(tap, { id: 1 }),
-        RangeError,
-        "undefined",
+        ValidationError,
+        "optional (the field is missing)",
       );
     });
 
-    it("still throws at primitive level when missing required field in unchecked sync mode", () => {
+    it("refuses a missing required field in unchecked sync mode", () => {
       const names = resolveNames({ name: "example.NoDefaultUncheckedSync" });
       const type = new RecordType({
         ...names,
@@ -2062,13 +2056,12 @@ describe("RecordType", () => {
         validate: false,
       });
 
-      // Missing 'optional' field with no default
       const buffer = new ArrayBuffer(64);
       const tap = new SyncWritableTap(buffer);
       assertThrows(
         () => type.writeSyncUnchecked(tap, { id: 1 }),
-        RangeError,
-        "undefined",
+        ValidationError,
+        "optional (the field is missing)",
       );
     });
   });

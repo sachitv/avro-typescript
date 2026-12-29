@@ -8,6 +8,7 @@ export type ErrorHook<T = unknown> = (
   path: string[],
   invalidValue: unknown,
   schemaType: Type<T>,
+  reason?: string,
 ) => void;
 
 /**
@@ -41,14 +42,23 @@ export class ValidationError<T = unknown> extends Error {
    * @param path The path to the invalid value.
    * @param invalidValue The invalid value.
    * @param schemaType The schema type.
+   * @param reason Why the value is invalid, if the value does not show it.
    */
-  constructor(path: string[], invalidValue: unknown, schemaType: Type<T>) {
+  constructor(
+    path: string[],
+    invalidValue: unknown,
+    schemaType: Type<T>,
+    reason?: string,
+  ) {
     const serializedValue = safeStringify(invalidValue);
     const serializedJSON = describeSchema(schemaType);
     let message =
       `Invalid value: \'${serializedValue}\' for type: ${serializedJSON}`;
     if (path.length > 0) {
       message += ` at path: ${renderPathAsTree(path)}`;
+    }
+    if (reason !== undefined) {
+      message += ` (${reason})`;
     }
     super(message);
     this.name = "ValidationError";
@@ -65,8 +75,9 @@ export function throwInvalidError<T = unknown>(
   path: string[],
   invalidValue: unknown,
   schemaType: Type<T>,
+  reason?: string,
 ): never {
-  throw new ValidationError(path, invalidValue, schemaType);
+  throw new ValidationError(path, invalidValue, schemaType, reason);
 }
 
 /**

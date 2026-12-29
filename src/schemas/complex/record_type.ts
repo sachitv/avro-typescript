@@ -48,6 +48,11 @@ import {
   type RecordFieldParams,
 } from "./record_field.ts";
 import type { FieldMapping } from "./record_resolver.ts";
+import {
+  missingFieldReason,
+  refuseInheritedField,
+  throwMissingField,
+} from "./missing_field.ts";
 import { RecordResolverCache } from "./record_resolver_cache.ts";
 import {
   type CompiledSyncWriter,
@@ -123,7 +128,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   #fieldNames: string[];
   #fieldTypes: Type[];
   #fieldHasDefault: boolean[];
-  #fieldDefaultGetters: Array<(() => unknown) | undefined>;
 
   /**
    * Creates a new RecordType.
@@ -139,7 +143,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#fieldNames = [];
     this.#fieldTypes = [];
     this.#fieldHasDefault = [];
-    this.#fieldDefaultGetters = [];
     this.#writerCache = new RecordWriterCache(
       writerStrategy ?? defaultWriterStrategy,
     );
@@ -291,15 +294,10 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     const types = this.#fieldTypes;
     for (let i = 0; i < names.length; i++) {
       const name = names[i]!;
-      if (Object.hasOwn(value, name)) {
-        types[i]!.writeSyncChecked(tap, value[name]);
-        continue;
+      if (!Object.hasOwn(value, name)) {
+        throwMissingField(value, name, this.#fieldHasDefault[i]!, this);
       }
-      const getDefault = this.#fieldDefaultGetters[i];
-      if (getDefault === undefined) {
-        throwInvalidError([name], undefined, this);
-      }
-      types[i]!.writeSyncUnchecked(tap, getDefault());
+      types[i]!.writeSyncChecked(tap, value[name]);
     }
   }
 
@@ -323,7 +321,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       {
         fieldNames: this.#fieldNames,
         fieldTypes: this.#fieldTypes,
-        fieldDefaultGetters: this.#fieldDefaultGetters,
         fieldHasDefault: this.#fieldHasDefault,
         validate,
         recordType: this,
@@ -350,7 +347,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       {
         fieldNames: this.#fieldNames,
         fieldTypes: this.#fieldTypes,
-        fieldDefaultGetters: this.#fieldDefaultGetters,
         fieldHasDefault: this.#fieldHasDefault,
         validate,
         recordType: this,
@@ -457,7 +453,8 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   }
 
   /**
-   * Clones a record value, ensuring it conforms to the schema.
+   * Clones a record value, ensuring it conforms to the schema. Missing fields
+   * get their default, so the clone of a partial record can be written.
    * @param value The value to clone.
    * @returns The cloned record value.
    */
@@ -503,6 +500,9 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       const name = field.getName();
       if (Object.hasOwn(record, name)) {
         record[name] = field.getType().defaultFromJSON(record[name]);
+      } else {
+        // The copy has only own properties, so check the value itself.
+        refuseInheritedField(value, name);
       }
     }
     return record;
@@ -695,7 +695,6 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#fieldNames = [];
     this.#fieldTypes = [];
     this.#fieldHasDefault = [];
-    this.#fieldDefaultGetters = [];
     this.#writerCache.clear();
     this.#readerCache.clear();
 
@@ -708,20 +707,18 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         );
       }
       const type = field.getType();
-      const hasDefault = field.hasDefault();
       this.#fieldNameToIndex.set(name, this.#fields.length);
       this.#fieldNames.push(name);
       this.#fieldTypes.push(type);
-      this.#fieldHasDefault.push(hasDefault);
-      this.#fieldDefaultGetters.push(
-        hasDefault ? () => field.getDefault() : undefined,
-      );
+      this.#fieldHasDefault.push(field.hasDefault());
       this.#fields.push(field);
     });
 
     // Only now that all fields are known, as a default can contain this record.
-    for (const getDefault of this.#fieldDefaultGetters) {
-      getDefault?.();
+    for (const field of this.#fields) {
+      if (field.hasDefault()) {
+        field.getDefault();
+      }
     }
   }
 
@@ -867,16 +864,17 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     path: string[],
   ): boolean {
     const name = field.getName();
-    const hasValue = Object.hasOwn(record, name);
-    if (!hasValue) {
-      if (!field.hasDefault()) {
-        if (errorHook) {
-          // Allocate path array only when reporting error
-          errorHook([...path, name], undefined, this);
-        }
-        return false;
+    if (!Object.hasOwn(record, name)) {
+      if (errorHook) {
+        // Allocate path array only when reporting error
+        errorHook(
+          [...path, name],
+          undefined,
+          this,
+          missingFieldReason(record, name, field.hasDefault()),
+        );
       }
-      return true;
+      return false;
     }
 
     const fieldValue = record[name];
@@ -900,6 +898,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     const hasValue = Object.hasOwn(record, name);
     const fieldValue = hasValue ? record[name] : undefined;
     if (!hasValue) {
+      refuseInheritedField(record, name);
       if (!field.hasDefault()) {
         throw new Error(
           `Missing value for record field ${name} with no default.`,
@@ -927,6 +926,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     if (hasValue) {
       return fieldValue;
     }
+    refuseInheritedField(record, name);
     if (field.hasDefault()) {
       return field.getDefault();
     }

@@ -232,7 +232,7 @@ describe("RecordWriterStrategy", () => {
       assertEquals(syncDecoded, value);
     });
 
-    it("writes missing fields as undefined when defaults exist", async () => {
+    it("refuses a missing field without a default when others have one", async () => {
       const type = createRecord({
         name: "example.DefaultsCompiled",
         writerStrategy: new CompiledWriterStrategy(),
@@ -244,13 +244,9 @@ describe("RecordWriterStrategy", () => {
       });
 
       const value = { id: 9 };
-      const buffer = await type.toBuffer(value);
-      const decoded = await type.fromBuffer(buffer);
-      assertEquals(decoded, { id: 9, note: null });
-
-      const syncBuffer = type.toSyncBuffer(value);
-      const syncDecoded = type.fromSyncBuffer(syncBuffer);
-      assertEquals(syncDecoded, { id: 9, note: null });
+      const reason = "note (the field is missing)";
+      await assertRejects(() => type.toBuffer(value), ValidationError, reason);
+      assertThrows(() => type.toSyncBuffer(value), ValidationError, reason);
     });
 
     it("validates record writes when validate=true", async () => {
@@ -263,7 +259,6 @@ describe("RecordWriterStrategy", () => {
       const context: RecordWriterContext = {
         fieldNames: ["id"],
         fieldTypes: [fieldType],
-        fieldDefaultGetters: [undefined],
         fieldHasDefault: [false],
         validate: true,
         recordType,
@@ -429,7 +424,7 @@ describe("RecordWriterStrategy", () => {
       );
     });
 
-    it("writes missing fields as undefined when defaults exist", async () => {
+    it("refuses a missing field without a default when others have one", async () => {
       const type = createRecord({
         name: "example.DefaultsInterpreted",
         writerStrategy: new InterpretedWriterStrategy(),
@@ -440,17 +435,13 @@ describe("RecordWriterStrategy", () => {
         ],
       });
 
-      const value = { id: 4 };
-      const buffer = await type.toBuffer(value);
-      const decoded = await type.fromBuffer(buffer);
-      assertEquals(decoded, { id: 4, note: null });
-
-      const syncBuffer = type.toSyncBuffer(value);
-      const syncDecoded = type.fromSyncBuffer(syncBuffer);
-      assertEquals(syncDecoded, { id: 4, note: null });
+      const value = { id: 9 };
+      const reason = "note (the field is missing)";
+      await assertRejects(() => type.toBuffer(value), ValidationError, reason);
+      assertThrows(() => type.toSyncBuffer(value), ValidationError, reason);
     });
 
-    it("applies default values when fields are missing", async () => {
+    it("refuses a missing field that has a default", async () => {
       const type = createRecord({
         name: "example.MissingDefaultInterpreted",
         writerStrategy: new InterpretedWriterStrategy(),
@@ -460,14 +451,10 @@ describe("RecordWriterStrategy", () => {
         ],
       });
 
-      const value = { name: "defaulted" };
-      const buffer = await type.toBuffer(value);
-      const decoded = await type.fromBuffer(buffer);
-      assertEquals(decoded, { id: 10, name: "defaulted" });
-
-      const syncBuffer = type.toSyncBuffer(value);
-      const syncDecoded = type.fromSyncBuffer(syncBuffer);
-      assertEquals(syncDecoded, { id: 10, name: "defaulted" });
+      const value = { name: "partial" };
+      const reason = "cloneFromValue() fills in its default";
+      await assertRejects(() => type.toBuffer(value), ValidationError, reason);
+      assertThrows(() => type.toSyncBuffer(value), ValidationError, reason);
     });
 
     it("throws when required fields are missing", async () => {
@@ -498,7 +485,6 @@ describe("RecordWriterStrategy", () => {
       const context: RecordWriterContext = {
         fieldNames: ["id"],
         fieldTypes: [fieldType],
-        fieldDefaultGetters: [undefined],
         fieldHasDefault: [false],
         validate: true,
         recordType,
@@ -723,7 +709,6 @@ describe("RecordWriterCache", () => {
       const context: RecordWriterContext = {
         fieldNames: ["id"],
         fieldTypes: [fieldType],
-        fieldDefaultGetters: [undefined],
         fieldHasDefault: [false],
         validate: true,
         recordType,
@@ -766,7 +751,6 @@ describe("RecordWriterCache", () => {
       const context: RecordWriterContext = {
         fieldNames: ["id"],
         fieldTypes: [fieldType],
-        fieldDefaultGetters: [undefined],
         fieldHasDefault: [false],
         validate: true,
         recordType,

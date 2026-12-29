@@ -265,9 +265,9 @@ describe("checking while writing", () => {
     const strategy = new CountingStrategy();
     for (const writerStrategy of [strategy, new InterpretedWriterStrategy()]) {
       const type = createType(POINT, { writerStrategy });
-      const buffer = type.toSyncBuffer({ x: 1 });
+      const buffer = type.toSyncBuffer({ x: 1, y: 7 });
       assertEquals(type.fromSyncBuffer(buffer), { x: 1, y: 7 });
-      assertThrows(() => type.toSyncBuffer({ x: "1" }), ValidationError);
+      assertThrows(() => type.toSyncBuffer({ x: "1", y: 7 }), ValidationError);
     }
     assertEquals(strategy.records, 1);
   });
