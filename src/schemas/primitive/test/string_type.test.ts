@@ -135,6 +135,11 @@ describe("StringType", () => {
     );
   });
 
+  it("compares by code point, not by UTF-16 code unit", () => {
+    assertEquals(type.compare("\uffff", "\u{10000}"), -1);
+    assertEquals(type.compare("\u{10000}", "\uffff"), 1);
+  });
+
   it("compare should compare strings lexicographically", () => {
     assertEquals(type.compare("a", "b"), -1);
     assertEquals(type.compare("b", "a"), 1);
