@@ -58,9 +58,9 @@ export class DefaultMatcher {
       return isJSONObject(value) && this.#matchesRecord(type, value);
     }
     if (type instanceof LogicalType) {
-      // A string has to be right for the logical type too, such as a UUID.
-      return this.matches(type.getUnderlyingType(), value) &&
-        (typeof value === "number" || canRead(type, value));
+      // The logical type has no part in the choice. If it cannot hold the value,
+      // the default is an error, and not a value of a later type.
+      return this.matches(type.getUnderlyingType(), value);
     }
     if (type instanceof LongType) {
       // Also if it is too large to be exact in JSON. The type then refuses it,

@@ -16,6 +16,8 @@ const DURATION: SchemaLike = {
   logicalType: "duration",
 };
 const TIMESTAMP: SchemaLike = { type: "long", logicalType: "timestamp-millis" };
+const TIME: SchemaLike = { type: "int", logicalType: "time-millis" };
+const UUID: SchemaLike = { type: "string", logicalType: "uuid" };
 
 function matches(schema: SchemaLike, value: unknown): boolean {
   return new DefaultMatcher().matches(createType(schema), value);
@@ -35,6 +37,8 @@ describe("DefaultMatcher", () => {
     ["one type of a union", ["null", "int"], 1],
     ["a timestamp as a number", TIMESTAMP, 5],
     ["a duration as a string", DURATION, "\0".repeat(12)],
+    ["a string that is no UUID for a UUID", UUID, "a"],
+    ["a number that is no time for a time", TIME, -630],
   ];
   for (const [name, schema, value] of matching) {
     it(`matches ${name}`, () => {
@@ -60,7 +64,7 @@ describe("DefaultMatcher", () => {
     ["no type of a union", ["null", "int"], "a"],
     ["a Date for a timestamp", TIMESTAMP, new Date(5)],
     ["an object for a duration", DURATION, { months: 1, days: 2, millis: 3 }],
-    ["a string that is no UUID", { type: "string", logicalType: "uuid" }, "a"],
+    ["a string of the wrong length for a duration", DURATION, "a"],
   ];
   for (const [name, schema, value] of other) {
     it(`does not match ${name}`, () => {

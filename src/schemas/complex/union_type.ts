@@ -464,8 +464,9 @@ export class UnionType extends BaseType<UnionValue> {
   /**
    * Encodes a union value as a field default: the value of its branch, without
    * the branch's name.
-   * @throws Error when that would be read as another branch, as there is no
-   * other way to write it that the specification describes.
+   * @throws Error when that would be read as another branch. That includes a
+   * record that only matches an earlier one because its optional fields are
+   * written as well.
    */
   public override defaultToJSON(value: UnionValue): JSONType {
     const { index, branchValue } = this.#resolveBranch(value);
