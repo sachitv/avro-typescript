@@ -8,6 +8,8 @@ import { MapType } from "./map_type.ts";
 import { internString } from "./record_field.ts";
 import { Resolver } from "../resolver.ts";
 import { type JSONType, Type } from "../type.ts";
+import { safeStringify } from "../json.ts";
+import { isWriterLogicalType } from "../logical/writer_logical_type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
 import type {
@@ -564,6 +566,7 @@ export class UnionType extends BaseType<UnionValue> {
    * Otherwise uses the first branch that matches, even if a later one is the
    * same type. The specification says: "The first schema in the reader's union
    * that matches the writer's schema is recursively resolved against it."
+   * The exception is a logical type, which goes before the plain types.
    * @param writerType The writer type to resolve from.
    * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for the union value.
@@ -576,8 +579,7 @@ export class UnionType extends BaseType<UnionValue> {
       return createWriterUnionResolver(this, writerType, resolvers);
     }
 
-    for (let i = 0; i < this.#branches.length; i++) {
-      const branch = this.#branches[i];
+    for (const branch of this.#branchesToTry(writerType)) {
       try {
         const resolver = branch.type.createResolver(writerType, resolvers);
         return new UnionBranchResolver(this, branch, resolver);
@@ -586,7 +588,31 @@ export class UnionType extends BaseType<UnionValue> {
       }
     }
 
-    return super.createResolver(writerType) as Resolver<UnionValue>;
+    // Not left to the base class, which would try a logical type again as its
+    // underlying type, and so match a different logical type.
+    throw new Error(
+      `Schema evolution not supported from writer type: ${
+        safeStringify(writerType.toJSON())
+      } to reader type: ${safeStringify(this.toJSON())}`,
+    );
+  }
+
+  /**
+   * Returns the branches in the order to try them for a writer's type. The
+   * Avro specification has the first branch that matches win, but does not say
+   * if logical types count. Here the same logical type goes before a plain
+   * type, so that `["long", date]` reads a date written with it as a date.
+   */
+  #branchesToTry(writerType: Type): BranchInfo[] {
+    if (!isWriterLogicalType(writerType)) {
+      return this.#branches;
+    }
+    // A logical branch refuses a different logical type.
+    const isLogical = (branch: BranchInfo) => isWriterLogicalType(branch.type);
+    return [
+      ...this.#branches.filter((branch) => isLogical(branch)),
+      ...this.#branches.filter((branch) => !isLogical(branch)),
+    ];
   }
 
   #resolveBranch(
