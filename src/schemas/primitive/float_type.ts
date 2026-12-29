@@ -127,16 +127,16 @@ export class FloatType extends FixedSizeBaseType<number> {
   /** Creates a resolver for schema evolution. */
   public override createResolver(writerType: Type): Resolver {
     if (writerType instanceof IntType) {
-      // Float can promote from int (32-bit to 32-bit float)
+      // Float can promote from int (rounded to a 32-bit float)
       return new class extends Resolver {
         public override async read(tap: ReadableTapLike): Promise<number> {
           const intValue = await tap.readInt();
-          return intValue;
+          return Math.fround(intValue);
         }
 
         public override readSync(tap: SyncReadableTapLike): number {
           const intValue = tap.readInt();
-          return intValue;
+          return Math.fround(intValue);
         }
       }(this);
     } else if (writerType instanceof LongType) {
@@ -144,12 +144,12 @@ export class FloatType extends FixedSizeBaseType<number> {
       return new class extends Resolver {
         public override async read(tap: ReadableTapLike): Promise<number> {
           const longValue = await tap.readLong();
-          return Number(longValue);
+          return Math.fround(Number(longValue));
         }
 
         public override readSync(tap: SyncReadableTapLike): number {
           const longValue = tap.readLong();
-          return Number(longValue);
+          return Math.fround(Number(longValue));
         }
       }(this);
     } else {
