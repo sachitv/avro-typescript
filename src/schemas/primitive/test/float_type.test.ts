@@ -408,3 +408,71 @@ describe("FloatType defaults", () => {
     );
   });
 });
+
+describe("FloatType.createResolver rounding", () => {
+  const type = new FloatType();
+
+  it("rounds an int to 32 bits", async () => {
+    const writer = new IntType();
+    const tap = new Tap(await writer.toBuffer(16777217));
+    assertEquals(await type.createResolver(writer).read(tap), 16777216);
+  });
+
+  it("rounds an int to 32 bits synchronously", () => {
+    const writer = new IntType();
+    const tap = new SyncReadableTap(writer.toSyncBuffer(16777217));
+    assertEquals(type.createResolver(writer).readSync(tap), 16777216);
+  });
+
+  it("rounds a long to 32 bits", async () => {
+    const writer = new LongType();
+    const tap = new Tap(await writer.toBuffer(16777217n));
+    assertEquals(await type.createResolver(writer).read(tap), 16777216);
+  });
+
+  it("rounds a long to 32 bits synchronously", () => {
+    const writer = new LongType();
+    const tap = new SyncReadableTap(writer.toSyncBuffer(16777217n));
+    assertEquals(type.createResolver(writer).readSync(tap), 16777216);
+  });
+});
+
+// The README describes this, under "`float` values are rounded to 32 bits".
+describe("FloatType rounding", () => {
+  const type = new FloatType();
+
+  it("rounds when writing", () => {
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(0.1)), Math.fround(0.1));
+  });
+
+  it("writes a number that is too large as Infinity", () => {
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(1e300)), Infinity);
+  });
+
+  it("rounds a default", () => {
+    assertEquals(type.defaultFromJSON(0.1), Math.fround(0.1));
+  });
+
+  it("writes a rounded default as the short number it came from", () => {
+    assertEquals(type.defaultToJSON(Math.fround(0.1)), 0.1);
+  });
+
+  it("does not change a value that it clones", () => {
+    assertEquals(type.cloneFromValue(0.1), 0.1);
+  });
+
+  it("compares numbers that are the same once written as equal", () => {
+    assertEquals(type.compare(16777216, 16777217), 0);
+  });
+
+  it("gives random values that are the same once written", () => {
+    const value = type.random();
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+  });
+
+  it("matches the written data of those numbers as equal", () => {
+    const tap = (value: number) =>
+      new SyncReadableTap(type.toSyncBuffer(value));
+    assertEquals(type.matchSync(tap(16777216), tap(16777217)), 0);
+  });
+});

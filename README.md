@@ -119,6 +119,37 @@ const type = createType(schema, { namespace: "example" });
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
 
+### `float` values are rounded to 32 bits
+
+An Avro `float` has 32 bits, but every JavaScript `number` has 64. The library
+does not change a number in your own object. It is rounded when it is written,
+so what you read back can differ:
+
+```typescript
+import { createType } from "jsr:@sachitv/avro-typescript";
+
+const float = createType("float");
+const value = 0.1;
+
+console.log(float.fromSyncBuffer(float.toSyncBuffer(value))); // 0.10000000149011612
+console.log(value); // still 0.1
+```
+
+Every `float` that is read or filled in is a 32-bit value. That is the same as
+in Avro's own Java and C++ libraries, whose languages have a 32-bit `float`:
+
+- An `int` or a `long` that is read as a `float` is rounded, so whole numbers
+  beyond 16,777,216 can change. The JavaScript libraries `avsc` and `avro-js` do
+  not do this.
+- A field's default of `0.1` is filled in as `0.10000000149011612`. The schema
+  still says `0.1`.
+- `compare()` takes two numbers as equal if they are the same `float`.
+
+A number that is too large for 32 bits, such as `1e300`, becomes `Infinity`.
+
+Round a number with `Math.fround()` to get the value that will be read back, or
+use a `double` to keep all 64 bits.
+
 ## Reading Avro Files
 
 `AvroReader` exposes four factory helpers that cater to the most common data
