@@ -973,24 +973,25 @@ describe("RecordType", () => {
       assertEquals(await resolver.read(tap), { name: "Sam" });
     });
 
-    it("maps writer field aliases to reader field names (writer alias matches reader name)", async () => {
+    it("does not use the aliases of the writer's fields", () => {
       const writer = createRecord({
         name: "example.Person",
         fields: [{
-          name: "oldName",
+          name: "newName",
           type: new StringType(),
-          aliases: ["newName"],
+          aliases: ["oldName"],
         }],
       });
       const reader = createRecord({
         name: "example.Person",
-        fields: [{ name: "newName", type: new StringType() }],
+        fields: [{ name: "oldName", type: new StringType() }],
       });
 
-      const resolver = reader.createResolver(writer);
-      const buffer = await writer.toBuffer({ oldName: "test" });
-      const tap = new Tap(buffer);
-      assertEquals(await resolver.read(tap), { newName: "test" });
+      assertThrows(
+        () => reader.createResolver(writer),
+        Error,
+        "Field 'oldName' missing from writer schema and has no default.",
+      );
     });
 
     it("skips extra writer fields via resolver", async () => {
@@ -1121,13 +1122,17 @@ describe("RecordType", () => {
       const writer = createRecord({
         name: "example.Writer",
         fields: [
-          { name: "fieldA", type: new StringType(), aliases: ["shared"] },
-          { name: "fieldB", type: new IntType(), aliases: ["shared"] },
+          { name: "fieldA", type: new StringType() },
+          { name: "fieldB", type: new StringType() },
         ],
       });
       const reader = createRecord({
         name: "example.Writer",
-        fields: [{ name: "shared", type: new StringType() }],
+        fields: [{
+          name: "shared",
+          type: new StringType(),
+          aliases: ["fieldA", "fieldB"],
+        }],
       });
 
       assertThrows(
