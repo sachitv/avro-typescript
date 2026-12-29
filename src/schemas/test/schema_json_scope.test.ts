@@ -97,21 +97,21 @@ describe("namedTypeJSON", () => {
     );
   });
 
-  it("refuses a reference this library parses but the specification cannot express", () => {
-    // `{ type: "E", namespace: "" }` refers to the null-namespace E from inside
-    // namespace a in this library's parser, but it is not portable Avro, so
-    // it is not written.
+  it("refuses a reference that the specification cannot express", () => {
+    // A schema cannot name the null-namespace E from inside namespace a, but
+    // types that are already built can be put together that way.
+    const e = createType({ type: "enum", name: "E", symbols: ["X"] });
     const type = createType({
       type: "record",
       name: "R",
       fields: [
-        { name: "e", type: { type: "enum", name: "E", symbols: ["X"] } },
+        { name: "e", type: e },
         {
           name: "inner",
           type: {
             type: "record",
             name: "a.Inner",
-            fields: [{ name: "y", type: { type: "E", namespace: "" } }],
+            fields: [{ name: "y", type: e }],
           },
         },
       ],
