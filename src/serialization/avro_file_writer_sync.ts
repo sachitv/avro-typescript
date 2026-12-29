@@ -7,6 +7,7 @@ import type {
   SyncEncoder,
   SyncEncoderRegistry,
 } from "./encoders/encoder_sync.ts";
+import { DeflateEncoderSync } from "./encoders/encoder_deflate_sync.ts";
 import { NullEncoderSync } from "./encoders/encoder_null_sync.ts";
 import { encode as encodeString } from "./text_encoding.ts";
 import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
@@ -22,7 +23,7 @@ const RESERVED_METADATA_KEYS = new Set(["avro.schema", "avro.codec"]);
 export interface SyncAvroWriterOptions {
   /** The Avro schema for records to be written. */
   schema: SchemaLike;
-  /** The compression codec to use (default: "null"). */
+  /** The compression codec to use: "null" (default), "deflate" or a custom one. */
   codec?: string;
   /** Target block size in bytes before flushing (default: 64000). */
   blockSize?: number;
@@ -30,7 +31,10 @@ export interface SyncAvroWriterOptions {
   syncMarker?: Uint8Array;
   /** Additional user metadata to include in the header. */
   metadata?: MetadataInit;
-  /** Custom codec encoders. */
+  /**
+   * Custom codec encoders. Cannot include "null" as it is built-in. One for
+   * "deflate" is used instead of the built-in one.
+   */
   encoders?: SyncEncoderRegistry;
 }
 
@@ -80,7 +84,12 @@ export class SyncAvroFileWriter {
     this.#builtInEncoders = {
       "null": new NullEncoderSync(),
     };
-    this.#customEncoders = this.#validateCustomEncoders(options.encoders);
+    this.#customEncoders = {
+      // Not with the built-in ones, which cannot be replaced: callers had to
+      // pass their own deflate encoder before there was this one.
+      "deflate": new DeflateEncoderSync(),
+      ...this.#validateCustomEncoders(options.encoders),
+    };
     this.#encoder = this.#resolveEncoder(this.#codec);
 
     this.#metadata = this.#buildMetadata(options.metadata);

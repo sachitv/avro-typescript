@@ -233,28 +233,19 @@
         "header": "c7de4aa7f0ad0e21"
       },
       "sync-buffer": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
       },
       "sync-stream-1": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
       },
       "sync-stream-7": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 5,
+        "recordsDigest": "72963c426aeec4d19a938c499979e64dfac388eef7116d901826517924d341fe",
+        "header": "c7de4aa7f0ad0e21"
       }
     },
     "weather-zstd": {
@@ -363,28 +354,19 @@
         "header": "399cd5527e513f0f"
       },
       "sync-buffer": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
       },
       "sync-stream-1": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
       },
       "sync-stream-7": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 6001,
+        "recordsDigest": "0e1682214a862aa310dd96fa41408afd4774577737d5e6316d4c0b1d9963fde1",
+        "header": "399cd5527e513f0f"
       }
     },
     "weather-reader-schema": {
@@ -560,28 +542,19 @@
         "header": "4736d2b181d7d0c2"
       },
       "sync-buffer": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
       },
       "sync-stream-1": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
       },
       "sync-stream-7": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "17ac129c9f26c1f75fec9581d391ff73a2e52c750d98f9d911cdfeabbea5bac2",
+        "header": "4736d2b181d7d0c2"
       }
     },
     "multi-block-deflate-reader-schema": {
@@ -616,28 +589,19 @@
         "header": "4736d2b181d7d0c2"
       },
       "sync-buffer": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
       },
       "sync-stream-1": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
       },
       "sync-stream-7": {
-        "recordCount": 0,
-        "recordsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "error": {
-          "name": "UnsupportedCodecError",
-          "message": "Unsupported codec: deflate. Provide a custom decoder."
-        }
+        "recordCount": 200,
+        "recordsDigest": "684a62831443504ecd9e90d276dd7ca31c6d08266604f501937f96c9c8519145",
+        "header": "4736d2b181d7d0c2"
       }
     },
     "large-block": {

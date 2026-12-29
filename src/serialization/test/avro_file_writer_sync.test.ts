@@ -469,6 +469,35 @@ describe("SyncAvroFileWriter", () => {
       assertEquals(records, [SAMPLE_RECORDS[0]]);
     });
 
+    it("writes the deflate codec", () => {
+      const buffer = createWritableBuffer();
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        codec: "deflate",
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      assertEquals(collectRecords(buffer), [SAMPLE_RECORDS[0]]);
+    });
+
+    it("uses a custom deflate encoder instead of its own", () => {
+      const buffer = createWritableBuffer();
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        codec: "deflate",
+        encoders: { "deflate": { encode: (data) => data } },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      // The block is not compressed, so the built-in decoder would refuse it.
+      const records = collectRecords(buffer, {
+        decoders: { "deflate": { decode: (data) => data } },
+      });
+      assertEquals(records, [SAMPLE_RECORDS[0]]);
+    });
+
     it("supports custom codecs via encoders/decoders", () => {
       const buffer = createWritableBuffer();
       const writer = new SyncAvroFileWriter(buffer, {

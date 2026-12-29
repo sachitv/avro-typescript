@@ -340,6 +340,20 @@ describe("SyncAvroFileParser", () => {
     assertEquals(readAll(parser), [true]);
   });
 
+  it("reads the deflate codec", async () => {
+    const buffer = await Deno.readFile("test-data/weather-deflate.avro");
+    assertWeatherRecords(readAll(new SyncAvroFileParser(buffer)));
+  });
+
+  it("uses a custom deflate decoder instead of its own", () => {
+    // The block is not compressed, so the built-in decoder would refuse it.
+    const buffer = createBooleanContainer({ codec: "deflate" });
+    const parser = new SyncAvroFileParser(buffer, {
+      decoders: { "deflate": { decode: (data) => data } },
+    });
+    assertEquals(readAll(parser), [true]);
+  });
+
   it("rejects overriding built-in decoders", () => {
     const buffer = createBooleanContainer();
     assertThrows(

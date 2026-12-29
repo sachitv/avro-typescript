@@ -6,6 +6,7 @@ import type {
   SyncDecoder,
   SyncDecoderRegistry,
 } from "./decoders/decoder_sync.ts";
+import { DeflateDecoderSync } from "./decoders/decoder_deflate_sync.ts";
 import { NullDecoderSync } from "./decoders/decoder_null_sync.ts";
 import { SyncIsolatedDecoder } from "./decoders/isolated_decoder_sync.ts";
 import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
@@ -41,7 +42,10 @@ import type { ISyncLockableChunkSource } from "./streams/streams_sync.ts";
 export interface SyncAvroFileParserOptions extends ContainerLimits {
   /** Optional reader schema used when resolving writer data to a different schema. */
   readerSchema?: unknown;
-  /** Custom codec decoders. Cannot include "null" as it is built-in. */
+  /**
+   * Custom codec decoders. Cannot include "null" as it is built-in. One for
+   * "deflate" is used instead of the built-in one.
+   */
   decoders?: SyncDecoderRegistry;
 }
 
@@ -92,11 +96,16 @@ export class SyncAvroFileParser {
     };
     const customDecoders = options?.decoders ?? {};
     assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
-    this.#decoders = Object.fromEntries(
-      Object.entries(customDecoders).map((
-        [codec, decoder],
-      ) => [codec, new SyncIsolatedDecoder(decoder)]),
-    );
+    this.#decoders = {
+      // Not with the built-in ones, which cannot be replaced: callers had to
+      // pass their own deflate decoder before there was this one.
+      "deflate": new DeflateDecoderSync(),
+      ...Object.fromEntries(
+        Object.entries(customDecoders).map((
+          [codec, decoder],
+        ) => [codec, new SyncIsolatedDecoder(decoder)]),
+      ),
+    };
 
     // Last, so that options refused above leave the source free to use again.
     this.#reader = new SyncForwardReader(toChunks(source));

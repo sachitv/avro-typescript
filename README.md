@@ -195,8 +195,9 @@ await reader.close();
 
 - `readerSchema`: supply a second schema for schema evolution.
 - `decoders`: register custom codec decoders (must not include built-in `"null"`
-  or `"deflate"`). A decoder is given a view of the input, which it must not
-  modify; the view's `buffer` may hold more than the block.
+  or `"deflate"`). `SyncAvroReader` does accept a decoder for `"deflate"`, and
+  uses it instead of its own. A decoder is given a view of the input, which it
+  must not modify; the view's `buffer` may hold more than the block.
 - `chunkSize`: how many bytes to take from the input at a time, for `fromBuffer`
   and `fromBlob`. Defaults to all of the bytes for a buffer, and to 1 MiB for a
   Blob.
@@ -259,6 +260,12 @@ Writer options (`AvroWriterOptions`) allow you to provide:
 - `schema`: the writer schema.
 - `codec`: `"null"` (default), `"deflate"`, or custom codecs via
   `EncoderRegistry`.
+  - `AvroWriter` and `AvroReader` compress and decompress with the web standards
+    `CompressionStream` and `DecompressionStream`. These have no synchronous
+    form, so `SyncAvroWriter` and `SyncAvroReader` use a small implementation of
+    this library. Both write files that any Avro library can read, but those of
+    `SyncAvroWriter` are somewhat larger. To compress better, pass your own
+    `"deflate"` encoder in `encoders`, such as one that uses `node:zlib`.
 - `metadata`: attach arbitrary metadata key/value pairs to the container file.
 - `blockSize`, `syncInterval`: tune when blocks flush.
 
