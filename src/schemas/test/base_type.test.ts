@@ -8,6 +8,7 @@ import { ReadBufferError } from "../../serialization/buffers/buffer_sync.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import { BaseType } from "../base_type.ts";
+import { createType } from "../../type/create_type.ts";
 import { FixedSizeBaseType } from "../primitive/fixed_size_base_type.ts";
 
 /**
@@ -552,5 +553,22 @@ describe("Type", () => {
         assert(result !== 0); // They should be different
       });
     });
+  });
+});
+
+describe("BaseType.createResolver for a logical type", () => {
+  const writer = createType({ type: "long", logicalType: "timestamp-millis" });
+
+  it("reads it as its underlying type", () => {
+    const tap = new SyncReadableTap(writer.toSyncBuffer(new Date(5)));
+    assertEquals(createType("long").createResolver(writer).readSync(tap), 5n);
+  });
+
+  it("refuses it when the underlying type does not match", () => {
+    assertThrows(
+      () => createType("string").createResolver(writer),
+      Error,
+      "Schema evolution not supported",
+    );
   });
 });
