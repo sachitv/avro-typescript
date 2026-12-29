@@ -5,6 +5,7 @@ import { BaseType } from "../base_type.ts";
 import { NamedType } from "./named_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
+import { DefaultMatcher } from "./default_matcher.ts";
 import { internString } from "./record_field.ts";
 import { Resolver } from "../resolver.ts";
 import { type JSONType, Type } from "../type.ts";
@@ -423,17 +424,28 @@ export class UnionType extends BaseType<UnionValue> {
   }
 
   /**
-   * Reads a branch-wrapped union default, with the branch value read by its
-   * type.
+   * Reads a union default. The specification says that it is given as it is,
+   * without the name of a branch: "Default values for union fields correspond
+   * to the first schema that matches in the union."
+   *
+   * Earlier versions of this library wrapped it in the name of its branch, as
+   * in `{ "string": "abc" }`. That is accepted when no branch matches.
    */
   public override defaultFromJSON(value: unknown): unknown {
+    if (value === null) {
+      return value;
+    }
+    const match = this.#matchDefault(value);
+    if (match) {
+      return wrapUnionValue(match.name, match.type.defaultFromJSON(value));
+    }
     if (!isPlainObject(value)) {
       return value;
     }
     const keys = Object.keys(value);
     const index = keys.length === 1 ? this.#indices.get(keys[0]) : undefined;
     if (index === undefined) {
-      // Not a branch-wrapped value: left for cloneFromValue to reject.
+      // Not a union default at all: left for cloneFromValue to reject.
       return value;
     }
     const branch = this.#branches[index];
@@ -443,9 +455,17 @@ export class UnionType extends BaseType<UnionValue> {
     );
   }
 
+  /** Finds the first branch that a default matches. */
+  #matchDefault(value: unknown): BranchInfo | undefined {
+    const matcher = new DefaultMatcher();
+    return this.#branches.find(({ type }) => matcher.matches(type, value));
+  }
+
   /**
-   * Encodes a union value in the branch-wrapped form that
-   * {@link cloneFromValue} reads, with the branch value encoded by its type.
+   * Encodes a union value as a field default: the value of its branch, without
+   * the branch's name.
+   * @throws Error when that would be read as another branch, as there is no
+   * other way to write it that the specification describes.
    */
   public override defaultToJSON(value: UnionValue): JSONType {
     const { index, branchValue } = this.#resolveBranch(value);
@@ -453,10 +473,13 @@ export class UnionType extends BaseType<UnionValue> {
       return null;
     }
     const branch = this.#branches[index];
-    return wrapUnionValue(
-      branch.name,
-      branch.type.defaultToJSON(branchValue),
-    ) as JSONType;
+    const json = branch.type.defaultToJSON(branchValue);
+    if (this.#matchDefault(json) !== branch) {
+      throw new Error(
+        `Cannot write a union default of type ${branch.name}: an earlier type in the union matches it as well, so it would be read as that.`,
+      );
+    }
+    return json;
   }
 
   /**
