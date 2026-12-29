@@ -467,3 +467,20 @@ describe("BytesType defaults", () => {
     );
   });
 });
+
+describe("BytesType default strings", () => {
+  it("refuses a code point above 255", () => {
+    assertThrows(
+      () => new BytesType().cloneFromValue("a\u0100"),
+      Error,
+      "Invalid bytes string: only the code points 0-255 stand for a byte.",
+    );
+  });
+
+  it("reads the code point 255 as a byte", () => {
+    assertEquals(
+      new BytesType().cloneFromValue("a\u00ff"),
+      new Uint8Array([97, 255]),
+    );
+  });
+});

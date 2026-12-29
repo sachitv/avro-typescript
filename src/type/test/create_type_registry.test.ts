@@ -1091,8 +1091,7 @@ describe("createType", () => {
 
       // Now reference it using object schema format
       const referenceSchema = {
-        type: "MyRecord",
-        namespace: "com.example",
+        type: "com.example.MyRecord",
       } as const;
 
       const referencedType = createType(referenceSchema, { registry });

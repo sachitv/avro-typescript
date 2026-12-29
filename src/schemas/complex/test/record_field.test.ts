@@ -240,6 +240,15 @@ describe("RecordField", () => {
       assertEquals(default1, default2);
     });
 
+    it("throws when the type refuses the default", () => {
+      const field = new RecordField({
+        name: "id",
+        type: new IntType(),
+        default: "a",
+      });
+      assertThrows(() => field.getDefault(), Error, "Invalid value: 'a'");
+    });
+
     it("throws when field has no default", () => {
       const field = new RecordField({
         name: "id",

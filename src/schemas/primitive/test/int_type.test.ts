@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { TestTap as Tap } from "../../../serialization/test/test_tap.ts";
 import {
@@ -455,5 +461,10 @@ describe("IntType defaults", () => {
     const type = new IntType();
     assertEquals(type.defaultToJSON(-7), -7);
     assertEquals(type.defaultFromJSON(-7), -7);
+  });
+
+  it("writes a default of -0 as 0", () => {
+    // assertStrictEquals, as assertEquals takes -0 and 0 to be equal.
+    assertStrictEquals(new IntType().defaultToJSON(-0), 0);
   });
 });

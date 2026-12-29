@@ -46,7 +46,9 @@ export class RecordField {
   #aliases: string[];
   #order: RecordFieldOrder;
   #hasDefault: boolean;
-  #defaultValue?: unknown;
+  #defaultJSON: unknown;
+  #defaultValue: unknown;
+  #isDefaultRead = false;
 
   /**
    * Constructs a new RecordField instance.
@@ -88,11 +90,7 @@ export class RecordField {
     this.#aliases = resolvedAliases;
 
     this.#hasDefault = params.default !== undefined;
-    if (this.#hasDefault) {
-      this.#defaultValue = this.#type.cloneFromValue(
-        this.#type.defaultFromJSON(params.default),
-      );
-    }
+    this.#defaultJSON = params.default;
   }
 
   /**
@@ -132,14 +130,23 @@ export class RecordField {
 
   /**
    * Gets the default value for the field.
+   *
+   * It is read on first use, as it can contain the record that the field is
+   * part of, and so need the other fields of that record.
    * @returns The default value.
-   * @throws Error if the field has no default.
+   * @throws Error if the field has no default, or if its type refuses it.
    */
   public getDefault(): unknown {
     if (!this.#hasDefault) {
       throw new Error(`Field '${this.#name}' has no default.`);
     }
-    return this.#type.cloneFromValue(this.#defaultValue as unknown);
+    if (!this.#isDefaultRead) {
+      this.#defaultValue = this.#type.cloneFromValue(
+        this.#type.defaultFromJSON(this.#defaultJSON),
+      );
+      this.#isDefaultRead = true;
+    }
+    return this.#type.cloneFromValue(this.#defaultValue);
   }
 
   /**

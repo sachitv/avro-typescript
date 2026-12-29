@@ -265,10 +265,9 @@ function constructNewType(
     if (isPrimitiveTypeName(type)) {
       return createPrimitiveType(type, context.validate);
     }
-    return createFromTypeName(type, {
-      ...context,
-      namespace: extractNamespace(schema, context.namespace),
-    });
+    // A reference. "If they do not contain a dot, the namespace is the
+    // namespace of the enclosing definition", so its own is not read.
+    return createFromTypeName(type, context);
   }
 
   if (Array.isArray(type)) {
@@ -462,7 +461,7 @@ function createRecordType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -561,7 +560,7 @@ function createEnumType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -608,7 +607,7 @@ function createFixedType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -741,15 +740,27 @@ function parseAliases(name: string, aliases: unknown): string[] {
   return aliases;
 }
 
+/**
+ * Reads the namespace of a named type's definition. The specification calls it
+ * a string, so anything else is an error, null included.
+ */
 function extractNamespace(
   schema: SchemaObject,
+  name: string,
   fallback?: string,
 ): string | undefined {
-  const namespace = schema.namespace;
-  if (typeof namespace === "string") {
-    return namespace.length > 0 ? namespace : undefined;
+  const { namespace } = schema;
+  // "If the name specified contains a dot, then it is assumed to be a fullname,
+  // and any namespace also specified is ignored."
+  if (namespace === undefined || name.includes(".")) {
+    return fallback;
   }
-  return fallback;
+  if (typeof namespace !== "string") {
+    throw new Error(
+      `The namespace of ${name} must be a string: ${safeStringify(namespace)}`,
+    );
+  }
+  return namespace.length > 0 ? namespace : undefined;
 }
 
 function qualifyReference(name: string, namespace?: string): string {
