@@ -12,6 +12,7 @@ import { IntType } from "../schemas/primitive/int_type.ts";
 import { LongType } from "../schemas/primitive/long_type.ts";
 import { MapType } from "../schemas/complex/map_type.ts";
 import {
+  type RecordFieldOrder,
   type RecordFieldParams,
   RecordType,
   type RecordTypeParams,
@@ -511,10 +512,9 @@ function createRecordType(
       if (fieldAliases.length > 0) {
         fieldParams.aliases = fieldAliases;
       }
-      if (
-        order === "ascending" || order === "descending" || order === "ignore"
-      ) {
-        fieldParams.order = order;
+      if (order !== undefined) {
+        // RecordField refuses anything that is not an order.
+        fieldParams.order = order as RecordFieldOrder;
       }
       if ((field as SchemaObject).default !== undefined) {
         fieldParams.default = (field as SchemaObject).default;
