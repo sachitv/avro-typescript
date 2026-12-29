@@ -9,6 +9,7 @@ import {
   SchemaJSONScope,
   TypePairs,
 } from "../schema_json_scope.ts";
+import type { JSONType } from "../type.ts";
 
 /** Parses `schema`, writes it back with `toJSON`, and parses that again. */
 function roundTrip(schema: unknown): { json: unknown; reparsed: unknown } {
@@ -556,6 +557,49 @@ describe("sameSchema", () => {
     sameSchema(a, b, scope);
 
     assertEquals(writes, 1);
+  });
+
+  it("tells defaults of -0 and 0 apart", () => {
+    const record = (value: number) =>
+      createType({
+        type: "record",
+        name: "R",
+        fields: [{ name: "f", type: "double", default: value }],
+      });
+
+    assertEquals(
+      sameSchema(record(0), record(-0), new SchemaJSONScope()),
+      false,
+    );
+  });
+
+  it("ignores the order of properties in what a custom type adds", () => {
+    const a = createType({ type: "fixed", name: "F", size: 1 });
+    const b = createType({ type: "fixed", name: "F", size: 1 });
+    a.schemaJSON = () => ({ added: [{ x: 1, y: 2 }] });
+    b.schemaJSON = () => ({ added: [{ y: 2, x: 1 }] });
+
+    assertEquals(sameSchema(a, b, new SchemaJSONScope()), true);
+  });
+
+  it("compares objects with a toJSON method by what they write", () => {
+    const a = createType({ type: "fixed", name: "F", size: 1 });
+    const b = createType({ type: "fixed", name: "F", size: 1 });
+    a.schemaJSON = () => ({ since: new Date(0) }) as unknown as JSONType;
+    b.schemaJSON = () => ({ since: new Date(1) }) as unknown as JSONType;
+
+    assertEquals(sameSchema(a, b, new SchemaJSONScope()), false);
+  });
+
+  it("ignores the order of properties in what a toJSON method gives", () => {
+    const a = createType({ type: "fixed", name: "F", size: 1 });
+    const b = createType({ type: "fixed", name: "F", size: 1 });
+    a.schemaJSON = () =>
+      ({ added: { toJSON: () => ({ x: 1, y: 2 }) } }) as unknown as JSONType;
+    b.schemaJSON = () =>
+      ({ added: { toJSON: () => ({ y: 2, x: 1 }) } }) as unknown as JSONType;
+
+    assertEquals(sameSchema(a, b, new SchemaJSONScope()), true);
   });
 
   it("compares types with long defaults", () => {
