@@ -71,6 +71,10 @@ export class RecordField {
     this.#type = type;
     this.#order = order;
 
+    if (!Array.isArray(aliases)) {
+      throw new Error(`Invalid record field aliases: ${aliases}`);
+    }
+
     const aliasSet = new Set<string>();
     const resolvedAliases: string[] = [];
     for (const alias of aliases) {
@@ -85,7 +89,7 @@ export class RecordField {
     }
     this.#aliases = resolvedAliases;
 
-    this.#hasDefault = Object.prototype.hasOwnProperty.call(params, "default");
+    this.#hasDefault = params.default !== undefined;
     this.#defaultJSON = params.default;
   }
 
