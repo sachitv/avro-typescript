@@ -72,7 +72,8 @@ export class RecordField {
     const aliasSet = new Set<string>();
     const resolvedAliases: string[] = [];
     for (const alias of aliases) {
-      if (typeof alias !== "string" || !isValidName(alias)) {
+      // Any string will do: an alias can stand for a name that is not valid.
+      if (typeof alias !== "string") {
         throw new Error(`Invalid record field alias: ${alias}`);
       }
       if (!aliasSet.has(alias)) {
