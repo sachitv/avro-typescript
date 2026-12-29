@@ -77,16 +77,16 @@ describe("RecordField", () => {
         Error,
         "Invalid record field alias",
       );
-      assertThrows(
-        () =>
-          new RecordField({
-            name: "id",
-            type: new IntType(),
-            aliases: ["123invalid"],
-          }),
-        Error,
-        "Invalid record field alias",
-      );
+    });
+
+    it("accepts any string as an alias", () => {
+      const aliases = ["123-old name", "a.b", ""];
+      const field = new RecordField({
+        name: "id",
+        type: new IntType(),
+        aliases,
+      });
+      assertEquals(field.getAliases(), aliases);
     });
 
     it("deduplicates aliases", () => {

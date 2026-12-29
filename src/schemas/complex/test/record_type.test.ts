@@ -182,19 +182,6 @@ describe("RecordType", () => {
         Error,
         "Invalid record field alias",
       );
-      assertThrows(
-        () =>
-          createRecord({
-            name: "example.Person",
-            fields: [{
-              name: "id",
-              type: new IntType(),
-              aliases: ["123invalid"],
-            }],
-          }),
-        Error,
-        "Invalid record field alias",
-      );
     });
   });
 

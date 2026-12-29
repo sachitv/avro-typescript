@@ -84,46 +84,30 @@ function qualifyName(
     qualified = `${namespace}.${name}`;
   }
 
-  validateFullName(qualified, false);
+  validateFullName(qualified);
   return qualified;
 }
 
+/**
+ * Makes the full name of an alias, without checking it. The specification says:
+ * "Aliases should be valid names, but this is not required: any string is
+ * accepted as an alias."
+ */
 function qualifyAlias(alias: string, namespace?: string): string {
-  if (!alias) {
-    throw new Error("Avro alias is required.");
-  }
-
-  let qualified = alias;
-  if (namespace && !alias.includes(".")) {
-    qualified = `${namespace}.${alias}`;
-  }
-
-  validateFullName(qualified, true);
-  return qualified;
+  return namespace && !alias.includes(".") ? `${namespace}.${alias}` : alias;
 }
 
-function validateFullName(
-  name: string,
-  isAlias: boolean,
-): void {
+function validateFullName(name: string): void {
   const parts = name.split(".");
   parts.forEach((part) => {
     if (!isValidName(part)) {
-      throw new Error(
-        `${isAlias ? "Invalid Avro alias: " : "Invalid Avro name: "}${name}`,
-      );
+      throw new Error(`Invalid Avro name: ${name}`);
     }
   });
 
   const tail = parts[parts.length - 1];
   if (PRIMITIVE_TYPE_NAMES.has(tail)) {
-    throw new Error(
-      `${
-        isAlias
-          ? "Cannot rename primitive Avro alias: "
-          : "Cannot rename primitive Avro type: "
-      }${tail}`,
-    );
+    throw new Error(`Cannot rename primitive Avro type: ${tail}`);
   }
 }
 

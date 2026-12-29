@@ -57,17 +57,28 @@ describe("resolveNames", () => {
     );
   });
 
-  it("throws when an alias is invalid", () => {
-    assertThrows(
-      () =>
-        resolveNames({
-          name: "ValidName",
-          namespace: "com.example",
-          aliases: ["also.valid", "1invalid"],
-        }),
-      Error,
-      "Invalid Avro alias: com.example.1invalid",
-    );
+  // The specification: "Aliases should be valid names, but this is not
+  // required: any string is accepted as an alias."
+  const unusual: [string, string, string][] = [
+    ["is not a valid name", "1-old name", "com.example.1-old name"],
+    ["is not a valid full name", "old-app.1st", "old-app.1st"],
+    ["is the name of a primitive type", "int", "com.example.int"],
+    ["is empty", "", "com.example."],
+  ];
+  for (const [name, alias, expected] of unusual) {
+    it(`accepts an alias that ${name}`, () => {
+      const { aliases } = resolveNames({
+        name: "ValidName",
+        namespace: "com.example",
+        aliases: [alias],
+      });
+      assertEquals(aliases, [expected]);
+    });
+  }
+
+  it("leaves an alias as it is without a namespace", () => {
+    const { aliases } = resolveNames({ name: "ValidName", aliases: ["old-1"] });
+    assertEquals(aliases, ["old-1"]);
   });
 
   it("deduplicates aliases when they resolve to the same name", () => {
@@ -90,36 +101,11 @@ describe("resolveNames", () => {
     );
   });
 
-  it("throws when alias name is missing", () => {
-    assertThrows(
-      () =>
-        resolveNames({
-          name: "ValidName",
-          // deno-lint-ignore no-explicit-any
-          aliases: ["" as any],
-        }),
-      Error,
-      "Avro alias is required.",
-    );
-  });
-
   it("throws when attempting to use a primitive name", () => {
     assertThrows(
       () => resolveNames({ name: "int" }),
       Error,
       "Cannot rename primitive Avro type: int",
-    );
-  });
-
-  it("throws when an alias attempts to use a primitive name", () => {
-    assertThrows(
-      () =>
-        resolveNames({
-          name: "ValidName",
-          aliases: ["int"],
-        }),
-      Error,
-      "Cannot rename primitive Avro alias: int",
     );
   });
 });
