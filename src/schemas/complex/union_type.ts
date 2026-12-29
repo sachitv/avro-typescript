@@ -6,6 +6,7 @@ import { NamedType } from "./named_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
 import { internString } from "./record_field.ts";
+import { LogicalType } from "../logical/logical_type.ts";
 import { Resolver } from "../resolver.ts";
 import { type JSONType, Type } from "../type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
@@ -76,6 +77,14 @@ function getWrappedBranchName(value: unknown): string | undefined {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null &&
     !Array.isArray(value);
+}
+
+/** Returns the type that has a name, which can be inside a logical type. */
+function getNamedType(type: Type): NamedType | undefined {
+  const underlying = type instanceof LogicalType
+    ? type.getUnderlyingType()
+    : type;
+  return underlying instanceof NamedType ? underlying : undefined;
 }
 
 function wrapUnionValue(name: string, value: unknown): UnionWrappedValue {
@@ -572,6 +581,8 @@ export class UnionType extends BaseType<UnionValue> {
     writerType: Type,
     resolvers?: RecordResolverCache,
   ): Resolver<UnionValue> {
+    this.#checkNameIsUnique(writerType);
+
     if (writerType instanceof UnionType) {
       return createWriterUnionResolver(this, writerType, resolvers);
     }
@@ -587,6 +598,32 @@ export class UnionType extends BaseType<UnionValue> {
     }
 
     return super.createResolver(writerType) as Resolver<UnionValue>;
+  }
+
+  /**
+   * Checks that at most one branch has the name of the writer's type.
+   *
+   * The specification says that aliases are "subject to the same uniqueness
+   * constraints as names". That is only checked here, where aliases are used:
+   * data written with such a schema can still be read without them.
+   *
+   * @throws Error when it is a name or an alias of more than one branch.
+   */
+  #checkNameIsUnique(writerType: Type): void {
+    const name = getNamedType(writerType)?.getFullName();
+    if (name === undefined) {
+      return;
+    }
+    const matches = this.#types.map(getNamedType).filter((type) =>
+      type?.matchesName(name)
+    );
+    if (matches.length > 1) {
+      throw new Error(
+        `Cannot tell which type of the union to read ${name} as: it is a name or an alias of ${
+          matches.map((type) => type!.getFullName()).join(" and ")
+        }.`,
+      );
+    }
   }
 
   #resolveBranch(

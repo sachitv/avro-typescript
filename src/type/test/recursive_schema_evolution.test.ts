@@ -125,61 +125,40 @@ describe("schema evolution of a record that contains itself", () => {
 
 describe("schema evolution after a union branch that does not fit", () => {
   it("does not reuse a record that was made for the failed branch", () => {
-    // Bad is tried first and fails, after Shared was made to refer to it.
-    const shared = {
+    // OldBad is tried first and fails, after Shared was made to refer to it.
+    const shared = (...names: string[]) => ({
       type: "record",
       name: "Shared",
-      fields: [{ name: "up", type: ["null", "Bad", "Good"] }],
-    };
-    const registry = new Map();
-    const reader = createType({
-      type: "record",
-      name: "Root",
-      fields: [{
-        name: "top",
-        type: [
-          {
-            type: "record",
-            name: "Bad",
-            aliases: ["Up"],
-            fields: [
-              { name: "shared", type: shared },
-              { name: "missing", type: "int" },
-            ],
-          },
-          {
-            type: "record",
-            name: "Good",
-            aliases: ["Up"],
-            fields: [{ name: "shared", type: "Shared" }],
-          },
-        ],
-      }],
-    } as SchemaLike, { registry });
-    const writer = createType({
-      type: "record",
-      name: "Root",
-      fields: [{
-        name: "top",
-        type: {
-          type: "record",
-          name: "Up",
-          fields: [{
-            name: "shared",
-            type: {
-              type: "record",
-              name: "Shared",
-              fields: [{ name: "up", type: ["null", "Up"] }],
-            },
-          }],
-        },
-      }],
+      fields: [{ name: "up", type: ["null", ...names] }],
     });
-    const value = { top: { shared: { up: { Up: { shared: { up: null } } } } } };
+    const record = (name: string, aliases: string[], fields: object[]) => ({
+      type: "record",
+      name,
+      aliases,
+      fields,
+    });
+    const root = (...top: object[]) =>
+      createType(record("Root", [], [{ name: "top", type: top }]));
+    const writer = root(
+      record("OldBad", [], [
+        { name: "shared", type: shared("OldBad", "OldGood") },
+      ]),
+      record("OldGood", [], [{ name: "shared", type: "Shared" }]),
+    );
+    const reader = root(
+      record("Bad", ["OldBad"], [
+        { name: "shared", type: shared("Bad", "Good") },
+        { name: "missing", type: "int" },
+      ]),
+      record("Good", ["OldGood"], [{ name: "shared", type: "Shared" }]),
+    );
+    const bad = { OldBad: { shared: { up: null } } };
+    const value = { top: { OldGood: { shared: { up: bad } } } };
     const resolver = reader.createResolver(writer);
-    assertEquals(
-      resolver.readSync(new SyncReadableTap(writer.toSyncBuffer(value))),
-      { top: { Good: { shared: { up: { Good: { shared: { up: null } } } } } } },
+    assertThrows(
+      () => resolver.readSync(new SyncReadableTap(writer.toSyncBuffer(value))),
+      Error,
+      "Cannot read a value of branch 1 of the writer's union",
     );
   });
 });

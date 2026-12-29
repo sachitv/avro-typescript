@@ -41,6 +41,42 @@ import {
 } from "../../../serialization/tap_sync.ts";
 import { ValidationError } from "../../error.ts";
 
+describe("UnionType.createResolver with clashing aliases", () => {
+  const record = (name: string, ...aliases: string[]) =>
+    createRecord({
+      name,
+      aliases,
+      fields: [{ name: "f", type: new IntType() }],
+    });
+  const writer = record("B");
+
+  it("refuses a name that is also an alias of another branch", () => {
+    const reader = new UnionType({ types: [record("A", "B"), record("B")] });
+    assertThrows(
+      () => reader.createResolver(writer),
+      Error,
+      "Cannot tell which type of the union to read B as: it is a name or an alias of A and B.",
+    );
+  });
+
+  it("refuses a name that is an alias of two branches", () => {
+    const reader = new UnionType({
+      types: [record("A", "B"), record("C", "B")],
+    });
+    assertThrows(
+      () => reader.createResolver(writer),
+      Error,
+      "it is a name or an alias of A and C.",
+    );
+  });
+
+  it("accepts a name that fits one branch", () => {
+    const reader = new UnionType({ types: [record("A", "B"), record("C")] });
+    const tap = new SyncReadableTap(writer.toSyncBuffer({ f: 7 }));
+    assertEquals(reader.createResolver(writer).readSync(tap), { A: { f: 7 } });
+  });
+});
+
 describe("UnionType", () => {
   describe("null union handling", () => {
     /*
