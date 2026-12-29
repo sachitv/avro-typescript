@@ -2297,6 +2297,25 @@ describe("RecordType.schemaJSON", () => {
   });
 });
 
+describe("RecordType defaults that contain the record", () => {
+  it("are read when all fields are known", () => {
+    const type: RecordType = new RecordType({
+      ...resolveNames({ name: "Node" }),
+      fields: () => [
+        {
+          name: "next",
+          type: new UnionType({ types: [new NullType(), type] }),
+          default: { next: null, value: 5 },
+        },
+        { name: "value", type: new IntType() },
+      ],
+    });
+    assertEquals(type.getField("next")!.getDefault(), {
+      Node: { next: null, value: 5 },
+    });
+  });
+});
+
 describe("RecordType defaults", () => {
   const type = createType({
     type: "record",
