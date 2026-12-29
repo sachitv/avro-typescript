@@ -17,3 +17,8 @@ for convenience when running or validating the repository's test suites.
   golden read results pin its exact bytes, and deflate output differs between
   Deno versions, so do not regenerate it.
 - `golden/read_results.json` is written by `deno task golden:update`.
+- `java-logical-fixed-union.avro` was written with the official Java library,
+  Avro 1.12.0, using `GenericDatumWriter` and `DataFileWriter` without a codec.
+  Its records have one field `u`, a union of null and two decimals on fixed
+  types, `a.b.Price` and `a.b.Tax`. The unscaled values are a `Price` of 5, a
+  `Tax` of 7, and null.
