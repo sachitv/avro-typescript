@@ -14,7 +14,6 @@ import { ValidationError } from "../schemas/error.ts";
 import { SyncWritableTap } from "./tap_sync.ts";
 const DEFAULT_BLOCK_SIZE_BYTES = 64000;
 const SYNC_MARKER_SIZE = 16;
-const RESERVED_METADATA_KEYS = new Set(["avro.schema", "avro.codec"]);
 
 /**
  * Options accepted by {@link SyncAvroFileWriter}.
@@ -28,7 +27,10 @@ export interface SyncAvroWriterOptions {
   blockSize?: number;
   /** Custom 16-byte sync marker (defaults to random). */
   syncMarker?: Uint8Array;
-  /** Additional user metadata to include in the header. */
+  /**
+   * Additional user metadata to include in the header.
+   * Keys that start with "avro." are reserved and are refused.
+   */
   metadata?: MetadataInit;
   /** Custom codec encoders. */
   encoders?: SyncEncoderRegistry;
@@ -269,9 +271,11 @@ export class SyncAvroFileWriter {
     if (typeof key !== "string" || key.length === 0) {
       throw new Error("Metadata keys must be non-empty strings.");
     }
-    if (RESERVED_METADATA_KEYS.has(key)) {
+    // The specification: 'All metadata properties that start with "avro." are
+    // reserved.'
+    if (key.startsWith("avro.")) {
       throw new Error(
-        `Metadata key "${key}" is reserved and managed by the Avro writer.`,
+        `Metadata key "${key}" is reserved: keys that start with "avro." cannot be set.`,
       );
     }
   }

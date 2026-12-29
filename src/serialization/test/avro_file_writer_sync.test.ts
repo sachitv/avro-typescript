@@ -456,6 +456,18 @@ describe("SyncAvroFileWriter", () => {
       );
     });
 
+    it("rejects a metadata key that starts with avro.", () => {
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            metadata: { "avro.custom": "mine" },
+          }),
+        Error,
+        'Metadata key "avro.custom" is reserved: keys that start with "avro." cannot be set.',
+      );
+    });
+
     it("writes to sync stream adapters", () => {
       const sink = new SyncBytesChunkSink(new Uint8Array(4096));
       const adapter = new SyncChunkSinkBuffer(sink);

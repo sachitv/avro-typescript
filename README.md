@@ -260,6 +260,8 @@ Writer options (`AvroWriterOptions`) allow you to provide:
 - `codec`: `"null"` (default), `"deflate"`, or custom codecs via
   `EncoderRegistry`.
 - `metadata`: attach arbitrary metadata key/value pairs to the container file.
+  Keys that start with `avro.` are reserved by the Avro specification, and the
+  writer refuses them.
 - `blockSize`, `syncInterval`: tune when blocks flush.
 
 ```typescript
