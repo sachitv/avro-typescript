@@ -24,6 +24,11 @@ const MAX_UINT32 = 0xffffffff;
 /**
  * Logical type for `duration`.
  * Represents a duration of time.
+ *
+ * `compare()` orders durations by their 12 bytes, as the specification says
+ * for fixed data: "compared lexicographically by unsigned 8-bit values". This
+ * is not an order by length of time, because the numbers are little-endian: 256
+ * months sorts before 1 month.
  */
 export class DurationLogicalType
   extends NamedLogicalType<DurationValue, Uint8Array> {
@@ -88,25 +93,6 @@ export class DurationLogicalType
       days: view.getUint32(4, true),
       millis: view.getUint32(8, true),
     };
-  }
-
-  /**
-   * Compares two DurationValue instances lexicographically.
-   * @param a The first duration value.
-   * @param b The second duration value.
-   * @returns -1 if a < b, 0 if equal, 1 if a > b.
-   */
-  public override compare(a: DurationValue, b: DurationValue): number {
-    if (a.months !== b.months) {
-      return a.months < b.months ? -1 : 1;
-    }
-    if (a.days !== b.days) {
-      return a.days < b.days ? -1 : 1;
-    }
-    if (a.millis !== b.millis) {
-      return a.millis < b.millis ? -1 : 1;
-    }
-    return 0;
   }
 
   /**

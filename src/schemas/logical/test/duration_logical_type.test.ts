@@ -124,31 +124,30 @@ describe("DurationLogicalType", () => {
   });
 
   describe("compare", () => {
-    it("compares equal durations", () => {
+    const zero: DurationValue = { months: 0, days: 0, millis: 0 };
+
+    it("takes equal durations as equal", () => {
       const a: DurationValue = { months: 5, days: 10, millis: 1000 };
-      const b: DurationValue = { months: 5, days: 10, millis: 1000 };
-      assertEquals(type.compare(a, b), 0);
+      assertEquals(type.compare(a, { ...a }), 0);
     });
 
-    it("compares durations by months", () => {
-      const a: DurationValue = { months: 3, days: 10, millis: 1000 };
-      const b: DurationValue = { months: 5, days: 10, millis: 1000 };
-      assertEquals(type.compare(a, b), -1);
-      assertEquals(type.compare(b, a), 1);
+    it("orders 256 months before 1 month", () => {
+      const one = { ...zero, months: 1 };
+      const many = { ...zero, months: 256 };
+      assertEquals(type.compare(many, one), -1);
+      assertEquals(type.compare(one, many), 1);
     });
 
-    it("compares durations by days when months equal", () => {
-      const a: DurationValue = { months: 5, days: 5, millis: 1000 };
-      const b: DurationValue = { months: 5, days: 10, millis: 1000 };
-      assertEquals(type.compare(a, b), -1);
-      assertEquals(type.compare(b, a), 1);
+    it("orders by the months bytes before the days bytes", () => {
+      const days = { ...zero, days: 9 };
+      const months = { ...zero, months: 1 };
+      assertEquals(type.compare(days, months), -1);
     });
 
-    it("compares durations by millis when months and days equal", () => {
-      const a: DurationValue = { months: 5, days: 10, millis: 500 };
-      const b: DurationValue = { months: 5, days: 10, millis: 1000 };
-      assertEquals(type.compare(a, b), -1);
-      assertEquals(type.compare(b, a), 1);
+    it("orders by the days bytes before the millis bytes", () => {
+      const millis = { ...zero, millis: 9 };
+      const days = { ...zero, days: 1 };
+      assertEquals(type.compare(millis, days), -1);
     });
   });
 
