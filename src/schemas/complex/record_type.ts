@@ -774,13 +774,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     const readerFields = this.#fields;
     const writerFields = writerType.getFields();
 
-    const readerNameToIndex = new Map<string, number>();
-    readerFields.forEach((field, index) => {
-      readerNameToIndex.set(field.getName(), index);
-      field.getAliases().forEach((alias) => {
-        readerNameToIndex.set(alias, index);
-      });
-    });
+    const readerNameToIndex = this.#indexNamesAndAliases();
 
     const assignedReaderIndexes = new Set<number>();
 
@@ -835,6 +829,33 @@ export class RecordType extends NamedType<Record<string, unknown>> {
         );
       }
     });
+  }
+
+  /**
+   * Maps the names and aliases of the fields to their index.
+   *
+   * The specification says that aliases are "subject to the same uniqueness
+   * constraints as names". That is only checked here, where aliases are used:
+   * data written with such a schema can still be read without them.
+   *
+   * @throws Error when an alias is also a name or an alias of another field.
+   */
+  #indexNamesAndAliases(): Map<string, number> {
+    const indexes = new Map(this.#fieldNameToIndex);
+    this.#fields.forEach((field, index) => {
+      for (const alias of field.getAliases()) {
+        const other = indexes.get(alias);
+        if (other !== undefined && other !== index) {
+          throw new Error(
+            `Alias ${alias} of field ${field.getName()} in ${this.getFullName()} is also a name or an alias of field ${
+              this.#fieldNames[other]
+            }.`,
+          );
+        }
+        indexes.set(alias, index);
+      }
+    });
+    return indexes;
   }
 
   #isRecord(value: unknown): value is Record<string, unknown> {
