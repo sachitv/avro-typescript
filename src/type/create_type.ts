@@ -169,8 +169,15 @@ export function createType(
   schema: SchemaLike,
   options: CreateTypeOptions = {},
 ): Type {
-  const context = createContext(options);
-  const { registry } = context;
+  const registry = options.registry ?? new Map<string, Type>();
+  const context: CreateTypeContext = {
+    namespace: options.namespace,
+    registry,
+    validate: options.validate ?? true,
+    writerStrategy: options.writerStrategy,
+    declared: new Map(),
+    replaced: new Map(),
+  };
   try {
     return constructType(schema, context);
   } catch (error) {
@@ -185,34 +192,6 @@ export function createType(
     }
     throw error;
   }
-}
-
-/**
- * Constructs the record of an RPC message's parameters. "request" is not a
- * schema type, so {@link createType} does not accept it. A request registers no
- * name until its fields are read, so there is nothing to undo if this throws.
- */
-export function createRequestType(
-  name: string,
-  fields: unknown,
-  options: CreateTypeOptions = {},
-): RecordType {
-  return createRecordType(
-    { name, type: "request", fields },
-    "request",
-    createContext(options),
-  );
-}
-
-function createContext(options: CreateTypeOptions): CreateTypeContext {
-  return {
-    namespace: options.namespace,
-    registry: options.registry ?? new Map<string, Type>(),
-    validate: options.validate ?? true,
-    writerStrategy: options.writerStrategy,
-    declared: new Map(),
-    replaced: new Map(),
-  };
 }
 
 const nestedTypes = new WeakSet<Type>();
@@ -269,7 +248,7 @@ function constructNewType(
 
   if (typeof type === "string") {
     if (isRecordTypeName(type)) {
-      return createRecordType(schema, type, context);
+      return createRecordType(schema, context);
     }
     if (type === "enum") {
       return createEnumType(schema, context);
@@ -471,7 +450,6 @@ function createFromTypeName(
 
 function createRecordType(
   schema: SchemaObject,
-  typeName: "record" | "error" | "request",
   context: CreateTypeContext,
 ): RecordType {
   const name = schema.name;
@@ -547,16 +525,7 @@ function createRecordType(
     });
   };
 
-  /*
-  The Avro spec (section 2.8 "Protocols") treats the implicit "request" type
-  declared on each RPC message as a record-like structure that is not a
-  standalone named type; it exists solely within that message's scope. Record
-  and error types are bona fide named types that can be reused elsewhere, so
-  only those should be registered in the shared registry. Skipping "request"
-  avoids polluting the registry with per-message-only definitions.
-  */
-  const shouldRegister = typeName !== "request";
-  if (shouldRegister && context.registry.has(resolved.fullName)) {
+  if (context.registry.has(resolved.fullName)) {
     throw new Error(
       `Duplicate Avro type name: ${resolved.fullName}`,
     );
@@ -570,11 +539,9 @@ function createRecordType(
   };
   const record = new RecordType(params);
 
-  if (shouldRegister) {
-    registerType(resolved.fullName, record, context);
-    for (const field of fieldsValue) {
-      declareNamedTypes(field?.type, childContext);
-    }
+  registerType(resolved.fullName, record, context);
+  for (const field of fieldsValue) {
+    declareNamedTypes(field?.type, childContext);
   }
 
   return record;
@@ -749,7 +716,7 @@ function declareType(
   nestedTypes.add(type);
 }
 
-function isRecordTypeName(value: string): value is "record" | "error" {
+function isRecordTypeName(value: string): boolean {
   return value === "record" || value === "error";
 }
 

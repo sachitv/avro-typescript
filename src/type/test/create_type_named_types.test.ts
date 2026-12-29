@@ -9,11 +9,7 @@ import { EnumType } from "../../schemas/complex/enum_type.ts";
 import { RecordType } from "../../schemas/complex/record_type.ts";
 import { DurationLogicalType } from "../../schemas/logical/duration_logical_type.ts";
 import type { Type } from "../../schemas/type.ts";
-import {
-  createRequestType,
-  createType,
-  type SchemaLike,
-} from "../create_type.ts";
+import { createType, type SchemaLike } from "../create_type.ts";
 
 const COLOR: SchemaLike = {
   type: "enum",
@@ -186,14 +182,5 @@ describe("a shared registry", () => {
       "Undefined Avro type reference: Unknown",
     );
     assertStrictEquals(registry.get("Length"), length);
-  });
-
-  it("does not get the types in a request before its first use", () => {
-    // So a message whose response is invalid leaves none of them behind.
-    const registry = new Map<string, Type>();
-    createRequestType("Message", [{ name: "color", type: COLOR }], {
-      registry,
-    });
-    assertEquals([...registry.keys()], []);
   });
 });

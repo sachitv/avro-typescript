@@ -6,13 +6,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import {
-  createRequestType,
-  createType,
-  type SchemaLike,
-} from "../create_type.ts";
-import * as publicExports from "../../mod.ts";
-import { Message } from "../../rpc/definitions/message_definition.ts";
+import { createType, type SchemaLike } from "../create_type.ts";
 import type { FixedType } from "../../schemas/complex/fixed_type.ts";
 import { RecordType } from "../../schemas/complex/record_type.ts";
 import type { Type } from "../../schemas/type.ts";
@@ -129,63 +123,5 @@ describe("an error", () => {
   it("is still a schema type", () => {
     const type = createType({ type: "error", name: "E", fields: [] });
     assertInstanceOf(type, RecordType);
-  });
-});
-
-describe("createRequestType", () => {
-  it("makes a record of the parameters", () => {
-    const type = createRequestType(
-      "send",
-      [{ name: "to", type: "string" }],
-      {},
-    );
-    assertEquals(type.getFields().map((field) => field.getName()), ["to"]);
-  });
-
-  it("puts its name in the namespace of the options", () => {
-    const type = createRequestType("send", [], { namespace: "p" });
-    assertEquals(type.getFullName(), "p.send");
-  });
-
-  it("does not register its name", () => {
-    const registry = new Map<string, Type>();
-    createRequestType("send", [], { registry });
-    assertEquals([...registry.keys()], []);
-  });
-
-  it("reads the types of the parameters from the registry", () => {
-    const registry = new Map<string, Type>();
-    const length = createType(
-      { type: "fixed", name: "Length", size: 1 },
-      { registry },
-    );
-    const type = createRequestType(
-      "send",
-      [{ name: "length", type: "Length" }],
-      { registry },
-    );
-    assertStrictEquals(type.getField("length")!.getType(), length);
-  });
-
-  it("refuses parameters that are not a list", () => {
-    assertThrows(
-      () => createRequestType("send", undefined, {}),
-      Error,
-      "Record schema requires a fields array",
-    );
-  });
-
-  it("needs no options", () => {
-    assertEquals(createRequestType("send", []).getFullName(), "send");
-  });
-
-  it("lets a message be made without options", () => {
-    // @ts-expect-error: callers without types can leave the options out.
-    const message = new Message("send", { request: [], response: "null" });
-    assertEquals(message.requestType.getFullName(), "send");
-  });
-
-  it("is not exported by the package", () => {
-    assertEquals("createRequestType" in publicExports, false);
   });
 });
