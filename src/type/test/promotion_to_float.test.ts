@@ -15,6 +15,8 @@ const cases: [writer: string, value: number | bigint, expected: number][] = [
   ["int", 16777216, 16777216],
   ["long", 16777217n, 16777216],
   ["long", 9007199254740993n, 9007199254740992],
+  // Rounded in one step: through a 64-bit number it would be 2 ** 60.
+  ["long", 2n ** 60n + 2n ** 36n + 1n, 2 ** 60 + 2 ** 37],
 ];
 
 for (const [writer, value, expected] of cases) {

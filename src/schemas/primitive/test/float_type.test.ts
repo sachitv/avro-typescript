@@ -437,9 +437,8 @@ describe("FloatType.createResolver rounding", () => {
   });
 });
 
-// The README describes this, under "`float` values are rounded when they are
-// written".
-describe("FloatType rounding of numbers that are not from data", () => {
+// The README describes this, under "`float` values are rounded to 32 bits".
+describe("FloatType rounding", () => {
   const type = new FloatType();
 
   it("rounds when writing", () => {
@@ -450,12 +449,25 @@ describe("FloatType rounding of numbers that are not from data", () => {
     assertEquals(type.fromSyncBuffer(type.toSyncBuffer(1e300)), Infinity);
   });
 
-  it("does not round a default", () => {
-    assertEquals(type.cloneFromValue(type.defaultFromJSON(0.1)), 0.1);
+  it("rounds a default", () => {
+    assertEquals(type.defaultFromJSON(0.1), Math.fround(0.1));
   });
 
-  it("compares numbers that are the same once written as different", () => {
-    assertEquals(type.compare(16777216, 16777217), -1);
+  it("writes a rounded default as the short number it came from", () => {
+    assertEquals(type.defaultToJSON(Math.fround(0.1)), 0.1);
+  });
+
+  it("does not change a value that it clones", () => {
+    assertEquals(type.cloneFromValue(0.1), 0.1);
+  });
+
+  it("compares numbers that are the same once written as equal", () => {
+    assertEquals(type.compare(16777216, 16777217), 0);
+  });
+
+  it("gives random values that are the same once written", () => {
+    const value = type.random();
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
   });
 
   it("matches the written data of those numbers as equal", () => {

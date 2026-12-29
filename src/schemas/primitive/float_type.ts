@@ -7,6 +7,7 @@ import type {
   SyncReadableTapLike,
   SyncWritableTapLike,
 } from "../../serialization/tap_sync.ts";
+import { longToFloat32, shortenFloat32 } from "./float32.ts";
 import { FixedSizeBaseType } from "./fixed_size_base_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
@@ -17,9 +18,9 @@ import { type ErrorHook, throwInvalidError } from "../error.ts";
 /**
  * Float type (32-bit).
  *
- * A JavaScript number has 64 bits. Values that are read are always 32-bit
- * values, but a number that was not read from data is only rounded when it is
- * written. Until then it can differ from what will be read back.
+ * A JavaScript number has 64 bits. Values that are read, and defaults, are
+ * rounded to 32 bits. A number in a value that you made is not changed, also not
+ * in a clone, but it is rounded when it is written or compared.
  */
 export class FloatType extends FixedSizeBaseType<number> {
   /** Creates a new float type. */
@@ -100,8 +101,13 @@ export class FloatType extends FixedSizeBaseType<number> {
     return value as number;
   }
 
+  /** Reads a default, rounding it to the 32 bits that a float has. */
+  public override defaultFromJSON(value: unknown): unknown {
+    return typeof value === "number" ? Math.fround(value) : value;
+  }
+
   /**
-   * Encodes a float as a JSON number.
+   * Encodes a float as the shortest JSON number that is read as the same one.
    * @throws Error when the value is NaN or infinite, which JSON cannot
    * represent.
    */
@@ -111,21 +117,23 @@ export class FloatType extends FixedSizeBaseType<number> {
         `float ${value} is not finite, and JSON has no representation for it.`,
       );
     }
-    return value;
+    return shortenFloat32(Math.fround(value));
   }
 
   /**
-   * Compares two float values.
+   * Compares two float values, as the 32-bit values that they are written as.
    */
   public compare(val1: number, val2: number): number {
-    return val1 < val2 ? -1 : val1 > val2 ? 1 : 0;
+    const float1 = Math.fround(val1);
+    const float2 = Math.fround(val2);
+    return float1 < float2 ? -1 : float1 > float2 ? 1 : 0;
   }
 
   /**
    * Generates a random float value.
    */
   public random(): number {
-    return Math.random() * 1000;
+    return Math.fround(Math.random() * 1000);
   }
 
   /** Creates a resolver for schema evolution. */
@@ -148,12 +156,12 @@ export class FloatType extends FixedSizeBaseType<number> {
       return new class extends Resolver {
         public override async read(tap: ReadableTapLike): Promise<number> {
           const longValue = await tap.readLong();
-          return Math.fround(Number(longValue));
+          return longToFloat32(longValue);
         }
 
         public override readSync(tap: SyncReadableTapLike): number {
           const longValue = tap.readLong();
-          return Math.fround(Number(longValue));
+          return longToFloat32(longValue);
         }
       }(this);
     } else {

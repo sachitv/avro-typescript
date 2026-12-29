@@ -118,11 +118,11 @@ const type = createType(schema, { namespace: "example" });
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
 
-### `float` values are rounded when they are written
+### `float` values are rounded to 32 bits
 
 An Avro `float` has 32 bits, but every JavaScript `number` has 64. The library
-does not round a number that you give it, or change your object. The number is
-rounded when it is written, so what you read back can differ:
+does not change a number in your own object. It is rounded when it is written,
+so what you read back can differ:
 
 ```typescript
 import { createType } from "jsr:@sachitv/avro-typescript";
@@ -134,33 +134,20 @@ console.log(float.fromSyncBuffer(float.toSyncBuffer(value))); // 0.1000000014901
 console.log(value); // still 0.1
 ```
 
-- All `float` values that are read from data are 32-bit values, also when the
-  data was written as an `int` or a `long`. Whole numbers beyond 16,777,216 can
-  be rounded.
-- Numbers that did not come from data are not rounded. So a field's default of
-  `0.1` is filled in as `0.1`, and `compare()` can find a difference between two
-  numbers that are the same once written.
-- A number that is too large for 32 bits, such as `1e300`, is written as
-  `Infinity`.
+Every `float` that is read or filled in is a 32-bit value. That is the same as
+in Avro's own Java and C++ libraries, whose languages have a 32-bit `float`:
+
+- An `int` or a `long` that is read as a `float` is rounded, so whole numbers
+  beyond 16,777,216 can change. The JavaScript libraries `avsc` and `avro-js` do
+  not do this.
+- A field's default of `0.1` is filled in as `0.10000000149011612`. The schema
+  still says `0.1`.
+- `compare()` takes two numbers as equal if they are the same `float`.
+
+A number that is too large for 32 bits, such as `1e300`, becomes `Infinity`.
 
 Round a number with `Math.fround()` to get the value that will be read back, or
 use a `double` to keep all 64 bits.
-
-Java and C++ have a 32-bit `float` type, so in Avro's own libraries for them the
-conversion happens earlier. This is how they compare, from the source of Avro
-1.12.0:
-
-| Value                                | Java and C++       | This library         |
-| ------------------------------------ | ------------------ | -------------------- |
-| An `int` or `long` read as a `float` | rounded to 32 bits | rounded to 32 bits   |
-| A `float` field's default            | rounded to 32 bits | not rounded          |
-| A `float` value in your own object   | a 32-bit `float`\* | rounded when written |
-
-\* Java's generic API also accepts other numbers, such as a `Double`, and rounds
-them when they are written.
-
-The JavaScript libraries `avsc` and `avro-js` do not round an `int` or a `long`
-that is read as a `float`.
 
 ## Reading Avro Files
 
