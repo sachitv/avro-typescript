@@ -785,17 +785,10 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     const assignedReaderIndexes = new Set<number>();
 
     writerFields.forEach((writerField) => {
-      let readerIndex = readerNameToIndex.get(writerField.getName());
-      if (readerIndex === undefined) {
-        for (const alias of writerField.getAliases()) {
-          const idx = readerNameToIndex.get(alias);
-          if (idx !== undefined) {
-            readerIndex = idx;
-            break;
-          }
-        }
-      }
-
+      // Only the aliases of the reader count, not those of the writer. The
+      // specification: "Aliases function by re-writing the writer's schema
+      // using aliases from the reader's schema."
+      const readerIndex = readerNameToIndex.get(writerField.getName());
       if (readerIndex === undefined) {
         mappings.push({
           readerIndex: -1,
