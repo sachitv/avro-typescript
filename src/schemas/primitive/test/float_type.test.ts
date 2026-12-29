@@ -436,3 +436,31 @@ describe("FloatType.createResolver rounding", () => {
     assertEquals(type.createResolver(writer).readSync(tap), 16777216);
   });
 });
+
+// The README describes this, under "`float` values are rounded when they are
+// written".
+describe("FloatType rounding of numbers that are not from data", () => {
+  const type = new FloatType();
+
+  it("rounds when writing", () => {
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(0.1)), Math.fround(0.1));
+  });
+
+  it("writes a number that is too large as Infinity", () => {
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(1e300)), Infinity);
+  });
+
+  it("does not round a default", () => {
+    assertEquals(type.cloneFromValue(type.defaultFromJSON(0.1)), 0.1);
+  });
+
+  it("compares numbers that are the same once written as different", () => {
+    assertEquals(type.compare(16777216, 16777217), -1);
+  });
+
+  it("matches the written data of those numbers as equal", () => {
+    const tap = (value: number) =>
+      new SyncReadableTap(type.toSyncBuffer(value));
+    assertEquals(type.matchSync(tap(16777216), tap(16777217)), 0);
+  });
+});

@@ -16,6 +16,10 @@ import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 /**
  * Float type (32-bit).
+ *
+ * A JavaScript number has 64 bits. Values that are read are always 32-bit
+ * values, but a number that was not read from data is only rounded when it is
+ * written. Until then it can differ from what will be read back.
  */
 export class FloatType extends FixedSizeBaseType<number> {
   /** Creates a new float type. */
