@@ -1,4 +1,8 @@
-import { createType, type CreateTypeOptions } from "../../type/create_type.ts";
+import {
+  createRequestType,
+  createType,
+  type CreateTypeOptions,
+} from "../../type/create_type.ts";
 import { NullType } from "../../schemas/primitive/null_type.ts";
 import type { RecordType } from "../../schemas/complex/record_type.ts";
 import type { UnionType } from "../../schemas/complex/union_type.ts";
@@ -36,11 +40,7 @@ export class Message {
   ) {
     this.name = name;
     this.doc = attrs.doc;
-    this.requestType = createType({
-      name,
-      type: "request",
-      fields: attrs.request,
-    }, opts) as RecordType;
+    this.requestType = createRequestType(name, attrs.request, opts);
 
     if (!attrs.response) {
       throw new Error("missing response");

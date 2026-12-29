@@ -169,15 +169,8 @@ export function createType(
   schema: SchemaLike,
   options: CreateTypeOptions = {},
 ): Type {
-  const registry = options.registry ?? new Map<string, Type>();
-  const context: CreateTypeContext = {
-    namespace: options.namespace,
-    registry,
-    validate: options.validate ?? true,
-    writerStrategy: options.writerStrategy,
-    declared: new Map(),
-    replaced: new Map(),
-  };
+  const context = createContext(options);
+  const { registry } = context;
   try {
     return constructType(schema, context);
   } catch (error) {
@@ -192,6 +185,34 @@ export function createType(
     }
     throw error;
   }
+}
+
+/**
+ * Constructs the record of an RPC message's parameters. "request" is not a
+ * schema type, so {@link createType} does not accept it. A request registers no
+ * name until its fields are read, so there is nothing to undo if this throws.
+ */
+export function createRequestType(
+  name: string,
+  fields: unknown,
+  options: CreateTypeOptions = {},
+): RecordType {
+  return createRecordType(
+    { name, type: "request", fields },
+    "request",
+    createContext(options),
+  );
+}
+
+function createContext(options: CreateTypeOptions): CreateTypeContext {
+  return {
+    namespace: options.namespace,
+    registry: options.registry ?? new Map<string, Type>(),
+    validate: options.validate ?? true,
+    writerStrategy: options.writerStrategy,
+    declared: new Map(),
+    replaced: new Map(),
+  };
 }
 
 const nestedTypes = new WeakSet<Type>();
@@ -728,10 +749,8 @@ function declareType(
   nestedTypes.add(type);
 }
 
-function isRecordTypeName(
-  value: string,
-): value is "record" | "error" | "request" {
-  return value === "record" || value === "error" || value === "request";
+function isRecordTypeName(value: string): value is "record" | "error" {
+  return value === "record" || value === "error";
 }
 
 /**
