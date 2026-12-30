@@ -248,7 +248,7 @@ function constructNewType(
 
   if (typeof type === "string") {
     if (isRecordTypeName(type)) {
-      return createRecordType(schema, type, context);
+      return createRecordType(schema, context);
     }
     if (type === "enum") {
       return createEnumType(schema, context);
@@ -265,10 +265,9 @@ function constructNewType(
     if (isPrimitiveTypeName(type)) {
       return createPrimitiveType(type, context.validate);
     }
-    return createFromTypeName(type, {
-      ...context,
-      namespace: extractNamespace(schema, context.namespace),
-    });
+    // A reference. "If they do not contain a dot, the namespace is the
+    // namespace of the enclosing definition", so its own is not read.
+    return createFromTypeName(type, context);
   }
 
   if (Array.isArray(type)) {
@@ -450,7 +449,6 @@ function createFromTypeName(
 
 function createRecordType(
   schema: SchemaObject,
-  typeName: "record" | "error" | "request",
   context: CreateTypeContext,
 ): RecordType {
   const name = schema.name;
@@ -463,7 +461,7 @@ function createRecordType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -526,16 +524,7 @@ function createRecordType(
     });
   };
 
-  /*
-  The Avro spec (section 2.8 "Protocols") treats the implicit "request" type
-  declared on each RPC message as a record-like structure that is not a
-  standalone named type; it exists solely within that message's scope. Record
-  and error types are bona fide named types that can be reused elsewhere, so
-  only those should be registered in the shared registry. Skipping "request"
-  avoids polluting the registry with per-message-only definitions.
-  */
-  const shouldRegister = typeName !== "request";
-  if (shouldRegister && context.registry.has(resolved.fullName)) {
+  if (context.registry.has(resolved.fullName)) {
     throw new Error(
       `Duplicate Avro type name: ${resolved.fullName}`,
     );
@@ -549,11 +538,9 @@ function createRecordType(
   };
   const record = new RecordType(params);
 
-  if (shouldRegister) {
-    registerType(resolved.fullName, record, context);
-    for (const field of fieldsValue) {
-      declareNamedTypes(field?.type, childContext);
-    }
+  registerType(resolved.fullName, record, context);
+  for (const field of fieldsValue) {
+    declareNamedTypes(field?.type, childContext);
   }
 
   return record;
@@ -573,7 +560,7 @@ function createEnumType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -620,7 +607,7 @@ function createFixedType(
   const aliases = parseAliases(name, schema.aliases);
   const resolved = resolveNames({
     name,
-    namespace: extractNamespace(schema, context.namespace),
+    namespace: extractNamespace(schema, name, context.namespace),
     aliases,
   });
 
@@ -728,10 +715,8 @@ function declareType(
   nestedTypes.add(type);
 }
 
-function isRecordTypeName(
-  value: string,
-): value is "record" | "error" | "request" {
-  return value === "record" || value === "error" || value === "request";
+function isRecordTypeName(value: string): boolean {
+  return value === "record" || value === "error";
 }
 
 /**
@@ -755,15 +740,27 @@ function parseAliases(name: string, aliases: unknown): string[] {
   return aliases;
 }
 
+/**
+ * Reads the namespace of a named type's definition. The specification calls it
+ * a string, so anything else is an error, null included.
+ */
 function extractNamespace(
   schema: SchemaObject,
+  name: string,
   fallback?: string,
 ): string | undefined {
-  const namespace = schema.namespace;
-  if (typeof namespace === "string") {
-    return namespace.length > 0 ? namespace : undefined;
+  const { namespace } = schema;
+  // "If the name specified contains a dot, then it is assumed to be a fullname,
+  // and any namespace also specified is ignored."
+  if (namespace === undefined || name.includes(".")) {
+    return fallback;
   }
-  return fallback;
+  if (typeof namespace !== "string") {
+    throw new Error(
+      `The namespace of ${name} must be a string: ${safeStringify(namespace)}`,
+    );
+  }
+  return namespace.length > 0 ? namespace : undefined;
 }
 
 function qualifyReference(name: string, namespace?: string): string {

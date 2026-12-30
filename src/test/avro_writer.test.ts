@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { AvroWriter, type AvroWriterOptions } from "../avro_writer.ts";
 import { AvroReader } from "../avro_reader.ts";
@@ -104,6 +104,22 @@ describe("AvroWriter", () => {
       await readAllRecords(concatChunks(chunks).buffer),
       SAMPLE_RECORDS,
     );
+  });
+
+  it("leaves the WritableStream unlocked when the options are refused", () => {
+    const stream = new WritableStream<Uint8Array>();
+
+    assertThrows(
+      () =>
+        AvroWriter.toStream(stream, {
+          schema: SIMPLE_SCHEMA,
+          metadata: { "avro.custom": new Uint8Array() },
+        }),
+      Error,
+      "is reserved",
+    );
+
+    assertEquals(stream.locked, false);
   });
 
   describe("when a WritableStream cannot be completed", () => {

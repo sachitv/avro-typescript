@@ -207,6 +207,42 @@ describe("AvroFileWriter", () => {
       assertEquals(decodeString(appName), "writer-test");
     });
 
+    it("keeps the sign of a default of -0 in the schema", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{ name: "f", type: "double", default: -0 }],
+        },
+      });
+      await writer.close();
+
+      const header = await createParser(buffer).getHeader();
+      const schema = decodeString(header.meta.get("avro.schema")!);
+      assert(schema.includes('"default":-0.0'), schema);
+    });
+
+    it("writes the holes of an array default as null", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{
+            name: "f",
+            type: { type: "array", items: "null" },
+            default: new Array(2),
+          }],
+        },
+      });
+      await writer.close();
+
+      const header = await createParser(buffer).getHeader();
+      const schema = decodeString(header.meta.get("avro.schema")!);
+      assertEquals(JSON.parse(schema).fields[0].default, [null, null]);
+    });
+
     it("supports Uint8Array metadata values", async () => {
       const customData = new Uint8Array([1, 2, 3, 4]);
       const buffer = new CollectingWritableBuffer();
@@ -253,16 +289,41 @@ describe("AvroFileWriter", () => {
       );
     });
 
-    it("rejects invalid metadata keys", () => {
+    it("rejects a metadata key that starts with avro.", () => {
       const buffer = new CollectingWritableBuffer();
       assertThrows(
         () =>
           new AvroFileWriter(buffer, {
             schema: SIMPLE_SCHEMA,
-            metadata: { "": "empty key" },
+            metadata: { "avro.custom": "mine" },
           }),
         Error,
-        "Metadata keys must be non-empty strings.",
+        'Metadata key "avro.custom" is reserved: keys that start with "avro." cannot be set.',
+      );
+    });
+
+    it("accepts an empty metadata key", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        metadata: { "": "empty key" },
+      });
+      await writer.close();
+
+      const header = await createParser(buffer).getHeader();
+      assertEquals(header.meta.get(""), encodeString("empty key"));
+    });
+
+    it("rejects a metadata key that is not a string", () => {
+      const buffer = new CollectingWritableBuffer();
+      assertThrows(
+        () =>
+          new AvroFileWriter(buffer, {
+            schema: SIMPLE_SCHEMA,
+            metadata: new Map([[1 as unknown as string, new Uint8Array()]]),
+          }),
+        Error,
+        "Metadata keys must be strings.",
       );
     });
   });

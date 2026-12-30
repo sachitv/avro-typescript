@@ -1,6 +1,14 @@
-import { createType, type CreateTypeOptions } from "../../type/create_type.ts";
+import {
+  createType,
+  type CreateTypeOptions,
+  type SchemaLike,
+  type SchemaObject,
+} from "../../type/create_type.ts";
+import { safeStringify } from "../../schemas/json.ts";
+import { resolveNames } from "../../schemas/complex/resolve_names.ts";
 import { NullType } from "../../schemas/primitive/null_type.ts";
-import type { RecordType } from "../../schemas/complex/record_type.ts";
+import type { RecordFieldParams } from "../../schemas/complex/record_field.ts";
+import { RecordType } from "../../schemas/complex/record_type.ts";
 import type { UnionType } from "../../schemas/complex/union_type.ts";
 import type { Type } from "../../schemas/type.ts";
 import type { MessageDefinition } from "./protocol_definitions.ts";
@@ -32,15 +40,11 @@ export class Message {
   constructor(
     name: string,
     attrs: MessageDefinition,
-    opts: CreateTypeOptions,
+    opts: CreateTypeOptions = {},
   ) {
     this.name = name;
     this.doc = attrs.doc;
-    this.requestType = createType({
-      name,
-      type: "request",
-      fields: attrs.request,
-    }, opts) as RecordType;
+    this.requestType = createRequestType(name, attrs.request, opts);
 
     if (!attrs.response) {
       throw new Error("missing response");
@@ -82,6 +86,58 @@ export class Message {
     }
     return json;
   }
+}
+
+/**
+ * Makes a record of a message's parameters. The specification: "A request
+ * parameter list is processed equivalently to an anonymous record." So its name
+ * is not registered as that of a type.
+ */
+function createRequestType(
+  name: string,
+  parameters: unknown,
+  opts: CreateTypeOptions,
+): RecordType {
+  if (!Array.isArray(parameters)) {
+    throw new Error(`The request of message ${name} must be an array.`);
+  }
+  const names = resolveNames({ name, namespace: opts.namespace });
+  const parameterOpts: CreateTypeOptions = {
+    ...opts,
+    namespace: names.namespace,
+    registry: opts.registry ?? new Map<string, Type>(),
+  };
+  return new RecordType({
+    ...names,
+    fields: () =>
+      parameters.map((parameter) =>
+        createParameter(name, parameter, parameterOpts)
+      ),
+    validate: opts.validate,
+    writerStrategy: opts.writerStrategy,
+  });
+}
+
+function createParameter(
+  messageName: string,
+  parameter: SchemaObject | null,
+  opts: CreateTypeOptions,
+): RecordFieldParams {
+  if (!parameter?.type) {
+    throw new Error(
+      `A parameter of message ${messageName} has no type: ${
+        safeStringify(parameter)
+      }`,
+    );
+  }
+  const { name, aliases, order } = parameter;
+  return {
+    name,
+    type: createType(parameter.type as SchemaLike, opts),
+    aliases,
+    order,
+    default: parameter.default,
+  } as RecordFieldParams;
 }
 
 function extractRequestFields(requestType: RecordType): unknown[] {

@@ -9,6 +9,7 @@ import { NullEncoder } from "./encoders/null_encoder.ts";
 import { encode as encodeString } from "./text_encoding.ts";
 import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
 import { ValidationError } from "../schemas/error.ts";
+import { schemaText } from "../schemas/schema_text.ts";
 
 /**
  * Default block size in bytes for Avro data blocks.
@@ -16,7 +17,6 @@ import { ValidationError } from "../schemas/error.ts";
  */
 const DEFAULT_BLOCK_SIZE_BYTES = 64000;
 const SYNC_MARKER_SIZE = 16;
-const RESERVED_METADATA_KEYS = new Set(["avro.schema", "avro.codec"]);
 
 /**
  * Type for initializing metadata in an Avro file header.
@@ -48,6 +48,7 @@ export interface AvroWriterOptions {
   syncMarker?: Uint8Array;
   /**
    * Additional metadata to include in the Avro file header.
+   * Keys that start with "avro." are reserved and are refused.
    */
   metadata?: MetadataInit;
   /**
@@ -114,7 +115,7 @@ export class AvroFileWriter {
     this.#metadata = this.#buildMetadata(options.metadata);
     this.#metadata.set(
       "avro.schema",
-      encodeString(JSON.stringify(this.#schemaType.toJSON())),
+      encodeString(schemaText(this.#schemaType.toJSON())),
     );
     if (this.#codec !== "null") {
       this.#metadata.set("avro.codec", encodeString(this.#codec));
@@ -284,12 +285,15 @@ export class AvroFileWriter {
    * @throws Error if the key is invalid or reserved.
    */
   #assertMetadataKey(key: string): void {
-    if (typeof key !== "string" || key.length === 0) {
-      throw new Error("Metadata keys must be non-empty strings.");
+    // The metadata is an Avro map, and "" is a valid map key.
+    if (typeof key !== "string") {
+      throw new Error("Metadata keys must be strings.");
     }
-    if (RESERVED_METADATA_KEYS.has(key)) {
+    // The specification: 'All metadata properties that start with "avro." are
+    // reserved.'
+    if (key.startsWith("avro.")) {
       throw new Error(
-        `Metadata key "${key}" is reserved and managed by the Avro writer.`,
+        `Metadata key "${key}" is reserved: keys that start with "avro." cannot be set.`,
       );
     }
   }
