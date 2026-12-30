@@ -148,7 +148,14 @@ export class AvroWriter {
         output.releaseLock();
       },
     });
-    const writer = new AvroFileWriter(buffer, options);
+    let writer: AvroFileWriter;
+    try {
+      writer = new AvroFileWriter(buffer, options);
+    } catch (error) {
+      // The options were refused, so the caller can still use the stream.
+      output.releaseLock();
+      throw error;
+    }
     return new AvroWriterInstanceImpl(writer, {
       close: () => buffer.close(),
       abort: (reason) => {
