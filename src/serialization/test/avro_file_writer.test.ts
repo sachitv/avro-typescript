@@ -289,6 +289,19 @@ describe("AvroFileWriter", () => {
       );
     });
 
+    it("rejects a metadata key that starts with avro.", () => {
+      const buffer = new CollectingWritableBuffer();
+      assertThrows(
+        () =>
+          new AvroFileWriter(buffer, {
+            schema: SIMPLE_SCHEMA,
+            metadata: { "avro.custom": "mine" },
+          }),
+        Error,
+        'Metadata key "avro.custom" is reserved: keys that start with "avro." cannot be set.',
+      );
+    });
+
     it("accepts an empty metadata key", async () => {
       const buffer = new CollectingWritableBuffer();
       const writer = new AvroFileWriter(buffer, {

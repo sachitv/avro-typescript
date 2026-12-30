@@ -17,7 +17,6 @@ import { schemaText } from "../schemas/schema_text.ts";
  */
 const DEFAULT_BLOCK_SIZE_BYTES = 64000;
 const SYNC_MARKER_SIZE = 16;
-const RESERVED_METADATA_KEYS = new Set(["avro.schema", "avro.codec"]);
 
 /**
  * Type for initializing metadata in an Avro file header.
@@ -49,6 +48,7 @@ export interface AvroWriterOptions {
   syncMarker?: Uint8Array;
   /**
    * Additional metadata to include in the Avro file header.
+   * Keys that start with "avro." are reserved and are refused.
    */
   metadata?: MetadataInit;
   /**
@@ -289,9 +289,11 @@ export class AvroFileWriter {
     if (typeof key !== "string") {
       throw new Error("Metadata keys must be strings.");
     }
-    if (RESERVED_METADATA_KEYS.has(key)) {
+    // The specification: 'All metadata properties that start with "avro." are
+    // reserved.'
+    if (key.startsWith("avro.")) {
       throw new Error(
-        `Metadata key "${key}" is reserved and managed by the Avro writer.`,
+        `Metadata key "${key}" is reserved: keys that start with "avro." cannot be set.`,
       );
     }
   }
