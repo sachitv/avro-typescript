@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { spy } from "@std/testing/mock";
+import { spy, stub } from "@std/testing/mock";
+import process from "node:process";
 import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 import {
@@ -532,6 +533,48 @@ describe("SyncAvroFileWriter", () => {
       const bytes = sink.toUint8Array().slice();
       const parser = new SyncAvroFileParser(bytes);
       const records = Array.from(parser.iterRecords());
+      assertEquals(records, [SAMPLE_RECORDS[0]]);
+    });
+
+    it("writes the deflate codec", () => {
+      const buffer = createWritableBuffer();
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        codec: "deflate",
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      assertEquals(collectRecords(buffer), [SAMPLE_RECORDS[0]]);
+    });
+
+    it("refuses deflate at once in a runtime without zlib", () => {
+      using _ = stub(process, "getBuiltinModule", () => undefined);
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            codec: "deflate",
+          }),
+        Error,
+        'This runtime has no synchronous "deflate".',
+      );
+    });
+
+    it("uses a custom deflate encoder instead of its own", () => {
+      const buffer = createWritableBuffer();
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        codec: "deflate",
+        encoders: { "deflate": { encode: (data) => data } },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      // The block is not compressed, so the built-in decoder would refuse it.
+      const records = collectRecords(buffer, {
+        decoders: { "deflate": { decode: (data) => data } },
+      });
       assertEquals(records, [SAMPLE_RECORDS[0]]);
     });
 

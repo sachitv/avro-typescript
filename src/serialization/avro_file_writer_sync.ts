@@ -7,6 +7,7 @@ import type {
   SyncEncoder,
   SyncEncoderRegistry,
 } from "./encoders/encoder_sync.ts";
+import { DeflateEncoderSync } from "./encoders/encoder_deflate_sync.ts";
 import { NullEncoderSync } from "./encoders/encoder_null_sync.ts";
 import { encode as encodeString } from "./text_encoding.ts";
 import { DirectSyncWritableTap } from "./direct_writable_tap_sync.ts";
@@ -22,7 +23,7 @@ const SYNC_MARKER_SIZE = 16;
 export interface SyncAvroWriterOptions {
   /** The Avro schema for records to be written. */
   schema: SchemaLike;
-  /** The compression codec to use (default: "null"). */
+  /** The compression codec to use: "null" (default), "deflate" or a custom one. */
   codec?: string;
   /** Target block size in bytes before flushing (default: 64000). */
   blockSize?: number;
@@ -33,7 +34,10 @@ export interface SyncAvroWriterOptions {
    * Keys that start with "avro." are reserved and are refused.
    */
   metadata?: MetadataInit;
-  /** Custom codec encoders. */
+  /**
+   * Custom codec encoders. Cannot include "null" as it is built-in. One for
+   * "deflate" is used instead of the built-in one.
+   */
   encoders?: SyncEncoderRegistry;
 }
 
@@ -236,6 +240,11 @@ export class SyncAvroFileWriter {
     }
     if (codec in this.#customEncoders) {
       return this.#customEncoders[codec]!;
+    }
+    if (codec === "deflate") {
+      // Only if the caller did not pass one: unlike "null", this encoder can be
+      // replaced, as callers had to pass their own before there was this one.
+      return new DeflateEncoderSync();
     }
     throw new Error(`Unsupported codec: ${codec}. Provide a custom encoder.`);
   }

@@ -142,9 +142,11 @@ export type {
 export { NullEncoder } from "./serialization/encoders/null_encoder.ts";
 export { DeflateEncoder } from "./serialization/encoders/deflate_encoder.ts";
 export { NullEncoderSync } from "./serialization/encoders/encoder_null_sync.ts";
+export { DeflateEncoderSync } from "./serialization/encoders/encoder_deflate_sync.ts";
 export { NullDecoder } from "./serialization/decoders/null_decoder.ts";
 export { DeflateDecoder } from "./serialization/decoders/deflate_decoder.ts";
 export { NullDecoderSync } from "./serialization/decoders/decoder_null_sync.ts";
+export { DeflateDecoderSync } from "./serialization/decoders/decoder_deflate_sync.ts";
 
 // Taps
 export type { ReadableTapLike, WritableTapLike } from "./serialization/tap.ts";

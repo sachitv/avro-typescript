@@ -19,7 +19,10 @@ import type {
 export interface SyncReaderSchemaOptions extends ContainerLimits {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: SyncAvroFileParserOptions["readerSchema"];
-  /** Custom codec decoders. Cannot include "null" as it is built-in. */
+  /**
+   * Custom codec decoders. Cannot include "null" as it is built-in. One for
+   * "deflate" is used instead of the built-in one.
+   */
   decoders?: SyncDecoderRegistry;
   /** Optional hook to call when closing the reader. */
   closeHook?: () => void;

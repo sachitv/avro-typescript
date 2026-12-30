@@ -10,11 +10,9 @@
  * same results. When it is meant to change one, regenerate them in the same
  * commit, so the diff shows what changed.
  *
- * Outcomes are kept per input, so a difference between inputs shows up. Only
- * one is expected: the sync readers have no built-in deflate decoder (deflate
- * uses `DecompressionStream`, which has no synchronous form), so deflate files
- * fail on the sync inputs with "Unsupported codec: deflate" and read on the
- * async ones.
+ * Outcomes are kept per input, so a difference between inputs shows up. None is
+ * expected, also for deflate files, although the sync readers decompress them
+ * with `node:zlib` (`DecompressionStream` has no synchronous form).
  *
  * Messages of errors the JavaScript engine builds (such as `JSON.parse`'s
  * `SyntaxError`, and engine-worded `TypeError`s) change between engine
