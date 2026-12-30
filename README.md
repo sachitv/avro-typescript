@@ -262,10 +262,10 @@ Writer options (`AvroWriterOptions`) allow you to provide:
   `EncoderRegistry`.
   - `AvroWriter` and `AvroReader` compress and decompress with the web standards
     `CompressionStream` and `DecompressionStream`. These have no synchronous
-    form, so `SyncAvroWriter` and `SyncAvroReader` use a small implementation of
-    this library. Both write files that any Avro library can read, but those of
-    `SyncAvroWriter` are somewhat larger. To compress better, pass your own
-    `"deflate"` encoder in `encoders`, such as one that uses `node:zlib`.
+    form, so `SyncAvroWriter` and `SyncAvroReader` use `node:zlib`, which Node
+    (from 22.3), Deno and Bun have built in. Browsers do not have it: there, use
+    `AvroWriter` and `AvroReader`, or pass your own `"deflate"` codec in
+    `encoders` and `decoders`.
 - `metadata`: attach arbitrary metadata key/value pairs to the container file.
 - `blockSize`, `syncInterval`: tune when blocks flush.
 

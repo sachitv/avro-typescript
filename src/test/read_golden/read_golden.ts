@@ -12,7 +12,7 @@
  *
  * Outcomes are kept per input, so a difference between inputs shows up. None is
  * expected, also for deflate files, although the sync readers decompress them
- * with our own code (`DecompressionStream` has no synchronous form).
+ * with `node:zlib` (`DecompressionStream` has no synchronous form).
  *
  * Messages of errors the JavaScript engine builds (such as `JSON.parse`'s
  * `SyntaxError`, and engine-worded `TypeError`s) change between engine

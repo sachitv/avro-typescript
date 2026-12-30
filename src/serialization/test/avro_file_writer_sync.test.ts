@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { spy } from "@std/testing/mock";
+import { spy, stub } from "@std/testing/mock";
+import process from "node:process";
 import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../buffers/in_memory_buffer_sync.ts";
 import {
@@ -479,6 +480,19 @@ describe("SyncAvroFileWriter", () => {
       writer.close();
 
       assertEquals(collectRecords(buffer), [SAMPLE_RECORDS[0]]);
+    });
+
+    it("refuses deflate at once in a runtime without zlib", () => {
+      using _ = stub(process, "getBuiltinModule", () => undefined);
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            codec: "deflate",
+          }),
+        Error,
+        'This runtime has no synchronous "deflate".',
+      );
     });
 
     it("uses a custom deflate encoder instead of its own", () => {

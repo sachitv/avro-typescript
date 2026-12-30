@@ -84,12 +84,7 @@ export class SyncAvroFileWriter {
     this.#builtInEncoders = {
       "null": new NullEncoderSync(),
     };
-    this.#customEncoders = {
-      // Not with the built-in ones, which cannot be replaced: callers had to
-      // pass their own deflate encoder before there was this one.
-      "deflate": new DeflateEncoderSync(),
-      ...this.#validateCustomEncoders(options.encoders),
-    };
+    this.#customEncoders = this.#validateCustomEncoders(options.encoders);
     this.#encoder = this.#resolveEncoder(this.#codec);
 
     this.#metadata = this.#buildMetadata(options.metadata);
@@ -242,6 +237,11 @@ export class SyncAvroFileWriter {
     }
     if (codec in this.#customEncoders) {
       return this.#customEncoders[codec]!;
+    }
+    if (codec === "deflate") {
+      // Not with the built-in ones, which cannot be replaced: callers had to
+      // pass their own deflate encoder before there was this one.
+      return new DeflateEncoderSync();
     }
     throw new Error(`Unsupported codec: ${codec}. Provide a custom encoder.`);
   }
