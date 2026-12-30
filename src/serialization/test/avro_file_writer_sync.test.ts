@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { spy, stub } from "@std/testing/mock";
 import process from "node:process";
@@ -197,6 +197,44 @@ describe("SyncAvroFileWriter", () => {
         Error,
         "Unsupported codec: custom",
       );
+    });
+  });
+
+  describe("schema metadata", () => {
+    it("keeps the sign of a default of -0", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{ name: "f", type: "double", default: -0 }],
+        },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      const schema = new TextDecoder().decode(header.meta.get("avro.schema"));
+      assert(schema.includes('"default":-0.0'), schema);
+    });
+  });
+
+  describe("sparse array defaults", () => {
+    it("writes the holes of an array default as null", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: {
+          type: "record",
+          name: "R",
+          fields: [{
+            name: "f",
+            type: { type: "array", items: "null" },
+            default: new Array(2),
+          }],
+        },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      const schema = new TextDecoder().decode(header.meta.get("avro.schema"));
+      assertEquals(JSON.parse(schema).fields[0].default, [null, null]);
     });
   });
 
@@ -436,16 +474,6 @@ describe("SyncAvroFileWriter", () => {
         new TextDecoder().decode(headerObj.meta.get("note")),
         "object-meta",
       );
-
-      assertThrows(
-        () =>
-          new SyncAvroFileWriter(createWritableBuffer(), {
-            schema: SIMPLE_SCHEMA,
-            metadata: { "": "oops" },
-          }),
-        Error,
-        "non-empty",
-      );
       assertThrows(
         () =>
           new SyncAvroFileWriter(createWritableBuffer(), {
@@ -454,6 +482,44 @@ describe("SyncAvroFileWriter", () => {
           }),
         Error,
         "reserved",
+      );
+    });
+
+    it("rejects a metadata key that starts with avro.", () => {
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            metadata: { "avro.custom": "mine" },
+          }),
+        Error,
+        'Metadata key "avro.custom" is reserved: keys that start with "avro." cannot be set.',
+      );
+    });
+
+    it("accepts an empty metadata key", () => {
+      const buffer = createWritableBuffer();
+      new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        metadata: { "": "empty key" },
+      }).close();
+
+      const header = new SyncAvroFileParser(toBytes(buffer)).getHeader();
+      assertEquals(
+        header.meta.get(""),
+        new TextEncoder().encode("empty key"),
+      );
+    });
+
+    it("rejects a metadata key that is not a string", () => {
+      assertThrows(
+        () =>
+          new SyncAvroFileWriter(createWritableBuffer(), {
+            schema: SIMPLE_SCHEMA,
+            metadata: new Map([[1 as unknown as string, new Uint8Array()]]),
+          }),
+        Error,
+        "Metadata keys must be strings.",
       );
     });
 

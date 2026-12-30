@@ -66,6 +66,11 @@ export class IntType extends PrimitiveType<number> {
     return Math.floor(Math.random() * 1000);
   }
 
+  /** Encodes an int default. An Avro int has no -0, so -0 is written as 0. */
+  public override defaultToJSON(value: number): JSONType {
+    return value === 0 ? 0 : value;
+  }
+
   /** Returns the JSON schema representation for int type. */
   public override toJSON(): JSONType {
     return "int";

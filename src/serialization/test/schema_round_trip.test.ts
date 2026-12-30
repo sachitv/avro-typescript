@@ -97,7 +97,7 @@ const DEFAULTS_SCHEMA = {
       default: { max: 9 },
     },
     { name: "salt", type: "bytes", default: "\u0000\u00ff" },
-    { name: "maybe", type: ["long", "null"], default: { long: -1 } },
+    { name: "maybe", type: ["long", "null"], default: -1 },
   ],
 };
 const DEFAULTS_RECORDS = [{

@@ -122,8 +122,8 @@ describe("record field defaults in schema JSON", () => {
         { n: 1, m: { k: 2 }, b: "ÿ" },
       ],
       [["null", "long"], null],
-      [["long", "null"], { long: 9 }],
-      [["null", { type: "map", values: "long" }], { map: { k: 1 } }],
+      [["long", "null"], 9],
+      [["null", { type: "map", values: "long" }], { k: 1 }],
       [{ type: "int", logicalType: "date" }, 19000],
       [{ type: "int", logicalType: "time-millis" }, 1000],
       [{ type: "long", logicalType: "local-timestamp-millis" }, 42],
@@ -274,7 +274,7 @@ describe("record field defaults in schema JSON", () => {
   it("round trips logical defaults nested in a union and an array", () => {
     assertDefaultRoundTrip(
       withDefault(["null", TIMESTAMP], { long: new Date(1000) }),
-      { long: 1000 },
+      1000,
     );
     assertDefaultRoundTrip(
       withDefault({ type: "array", items: DECIMAL_BYTES }, [482n]),

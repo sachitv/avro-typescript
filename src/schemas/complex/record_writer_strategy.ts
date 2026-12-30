@@ -2,6 +2,7 @@ import type { WritableTapLike } from "../../serialization/tap.ts";
 import type { SyncWritableTapLike } from "../../serialization/tap_sync.ts";
 import type { Type } from "../type.ts";
 import { throwInvalidError } from "../error.ts";
+import { hasField } from "./has_field.ts";
 import { BooleanType } from "../primitive/boolean_type.ts";
 import { BytesType } from "../primitive/bytes_type.ts";
 import { DoubleType } from "../primitive/double_type.ts";
@@ -186,7 +187,7 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
       }
       for (let i = 0; i < fieldCount; i++) {
         const name = fieldNames[i]!;
-        const hasValue = Object.hasOwn(record, name);
+        const hasValue = hasField(record, name);
         let toWrite: unknown;
         if (hasValue) {
           toWrite = record[name];
@@ -238,7 +239,7 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
       }
       for (let i = 0; i < fieldCount; i++) {
         const name = fieldNames[i]!;
-        const hasValue = Object.hasOwn(record, name);
+        const hasValue = hasField(record, name);
         let toWrite: unknown;
         if (hasValue) {
           toWrite = record[name];
@@ -387,7 +388,7 @@ export class InterpretedWriterStrategy implements RecordWriterStrategy {
       }
       for (let i = 0; i < fieldCount; i++) {
         const name = fieldNames[i]!;
-        const hasValue = Object.hasOwn(record, name);
+        const hasValue = hasField(record, name);
         let toWrite: unknown;
         if (hasValue) {
           toWrite = record[name];
@@ -439,7 +440,7 @@ export class InterpretedWriterStrategy implements RecordWriterStrategy {
       }
       for (let i = 0; i < fieldCount; i++) {
         const name = fieldNames[i]!;
-        const hasValue = Object.hasOwn(record, name);
+        const hasValue = hasField(record, name);
         let toWrite: unknown;
         if (hasValue) {
           toWrite = record[name];

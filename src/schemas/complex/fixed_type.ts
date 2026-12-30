@@ -265,7 +265,13 @@ export class FixedType extends NamedType<Uint8Array> {
   static #fromJsonString(value: string): Uint8Array {
     const bytes = new Uint8Array(value.length);
     for (let i = 0; i < value.length; i++) {
-      bytes[i] = value.charCodeAt(i) & 0xff;
+      const code = value.charCodeAt(i);
+      if (code > 0xff) {
+        throw new Error(
+          "Invalid fixed string: only the code points 0-255 stand for a byte.",
+        );
+      }
+      bytes[i] = code;
     }
     return bytes;
   }

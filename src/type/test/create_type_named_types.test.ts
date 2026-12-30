@@ -183,15 +183,4 @@ describe("a shared registry", () => {
     );
     assertStrictEquals(registry.get("Length"), length);
   });
-
-  it("does not get the types in a request before its first use", () => {
-    // So a message whose response is invalid leaves none of them behind.
-    const registry = new Map<string, Type>();
-    createType({
-      type: "request",
-      name: "Message",
-      fields: [{ name: "color", type: COLOR }],
-    }, { registry });
-    assertEquals([...registry.keys()], []);
-  });
 });

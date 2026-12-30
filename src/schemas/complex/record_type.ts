@@ -48,6 +48,7 @@ import {
   type RecordFieldParams,
 } from "./record_field.ts";
 import type { FieldMapping } from "./record_resolver.ts";
+import { hasField } from "./has_field.ts";
 import { RecordResolverCache } from "./record_resolver_cache.ts";
 import {
   type CompiledSyncWriter,
@@ -291,7 +292,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     const types = this.#fieldTypes;
     for (let i = 0; i < names.length; i++) {
       const name = names[i]!;
-      if (Object.hasOwn(value, name)) {
+      if (hasField(value, name)) {
         types[i]!.writeSyncChecked(tap, value[name]);
         continue;
       }
@@ -718,6 +719,11 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       );
       this.#fields.push(field);
     });
+
+    // Only now that all fields are known, as a default can contain this record.
+    for (const getDefault of this.#fieldDefaultGetters) {
+      getDefault?.();
+    }
   }
 
   #getOrderValue(order: RecordFieldOrder): number {
@@ -862,7 +868,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     path: string[],
   ): boolean {
     const name = field.getName();
-    const hasValue = Object.hasOwn(record, name);
+    const hasValue = hasField(record, name);
     if (!hasValue) {
       if (!field.hasDefault()) {
         if (errorHook) {
@@ -892,7 +898,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     result: Record<string, unknown>,
   ): void {
     const name = field.getName();
-    const hasValue = Object.hasOwn(record, name);
+    const hasValue = hasField(record, name);
     const fieldValue = hasValue ? record[name] : undefined;
     if (!hasValue) {
       if (!field.hasDefault()) {
@@ -917,7 +923,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     field: RecordField,
   ): unknown {
     const name = field.getName();
-    const hasValue = Object.hasOwn(record, name);
+    const hasValue = hasField(record, name);
     const fieldValue = hasValue ? record[name] : undefined;
     if (hasValue) {
       return fieldValue;
