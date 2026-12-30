@@ -3,6 +3,7 @@ import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { NamedType } from "./named_type.ts";
+import { FixedType } from "./fixed_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
 import { DefaultMatcher } from "./default_matcher.ts";
@@ -119,8 +120,11 @@ function wrapUnionValue(name: string, value: unknown): UnionWrappedValue {
  * @internal
  */
 export function getBranchTypeName(type: Type): string {
-  if (type instanceof NamedType) {
-    return type.getFullName();
+  // A logical type does not change the name: "For Avro's named types (record,
+  // fixed or enum) the user-specified name is used".
+  const named = getNamedType(type);
+  if (named) {
+    return named.getFullName();
   }
   // Named by their Avro type alone; their JSON would also write their items
   // or values, which can fail (a NaN field default) and is not needed here.
@@ -144,6 +148,32 @@ export function getBranchTypeName(type: Type): string {
   }
 
   throw new Error("Unable to determine union branch name.");
+}
+
+/** Checks for a decimal, UUID or duration that is stored as a fixed. */
+function isLogicalFixed(type: Type): boolean {
+  return type instanceof LogicalType &&
+    type.getUnderlyingType() instanceof FixedType;
+}
+
+/**
+ * Gets the name of each branch of a union.
+ *
+ * A named type may itself be called "map" or "array": the specification permits
+ * it, as it "is always unambiguous for binary serialization". Next to a map or
+ * an array, a logical type on such a type is called by its Avro type instead,
+ * like "fixed", as both would have the same key.
+ */
+function getBranchNames(types: Type[]): string[] {
+  const names = types.map(getBranchTypeName);
+  const unnamed = new Set(names.filter((_, i) => !getNamedType(types[i])));
+  return names.map((name, i) => {
+    const type = types[i];
+    const isLogicalNamed = type instanceof LogicalType && getNamedType(type);
+    return isLogicalNamed && unnamed.has(name)
+      ? (type.toJSON() as { type: string }).type
+      : name;
+  });
 }
 
 /**
@@ -179,17 +209,21 @@ export class UnionType extends BaseType<UnionValue> {
     this.#branches = [];
     this.#indices = new Map();
 
-    types.forEach((type, index) => {
+    for (const type of types) {
       if (!(type instanceof Type)) {
         throw new Error("UnionType branches must be Avro types.");
       }
       if (type instanceof UnionType) {
         throw new Error("Unions cannot be directly nested.");
       }
+    }
+
+    const names = getBranchNames(types);
+    types.forEach((type, index) => {
       // Branch names become property keys on every wrapped union value; the
       // interned copy keeps those keyed stores on V8's fast path (see
       // internString in record_field.ts).
-      const name = internString(getBranchTypeName(type));
+      const name = internString(names[index]);
       if (this.#indices.has(name)) {
         throw new Error(`Duplicate union branch of type name: ${name}`);
       }
@@ -204,10 +238,25 @@ export class UnionType extends BaseType<UnionValue> {
       this.#branches.push(branch);
       this.#indices.set(name, index);
     });
+    this.#acceptOldFixedName();
 
     this.#hasCompiledRecordReaders = this.#types.some((type) =>
       compiledRecordReader in type
     );
+  }
+
+  /**
+   * Accepts the name "fixed" for a logical type on a fixed, next to its real
+   * name. Earlier versions used it, so values and field defaults have it. It is
+   * left out when it could mean more than one branch.
+   */
+  #acceptOldFixedName(): void {
+    const candidates = this.#branches.filter(({ type }) =>
+      isLogicalFixed(type)
+    );
+    if (candidates.length === 1 && !this.#indices.has("fixed")) {
+      this.#indices.set("fixed", this.#branches.indexOf(candidates[0]));
+    }
   }
 
   /**
@@ -454,7 +503,8 @@ export class UnionType extends BaseType<UnionValue> {
       return value;
     }
     const keys = Object.keys(value);
-    const index = keys.length === 1 ? this.#indices.get(keys[0]) : undefined;
+    const key = keys[0];
+    const index = keys.length === 1 ? this.#indices.get(key) : undefined;
     if (index === undefined) {
       // Not a union default at all: left for cloneFromValue to reject.
       return value;
@@ -462,7 +512,7 @@ export class UnionType extends BaseType<UnionValue> {
     const branch = this.#branches[index];
     return wrapUnionValue(
       branch.name,
-      branch.type.defaultFromJSON(value[branch.name]),
+      branch.type.defaultFromJSON(value[key]),
     );
   }
 
