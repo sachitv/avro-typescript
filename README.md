@@ -119,34 +119,18 @@ const type = createType(schema, { namespace: "example" });
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
 
-### A record needs all its fields when it is written
+### Missing record fields are written with their default
 
-A field with a default can be left out of older data, but not out of a record
-that you write. The specification: "The presence of a default value does not
-make the field optional at encoding time." Writing such a record is an error,
-and `isValid()` returns `false` for it. `cloneFromValue()` makes a copy in which
-the missing fields have their defaults:
+A record can be written without a field that has a default. The default is then
+written in its place, so the data is complete:
 
 ```typescript
-import { createType } from "jsr:@sachitv/avro-typescript";
-
-const type = createType({
-  type: "record",
-  name: "User",
-  fields: [
-    { name: "id", type: "int" },
-    { name: "role", type: "string", default: "guest" },
-  ],
-});
-const user = { id: 1 };
-
-// type.toSyncBuffer(user) throws a ValidationError.
-type.toSyncBuffer(type.cloneFromValue(user)); // role is "guest"
+type.toSyncBuffer({ x: 1 }); // y has the default 9, so this writes x: 1, y: 9
 ```
 
-Only the object's own properties count. A value that it inherits, such as a
-getter of its class, is an error too, also in `cloneFromValue()`. Copy it to a
-property of the object first.
+A value that the object inherits, such as a getter of its class, counts as
+present. The exception is what every object inherits, like `toString`: a field
+of that name has to be a property of the object itself.
 
 ### The default of a record can leave out fields
 

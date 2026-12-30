@@ -2,7 +2,7 @@ import type { WritableTapLike } from "../../serialization/tap.ts";
 import type { SyncWritableTapLike } from "../../serialization/tap_sync.ts";
 import type { Type } from "../type.ts";
 import { throwInvalidError } from "../error.ts";
-import { throwMissingField } from "./missing_field.ts";
+import { hasField } from "./has_field.ts";
 import { BooleanType } from "../primitive/boolean_type.ts";
 import { BytesType } from "../primitive/bytes_type.ts";
 import { DoubleType } from "../primitive/double_type.ts";
@@ -36,7 +36,9 @@ export interface RecordWriterContext {
   fieldNames: string[];
   /** Field types in order. */
   fieldTypes: Type[];
-  /** Whether each field has a default value, which only errors mention. */
+  /** Default value getters for each field (undefined if no default). */
+  fieldDefaultGetters: Array<(() => unknown) | undefined>;
+  /** Whether each field has a default value. */
   fieldHasDefault: boolean[];
   /** Whether to validate values during writes. */
   validate: boolean;
@@ -106,39 +108,6 @@ function isRecordType(type: Type): boolean {
   return type.constructor.name === "RecordType";
 }
 
-/** Checks for a record that inherits only from Object.prototype. */
-function isPlainRecord(record: object): boolean {
-  return Object.getPrototypeOf(record) === Object.prototype;
-}
-
-/**
- * Returns the value of a field, or throws if it is not the record's own.
- *
- * `isPlain` says that the record cannot inherit the field. Then any value other
- * than undefined is its own, and seeing that is much faster than asking
- * Object.hasOwn. It is only true as long as nothing adds the field's name to
- * Object.prototype after the writer was made.
- */
-function readOwnField(
-  record: Record<string, unknown>,
-  name: string,
-  isPlain: boolean,
-  hasDefault: boolean,
-  recordType: Type,
-): unknown {
-  if (isPlain) {
-    const value = record[name];
-    if (value !== undefined) {
-      return value;
-    }
-  }
-  // Before reading, so that an inherited getter is never called.
-  if (!Object.hasOwn(record, name)) {
-    throwMissingField(record, name, hasDefault, recordType);
-  }
-  return record[name];
-}
-
 /**
  * Compiled writer strategy that inlines primitive tap methods for performance.
  *
@@ -195,29 +164,45 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
   ): CompiledWriter {
     const {
       fieldNames,
+      fieldDefaultGetters,
       fieldHasDefault,
       validate,
       recordType,
       isRecord,
     } = context;
     const fieldCount = fieldNames.length;
-    const canBePlain = !fieldNames.some((name) => name in Object.prototype);
+    const hasAnyDefaults = fieldHasDefault.some((hasDefault) => hasDefault);
 
     return async (tap, value) => {
       if (validate && !isRecord(value)) {
         throwInvalidError([], value, recordType);
       }
       const record = value as Record<string, unknown>;
-      const isPlain = canBePlain && isPlainRecord(record);
+      if (!validate && !hasAnyDefaults) {
+        for (let i = 0; i < fieldCount; i++) {
+          const name = fieldNames[i]!;
+          await fieldWriters[i]!(tap, record[name]);
+        }
+        return;
+      }
       for (let i = 0; i < fieldCount; i++) {
-        const fieldValue = readOwnField(
-          record,
-          fieldNames[i]!,
-          isPlain,
-          fieldHasDefault[i]!,
-          recordType,
-        );
-        await fieldWriters[i]!(tap, fieldValue);
+        const name = fieldNames[i]!;
+        const hasValue = hasField(record, name);
+        let toWrite: unknown;
+        if (hasValue) {
+          toWrite = record[name];
+        } else {
+          const getter = fieldDefaultGetters[i];
+          if (getter) {
+            toWrite = getter();
+          } else {
+            if (validate) {
+              throwInvalidError([name], undefined, recordType);
+            }
+            toWrite = undefined;
+          }
+        }
+        await fieldWriters[i]!(tap, toWrite);
       }
     };
   }
@@ -231,29 +216,45 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
   ): CompiledSyncWriter {
     const {
       fieldNames,
+      fieldDefaultGetters,
       fieldHasDefault,
       validate,
       recordType,
       isRecord,
     } = context;
     const fieldCount = fieldNames.length;
-    const canBePlain = !fieldNames.some((name) => name in Object.prototype);
+    const hasAnyDefaults = fieldHasDefault.some((hasDefault) => hasDefault);
 
     return (tap, value) => {
       if (validate && !isRecord(value)) {
         throwInvalidError([], value, recordType);
       }
       const record = value as Record<string, unknown>;
-      const isPlain = canBePlain && isPlainRecord(record);
+      if (!validate && !hasAnyDefaults) {
+        for (let i = 0; i < fieldCount; i++) {
+          const name = fieldNames[i]!;
+          fieldWriters[i]!(tap, record[name]);
+        }
+        return;
+      }
       for (let i = 0; i < fieldCount; i++) {
-        const fieldValue = readOwnField(
-          record,
-          fieldNames[i]!,
-          isPlain,
-          fieldHasDefault[i]!,
-          recordType,
-        );
-        fieldWriters[i]!(tap, fieldValue);
+        const name = fieldNames[i]!;
+        const hasValue = hasField(record, name);
+        let toWrite: unknown;
+        if (hasValue) {
+          toWrite = record[name];
+        } else {
+          const getter = fieldDefaultGetters[i];
+          if (getter) {
+            toWrite = getter();
+          } else {
+            if (validate) {
+              throwInvalidError([name], undefined, recordType);
+            }
+            toWrite = undefined;
+          }
+        }
+        fieldWriters[i]!(tap, toWrite);
       }
     };
   }
@@ -364,29 +365,45 @@ export class InterpretedWriterStrategy implements RecordWriterStrategy {
   ): CompiledWriter {
     const {
       fieldNames,
+      fieldDefaultGetters,
       fieldHasDefault,
       validate,
       recordType,
       isRecord,
     } = context;
     const fieldCount = fieldNames.length;
-    const canBePlain = !fieldNames.some((name) => name in Object.prototype);
+    const hasAnyDefaults = fieldHasDefault.some((hasDefault) => hasDefault);
 
     return async (tap, value) => {
       if (validate && !isRecord(value)) {
         throwInvalidError([], value, recordType);
       }
       const record = value as Record<string, unknown>;
-      const isPlain = canBePlain && isPlainRecord(record);
+      if (!validate && !hasAnyDefaults) {
+        for (let i = 0; i < fieldCount; i++) {
+          const name = fieldNames[i]!;
+          await fieldWriters[i]!(tap, record[name]);
+        }
+        return;
+      }
       for (let i = 0; i < fieldCount; i++) {
-        const fieldValue = readOwnField(
-          record,
-          fieldNames[i]!,
-          isPlain,
-          fieldHasDefault[i]!,
-          recordType,
-        );
-        await fieldWriters[i]!(tap, fieldValue);
+        const name = fieldNames[i]!;
+        const hasValue = hasField(record, name);
+        let toWrite: unknown;
+        if (hasValue) {
+          toWrite = record[name];
+        } else {
+          const getter = fieldDefaultGetters[i];
+          if (getter) {
+            toWrite = getter();
+          } else {
+            if (validate) {
+              throwInvalidError([name], undefined, recordType);
+            }
+            toWrite = undefined;
+          }
+        }
+        await fieldWriters[i]!(tap, toWrite);
       }
     };
   }
@@ -400,29 +417,45 @@ export class InterpretedWriterStrategy implements RecordWriterStrategy {
   ): CompiledSyncWriter {
     const {
       fieldNames,
+      fieldDefaultGetters,
       fieldHasDefault,
       validate,
       recordType,
       isRecord,
     } = context;
     const fieldCount = fieldNames.length;
-    const canBePlain = !fieldNames.some((name) => name in Object.prototype);
+    const hasAnyDefaults = fieldHasDefault.some((hasDefault) => hasDefault);
 
     return (tap, value) => {
       if (validate && !isRecord(value)) {
         throwInvalidError([], value, recordType);
       }
       const record = value as Record<string, unknown>;
-      const isPlain = canBePlain && isPlainRecord(record);
+      if (!validate && !hasAnyDefaults) {
+        for (let i = 0; i < fieldCount; i++) {
+          const name = fieldNames[i]!;
+          fieldWriters[i]!(tap, record[name]);
+        }
+        return;
+      }
       for (let i = 0; i < fieldCount; i++) {
-        const fieldValue = readOwnField(
-          record,
-          fieldNames[i]!,
-          isPlain,
-          fieldHasDefault[i]!,
-          recordType,
-        );
-        fieldWriters[i]!(tap, fieldValue);
+        const name = fieldNames[i]!;
+        const hasValue = hasField(record, name);
+        let toWrite: unknown;
+        if (hasValue) {
+          toWrite = record[name];
+        } else {
+          const getter = fieldDefaultGetters[i];
+          if (getter) {
+            toWrite = getter();
+          } else {
+            if (validate) {
+              throwInvalidError([name], undefined, recordType);
+            }
+            toWrite = undefined;
+          }
+        }
+        fieldWriters[i]!(tap, toWrite);
       }
     };
   }

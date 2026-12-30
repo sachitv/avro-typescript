@@ -144,18 +144,12 @@ export abstract class LogicalType<TValue, TUnderlying> extends Type<TValue> {
    * Clones a value, ensuring it is valid for this type.
    */
   public override cloneFromValue(value: unknown): TValue {
-    if (!this.isInstance(value)) {
-      throwInvalidError([], value, this);
-    }
-    let underlying: TUnderlying;
-    try {
-      underlying = this.toUnderlying(value);
-    } catch {
-      throwInvalidError([], value, this);
-    }
-    // Not `check`, which refuses a record with a missing field: the clone fills
-    // in its default. The clone can also convert a value, like a string to bytes.
-    return this.fromUnderlying(this.underlyingType.cloneFromValue(underlying));
+    this.check(value, throwInvalidError, []);
+    const typedValue = value as TValue;
+    const cloned = this.underlyingType.cloneFromValue(
+      this.toUnderlying(typedValue),
+    );
+    return this.fromUnderlying(cloned);
   }
 
   /**

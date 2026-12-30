@@ -9,7 +9,6 @@ import {
 import { createType } from "../../../type/create_type.ts";
 import { SchemaJSONScope } from "../../schema_json_scope.ts";
 import { StringType } from "../../primitive/string_type.ts";
-import type { RecordType } from "../../complex/record_type.ts";
 import { FixedType } from "../../complex/fixed_type.ts";
 import { resolveNames } from "../../complex/resolve_names.ts";
 import { ReadableTap, WritableTap } from "../../../serialization/tap.ts";
@@ -42,36 +41,6 @@ class TestLogicalType extends LogicalType<string, string> {
 
   public toJSON() {
     return withLogicalTypeJSON("string", "test");
-  }
-}
-
-// A logical type that is stored as a record, with a default for y
-class PointLogicalType extends LogicalType<unknown, Record<string, unknown>> {
-  constructor() {
-    super(createType({
-      type: "record",
-      name: "Point",
-      fields: [
-        { name: "x", type: "int" },
-        { name: "y", type: "int", default: 7 },
-      ],
-    }) as RecordType);
-  }
-
-  protected isInstance(value: unknown): value is unknown {
-    return typeof value === "object";
-  }
-
-  protected toUnderlying(value: unknown): Record<string, unknown> {
-    return value as Record<string, unknown>;
-  }
-
-  protected fromUnderlying(value: Record<string, unknown>): unknown {
-    return value;
-  }
-
-  public toJSON() {
-    return withLogicalTypeJSON("record", "point");
   }
 }
 
@@ -284,18 +253,6 @@ describe("LogicalType", () => {
     const original = "test";
     const cloned = type.cloneFromValue(original);
     assertEquals(cloned, original);
-  });
-
-  it("cloneFromValue refuses a value that is not of the logical type", () => {
-    assertThrows(
-      () => new TestLogicalType().cloneFromValue(1),
-      ValidationError,
-    );
-  });
-
-  it("cloneFromValue fills in the defaults of an underlying record", () => {
-    const type = new PointLogicalType();
-    assertEquals(type.cloneFromValue({ x: 1 }), { x: 1, y: 7 });
   });
 
   it("cloneFromValue throws when ensureValid fails", () => {

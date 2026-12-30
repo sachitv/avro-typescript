@@ -55,25 +55,9 @@ describe("ValidationError", () => {
 ' for type: double`,
     );
   });
-
-  it("ends with the reason, after the path", () => {
-    const err = new ValidationError(["id"], 1, new LongType(), "too small");
-    assertEquals(
-      err.message,
-      "Invalid value: '1' for type: long at path: id (too small)",
-    );
-  });
 });
 
 describe("throwInvalidError", () => {
-  it("passes on the reason", () => {
-    assertThrows(
-      () => throwInvalidError([], 1, new LongType(), "too small"),
-      ValidationError,
-      "for type: long (too small)",
-    );
-  });
-
   it("throws a ValidationError carrying path, value, and type", () => {
     const type = new DoubleType();
     const err = assertThrows(

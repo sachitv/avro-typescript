@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 
 import { createType } from "../create_type.ts";
@@ -12,7 +12,6 @@ import {
 } from "../../schemas/complex/record_writer_strategy.ts";
 import type { RecordType } from "../../schemas/complex/record_type.ts";
 import type { Type } from "../../schemas/type.ts";
-import { ValidationError } from "../../schemas/error.ts";
 import { WritableTap, type WritableTapLike } from "../../serialization/tap.ts";
 import {
   SyncWritableTap,
@@ -20,16 +19,6 @@ import {
 } from "../../serialization/tap_sync.ts";
 import { CountingWritableTap } from "../../serialization/counting_writable_tap.ts";
 import { SyncCountingWritableTap } from "../../serialization/counting_writable_tap_sync.ts";
-
-/** A null takes no bytes, so writing nothing for it would go unnoticed. */
-const MISSING_NOTHING = {
-  type: "record",
-  name: "MissingNothing",
-  fields: [
-    { name: "id", type: "int" },
-    { name: "nothing", type: "null" },
-  ],
-};
 
 describe("createType writerStrategy option", () => {
   describe("CompiledWriterStrategy (default)", () => {
@@ -484,7 +473,7 @@ describe("createType writerStrategy option", () => {
   });
 
   describe("strategy with field defaults", () => {
-    it("writes clones filled in with defaults with compiled strategy", async () => {
+    it("handles field defaults with compiled strategy", async () => {
       const type = createType(
         {
           type: "record",
@@ -497,7 +486,7 @@ describe("createType writerStrategy option", () => {
         { writerStrategy: new CompiledWriterStrategy() },
       );
 
-      const value = type.cloneFromValue({ required: 42 });
+      const value = { required: 42 };
       const buffer = await type.toBuffer(value);
       const decoded = (await type.fromBuffer(buffer)) as {
         required: number;
@@ -516,7 +505,7 @@ describe("createType writerStrategy option", () => {
       assertEquals(syncDecoded.optional, "default_value");
     });
 
-    it("writes clones filled in with defaults with interpreted strategy", async () => {
+    it("handles field defaults with interpreted strategy", async () => {
       const type = createType(
         {
           type: "record",
@@ -529,7 +518,7 @@ describe("createType writerStrategy option", () => {
         { writerStrategy: new InterpretedWriterStrategy() },
       );
 
-      const value = type.cloneFromValue({ required: 42 });
+      const value = { required: 42 };
       const buffer = await type.toBuffer(value);
       const decoded = (await type.fromBuffer(buffer)) as {
         required: number;
@@ -548,7 +537,7 @@ describe("createType writerStrategy option", () => {
       assertEquals(syncDecoded.optional, 100);
     });
 
-    it("writes clones filled in with nullable defaults with compiled unchecked", async () => {
+    it("handles nullable defaults with compiled unchecked", async () => {
       const type = createType(
         {
           type: "record",
@@ -561,7 +550,7 @@ describe("createType writerStrategy option", () => {
         { writerStrategy: new CompiledWriterStrategy(), validate: false },
       );
 
-      const value = type.cloneFromValue({ id: 1 });
+      const value = { id: 1 };
       const buffer = await type.toBuffer(value);
       const decoded = (await type.fromBuffer(buffer)) as {
         id: number;
@@ -571,7 +560,7 @@ describe("createType writerStrategy option", () => {
       assertEquals(decoded.optional, null);
     });
 
-    it("writes clones filled in with nullable defaults with interpreted unchecked", async () => {
+    it("handles nullable defaults with interpreted unchecked", async () => {
       const type = createType(
         {
           type: "record",
@@ -584,7 +573,7 @@ describe("createType writerStrategy option", () => {
         { writerStrategy: new InterpretedWriterStrategy(), validate: false },
       );
 
-      const value = type.cloneFromValue({ id: 1 });
+      const value = { id: 1 };
       const buffer = await type.toBuffer(value);
       const decoded = (await type.fromBuffer(buffer)) as {
         id: number;
@@ -990,29 +979,91 @@ describe("createType writerStrategy option", () => {
       }
     });
 
-    it("refuses a missing field without validation via write()", async () => {
-      const type = createType(MISSING_NOTHING, {
-        writerStrategy: new InterpretedWriterStrategy(),
-        validate: false,
-      });
-      await assertRejects(
-        () => type.write(new WritableTap(new ArrayBuffer(8)), { id: 1 }),
-        ValidationError,
-        "nothing (the field is missing)",
-      );
+    it("fills in defaults when writing to a tap without validation", async () => {
+      for (
+        const writerStrategy of [
+          new CompiledWriterStrategy(),
+          new InterpretedWriterStrategy(),
+        ]
+      ) {
+        const type = createType({
+          type: "record",
+          name: "MissingFields",
+          fields: [
+            { name: "count", type: "int", default: 5 },
+            // Has no default, but null takes no bytes, so leaving it out works.
+            { name: "nothing", type: "null" },
+          ],
+        }, { validate: false, writerStrategy });
+        const buffer = new ArrayBuffer(1);
+        await type.write(new WritableTap(buffer), {});
+        const syncBuffer = new ArrayBuffer(1);
+        type.writeSync(new SyncWritableTap(syncBuffer), {});
+
+        // Zig-zag encoding doubles the 5.
+        assertEquals(new Uint8Array(buffer), new Uint8Array([10]));
+        assertEquals(syncBuffer, buffer);
+      }
     });
 
-    it("refuses a missing field without validation via writeSync()", () => {
-      const type = createType(MISSING_NOTHING, {
-        writerStrategy: new InterpretedWriterStrategy(),
-        validate: false,
-      });
-      assertThrows(
-        () =>
-          type.writeSync(new SyncWritableTap(new ArrayBuffer(8)), { id: 1 }),
-        ValidationError,
-        "nothing (the field is missing)",
+    it("allows missing required field in unchecked mode via write() async", async () => {
+      // Create a type with InterpretedWriterStrategy, validate: false
+      // Use a "null" type field - null type's writeUnchecked accepts any value
+      const type = createType(
+        {
+          type: "record",
+          name: "WriteMethodMissingFieldUnchecked",
+          fields: [
+            { name: "id", type: "int" },
+            // Note: We intentionally don't specify a default to trigger the
+            // "no getter" path in assembleRecordWriter. The null type's
+            // writeUnchecked doesn't validate the value, so passing undefined works.
+            { name: "alwaysNull", type: "null" },
+          ],
+        },
+        { writerStrategy: new InterpretedWriterStrategy(), validate: false },
+      ) as RecordType;
+
+      const tap = new CountingWritableTap();
+
+      // Call write() directly missing the required field - this should NOT throw
+      // in unchecked mode (line 370 - toWrite = undefined branch)
+      await type.write(
+        tap as unknown as WritableTapLike,
+        { id: 1 } as Record<string, unknown>,
       );
+
+      // If we got here without error, the test passes (the unchecked path was exercised)
+    });
+
+    it("allows missing required field in unchecked mode via writeSync()", () => {
+      // Create a type with InterpretedWriterStrategy, validate: false
+      // Use a "null" type field - null type's writeSyncUnchecked accepts any value
+      const type = createType(
+        {
+          type: "record",
+          name: "WriteSyncMethodMissingFieldUnchecked",
+          fields: [
+            { name: "id", type: "int" },
+            // Note: We intentionally don't specify a default to trigger the
+            // "no getter" path in assembleSyncRecordWriter. The null type's
+            // writeSyncUnchecked doesn't validate the value, so passing undefined works.
+            { name: "alwaysNull", type: "null" },
+          ],
+        },
+        { writerStrategy: new InterpretedWriterStrategy(), validate: false },
+      ) as RecordType;
+
+      const tap = new SyncCountingWritableTap();
+
+      // Call writeSync() directly missing the required field - this should NOT throw
+      // in unchecked mode (line 413 - toWrite = undefined branch)
+      type.writeSync(
+        tap as unknown as SyncWritableTapLike,
+        { id: 1 } as Record<string, unknown>,
+      );
+
+      // If we got here without error, the test passes (the unchecked path was exercised)
     });
   });
 });
