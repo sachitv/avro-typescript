@@ -2405,3 +2405,47 @@ describe("RecordType.createResolver with clashing field aliases", () => {
     assertEquals(reader.createResolver(writer).readSync(tap), { a: 1, c: 2 });
   });
 });
+
+describe("RecordType with a value that inherits a field", () => {
+  const type = createRecord({
+    name: "Point",
+    fields: [
+      { name: "x", type: new IntType() },
+      { name: "y", type: new IntType(), default: 9 },
+    ],
+  });
+  class Point {
+    x = 1;
+    get y(): number {
+      return 2;
+    }
+  }
+
+  it("writes the inherited value, not the default", () => {
+    const buffer = type.toSyncBuffer(new Point() as never);
+    assertEquals(type.fromSyncBuffer(buffer), { x: 1, y: 2 });
+  });
+
+  it("clones the inherited value, not the default", () => {
+    assertEquals(type.cloneFromValue(new Point()), { x: 1, y: 2 });
+  });
+
+  it("compares the inherited value, not the default", () => {
+    assertEquals(type.compare(new Point() as never, { x: 1, y: 2 }), 0);
+  });
+
+  it("checks the inherited value", () => {
+    class TextPoint {
+      x = 1;
+      get y(): string {
+        return "two";
+      }
+    }
+    assertEquals(type.isValid(new TextPoint()), false);
+  });
+
+  it("still writes the default of a missing field", () => {
+    const buffer = type.toSyncBuffer({ x: 1 });
+    assertEquals(type.fromSyncBuffer(buffer), { x: 1, y: 9 });
+  });
+});

@@ -119,6 +119,44 @@ const type = createType(schema, { namespace: "example" });
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
 
+### Missing record fields are written with their default
+
+A record can be written without a field that has a default. The default is then
+written in its place, so the data is complete:
+
+```typescript
+type.toSyncBuffer({ x: 1 }); // y has the default 9, so this writes x: 1, y: 9
+```
+
+A value that the object inherits, such as a getter of its class, counts as
+present. The exception is what every object inherits, like `toString`: a field
+of that name has to be a property of the object itself.
+
+### The default of a record can leave out fields
+
+A schema can give a default for a field that holds a record. Fields of that
+record that have a default of their own can be left out of it:
+
+```json
+{
+  "name": "position",
+  "type": {
+    "type": "record",
+    "name": "Position",
+    "fields": [
+      { "name": "x", "type": "int" },
+      { "name": "y", "type": "int", "default": 0 }
+    ]
+  },
+  "default": { "x": 1 }
+}
+```
+
+The default is `{ x: 1, y: 0 }`. The specification does not say if this is
+allowed. Avro's Java library accepts it and its C++ library refuses the schema.
+This library does what Java does. It writes the whole default, `{"x":1,"y":0}`,
+in the schemas of its files, which C++ accepts as well.
+
 ### `float` values are rounded to 32 bits
 
 An Avro `float` has 32 bits, but every JavaScript `number` has 64. The library
