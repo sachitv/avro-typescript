@@ -26,7 +26,7 @@ import { ArrayType } from "../array_type.ts";
 import { EnumType } from "../enum_type.ts";
 import { MapType } from "../map_type.ts";
 import { FixedType } from "../fixed_type.ts";
-import { Type } from "../../type.ts";
+import { type JSONType, Type } from "../../type.ts";
 import type { Resolver } from "../../resolver.ts";
 import { TestTap as Tap } from "../../../serialization/test/test_tap.ts";
 import type {
@@ -40,6 +40,7 @@ import {
   type SyncWritableTapLike,
 } from "../../../serialization/tap_sync.ts";
 import { ValidationError } from "../../error.ts";
+import { LogicalType } from "../../logical/logical_type.ts";
 
 describe("UnionType.createResolver with clashing aliases", () => {
   const record = (name: string, ...aliases: string[]) =>
@@ -1406,6 +1407,88 @@ describe("UnionType branches whose schema JSON cannot be written", () => {
       union.getTypes().map((type) => getBranchTypeName(type)),
       ["null", "array", "map"],
     );
+  });
+});
+
+describe("UnionType with a logical type on a fixed", () => {
+  const decimal = (name: string) =>
+    createType({
+      type: "fixed",
+      name,
+      size: 1,
+      logicalType: "decimal",
+      precision: 2,
+    });
+
+  it("names the branch by the full name of the fixed", () => {
+    assertEquals(getBranchTypeName(decimal("a.b.Price")), "a.b.Price");
+  });
+
+  it("names a logical type on another type by that type", () => {
+    const timestamp = createType({
+      type: "long",
+      logicalType: "timestamp-millis",
+    });
+    assertEquals(getBranchTypeName(timestamp), "long");
+  });
+
+  it("refuses two branches with the same full name", () => {
+    assertThrows(
+      () => new UnionType({ types: [decimal("a.Price"), decimal("a.Price")] }),
+      Error,
+      "Duplicate union branch of type name: a.Price",
+    );
+  });
+
+  it("names a logical type on an enum called map by enum, next to a map", () => {
+    class Color extends LogicalType<string, string> {
+      constructor(underlying: Type<string>) {
+        super(underlying);
+      }
+      protected override toUnderlying(value: string): string {
+        return value;
+      }
+      protected override fromUnderlying(value: string): string {
+        return value;
+      }
+      protected override isInstance(value: unknown): value is string {
+        return typeof value === "string";
+      }
+      public override toJSON(): JSONType {
+        return this.getUnderlyingType().toJSON();
+      }
+    }
+    const color = new Color(
+      createType({ type: "enum", name: "map", symbols: ["RED"] }) as Type<
+        string
+      >,
+    );
+    const map = createType({ type: "map", values: "int" });
+    const union = new UnionType({ types: [map, color] });
+    assertEquals(union.fromSyncBuffer(union.toSyncBuffer({ enum: "RED" })), {
+      enum: "RED",
+    });
+  });
+
+  it("accepts the old name for the only such branch", () => {
+    const union = new UnionType({ types: [new NullType(), decimal("Price")] });
+    assertEquals(union.isValid({ fixed: 5n }), true);
+  });
+
+  it("refuses the old name when there are two such branches", () => {
+    const union = new UnionType({ types: [decimal("Price"), decimal("Tax")] });
+    assertEquals(union.isValid({ fixed: 5n }), false);
+  });
+
+  it("refuses the old name when there is no such branch", () => {
+    const price = createType({ type: "fixed", name: "Price", size: 1 });
+    const union = new UnionType({ types: [new NullType(), price] });
+    assertEquals(union.isValid({ fixed: new Uint8Array(1) }), false);
+  });
+
+  it("reads a default that is wrapped in the old name", () => {
+    const union = new UnionType({ types: [new NullType(), decimal("Price")] });
+    assertEquals(union.defaultFromJSON({ fixed: "\u0005" }), { Price: 5n });
   });
 });
 
