@@ -242,8 +242,8 @@ export class SyncAvroFileWriter {
       return this.#customEncoders[codec]!;
     }
     if (codec === "deflate") {
-      // Not with the built-in ones, which cannot be replaced: callers had to
-      // pass their own deflate encoder before there was this one.
+      // Only if the caller did not pass one: unlike "null", this encoder can be
+      // replaced, as callers had to pass their own before there was this one.
       return new DeflateEncoderSync();
     }
     throw new Error(`Unsupported codec: ${codec}. Provide a custom encoder.`);

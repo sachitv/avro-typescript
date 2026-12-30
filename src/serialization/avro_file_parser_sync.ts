@@ -97,8 +97,8 @@ export class SyncAvroFileParser {
     const customDecoders = options?.decoders ?? {};
     assertNoBuiltInOverride(this.#builtInDecoders, customDecoders);
     this.#decoders = {
-      // Not with the built-in ones, which cannot be replaced: callers had to
-      // pass their own deflate decoder before there was this one.
+      // First, so that one of the caller is used instead: unlike "null", this
+      // decoder can be replaced, as callers had to pass their own before.
       "deflate": new DeflateDecoderSync(),
       ...Object.fromEntries(
         Object.entries(customDecoders).map((
