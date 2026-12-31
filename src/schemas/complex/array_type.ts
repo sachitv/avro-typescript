@@ -1,5 +1,5 @@
 import type { RecordResolverCache } from "./record_resolver_cache.ts";
-import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
+import { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -30,7 +30,8 @@ import { LongType } from "../primitive/long_type.ts";
 import { StringType } from "../primitive/string_type.ts";
 
 /**
- * Item types whose arrays a direct sync tap can fill in bulk.
+ * Item types whose arrays a direct sync tap can fill in bulk. It can also write
+ * most of them that way.
  */
 type BulkArrayKind = "int" | "long" | "float" | "double" | "boolean" | "string";
 
@@ -280,7 +281,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     if (count > 0) {
       tap.writeLength(count);
       const itemsType = this.#itemsType;
-      for (let i = 0; i < count; i++) {
+      for (let i = this.#writeItems(tap, value); i < count; i++) {
         itemsType.writeSyncChecked(tap, value[i]!);
       }
     }
@@ -301,12 +302,38 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       } else {
         tap.writeLong(BigInt(value.length));
       }
-      for (const element of value) {
-        this.#itemsType.writeSyncUnchecked(tap, element);
+      const written = tap instanceof DirectSyncWritableTap
+        ? this.#writeItems(tap, value)
+        : 0;
+      if (written < value.length) {
+        for (const element of written > 0 ? value.slice(written) : value) {
+          this.#itemsType.writeSyncUnchecked(tap, element);
+        }
       }
     }
     // Terminal 0 marker always fits in an int
     tap.writeInt(0);
+  }
+
+  /**
+   * Writes the first items in one go, if they are of a type that allows it.
+   * @returns How many items were written. It is less than all of them if one is
+   * not valid. The items type has to deal with the others.
+   */
+  #writeItems(tap: DirectSyncWritableTap, items: T[]): number {
+    switch (this.#getBulkKind()) {
+      case "int":
+        return tap.writeIntItems(items);
+      case "float":
+        return tap.writeFloatItems(items);
+      case "double":
+        return tap.writeDoubleItems(items);
+      case "boolean":
+        return tap.writeBooleanItems(items);
+      default:
+        // Strings and longs take most of their time to convert.
+        return 0;
+    }
   }
 
   /**

@@ -19,6 +19,12 @@ const EXACT_LONG_LIMIT = 2 ** 52;
  */
 const MAX_COPIED_STRING_LENGTH = 48;
 
+/**
+ * How many array items to make room for at once. Not all of them, as an array
+ * can have a length that is far more than the items it has.
+ */
+const ITEMS_PER_RESERVE = 1024;
+
 /** Longest byte array for which a loop beats `Uint8Array.set`. */
 const MAX_COPIED_BYTES = 32;
 
@@ -191,6 +197,97 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
       this.#bytes[pos + i] = str.charCodeAt(i);
     }
     this.#length = pos + len;
+  }
+
+  // The methods below write the items of an array in one loop, which avoids a
+  // call for each. They stop at the first item that is not valid and return how
+  // many they wrote, so that the caller can deal with the rest one at a time.
+
+  /** Writes items up to the first that is not an int. Returns their number. */
+  writeIntItems(items: readonly unknown[]): number {
+    const count = items.length;
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * MAX_INT_BYTES);
+      const bytes = this.#bytes;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number" || (value | 0) !== value) {
+          this.#length = pos;
+          return i;
+        }
+        let rest = ((value << 1) ^ (value >> 31)) >>> 0;
+        while (rest > 0x7f) {
+          bytes[pos++] = (rest & 0x7f) | 0x80;
+          rest >>>= 7;
+        }
+        bytes[pos++] = rest;
+      }
+      this.#length = pos;
+    }
+    return count;
+  }
+
+  /** Writes items up to the first that is not a number. Returns their number. */
+  writeFloatItems(items: readonly unknown[]): number {
+    const count = items.length;
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * 4);
+      const view = this.#view;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number") {
+          this.#length = pos;
+          return i;
+        }
+        view.setFloat32(pos, value, true);
+        pos += 4;
+      }
+      this.#length = pos;
+    }
+    return count;
+  }
+
+  /** Writes items up to the first that is not a number. Returns their number. */
+  writeDoubleItems(items: readonly unknown[]): number {
+    const count = items.length;
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * 8);
+      const view = this.#view;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number") {
+          this.#length = pos;
+          return i;
+        }
+        view.setFloat64(pos, value, true);
+        pos += 8;
+      }
+      this.#length = pos;
+    }
+    return count;
+  }
+
+  /** Writes items up to the first that is not a boolean. Returns their number. */
+  writeBooleanItems(items: readonly unknown[]): number {
+    const count = items.length;
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve(end - i);
+      const bytes = this.#bytes;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "boolean") {
+          this.#length = pos;
+          return i;
+        }
+        bytes[pos++] = value ? 1 : 0;
+      }
+      this.#length = pos;
+    }
+    return count;
   }
 
   /** Makes room for `size` more bytes and returns where they go. */
