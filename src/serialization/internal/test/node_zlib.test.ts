@@ -3,7 +3,18 @@ import { describe, it } from "@std/testing/bdd";
 import { stub } from "@std/testing/mock";
 import process from "node:process";
 import zlib from "node:zlib";
-import { getNodeZlib } from "../node_zlib.ts";
+import { findNodeZlib, getNodeZlib } from "../node_zlib.ts";
+
+describe("findNodeZlib", () => {
+  it("returns the zlib of the runtime", () => {
+    assertEquals(findNodeZlib()?.inflateRawSync, zlib.inflateRawSync);
+  });
+
+  it("returns undefined in a runtime without it", () => {
+    using _ = stub(process, "getBuiltinModule", () => undefined);
+    assertEquals(findNodeZlib(), undefined);
+  });
+});
 
 describe("getNodeZlib", () => {
   it("returns the zlib of the runtime", () => {

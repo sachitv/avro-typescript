@@ -308,12 +308,13 @@ Writer options (`AvroWriterOptions`) allow you to provide:
 - `schema`: the writer schema.
 - `codec`: `"null"` (default), `"deflate"`, or custom codecs via
   `EncoderRegistry`.
-  - `AvroWriter` and `AvroReader` compress and decompress with the web standards
-    `CompressionStream` and `DecompressionStream`. These have no synchronous
-    form, so `SyncAvroWriter` and `SyncAvroReader` use `node:zlib`, which Node
-    (from 22.3), Deno and Bun have built in. Browsers do not have it: there, use
-    `AvroWriter` and `AvroReader`, or pass your own `"deflate"` codec in
-    `encoders` and `decoders`.
+  - Where the runtime has `node:zlib`, as Node (from 22.3), Deno and Bun do, all
+    readers and writers use it for `"deflate"`. Each block is then compressed or
+    decompressed on the calling thread, `AvroWriter` and `AvroReader` included.
+  - Elsewhere, as in browsers, `AvroWriter` and `AvroReader` use the web
+    standards `CompressionStream` and `DecompressionStream`. These have no
+    synchronous form, so there `SyncAvroWriter` and `SyncAvroReader` need your
+    own `"deflate"` codec in `encoders` and `decoders`.
 - `metadata`: attach arbitrary metadata key/value pairs to the container file.
   Keys that start with `avro.` are reserved by the Avro specification, and the
   writer refuses them.
