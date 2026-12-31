@@ -308,8 +308,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       } else {
         tap.writeLong(BigInt(value.length));
       }
+      // Without validation it may be any object with a length. The loop refuses
+      // those it cannot iterate over.
       if (
         !(tap instanceof DirectSyncWritableTap) ||
+        !Array.isArray(value) ||
         !this.#writeItems(tap, value, this.#writeItemUnchecked)
       ) {
         for (const element of value) {

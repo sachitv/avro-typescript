@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { SyncWritableTap } from "../../../serialization/tap_sync.ts";
 import { createType } from "../../../type/create_type.ts";
@@ -98,6 +98,27 @@ describe("arrays that are written in bulk", () => {
         get: () => reads++ === 0 ? bad : item(1),
       });
       assertThrows(() => type.toSyncBuffer(value), Error, `type: ${items}`);
+    }
+  });
+
+  it("refuse objects with a length that are not iterable", async () => {
+    for (const items of Object.keys(ITEMS)) {
+      const type = createType({ type: "array", items }, { validate: false });
+      // A function has a length too, such as an inherited `constructor`.
+      for (const value of [{ length: 1 }, Object]) {
+        assertThrows(() => type.toSyncBuffer(value), TypeError, "iterable");
+        await assertRejects(() => type.toBuffer(value), TypeError, "iterable");
+      }
+    }
+  });
+
+  it("write typed arrays that are not checked", () => {
+    for (const items of ["int", "float", "double"]) {
+      const type = createType({ type: "array", items }, { validate: false });
+      assertEquals(
+        new Uint8Array(type.toSyncBuffer(new Float32Array([1, 2]))),
+        new Uint8Array(type.toSyncBuffer([1, 2])),
+      );
     }
   });
 });
