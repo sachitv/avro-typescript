@@ -75,6 +75,11 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     return this.#bytes.slice(0, this.#length);
   }
 
+  /** Copies the bytes written into `target`, which must have room for them. */
+  copyTo(target: Uint8Array, offset: number): void {
+    copyBytes(this.#bytes, this.#length, target, offset);
+  }
+
   /** Always true: the array grows, so writes cannot run out of space. */
   isValid(): boolean {
     return true;
@@ -140,14 +145,7 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     }
     const size = buf.length;
     const pos = this.#reserve(size);
-    const bytes = this.#bytes;
-    if (size <= MAX_COPIED_BYTES) {
-      for (let i = 0; i < size; i++) {
-        bytes[pos + i] = buf[i]!;
-      }
-    } else {
-      bytes.set(buf, pos);
-    }
+    copyBytes(buf, size, this.#bytes, pos);
     this.#length = pos + size;
   }
 
@@ -263,6 +261,25 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     }
     this.#length = pos + 1 + size;
     return true;
+  }
+}
+
+/** Copies the first `size` bytes of `source` to `offset` in `target`. */
+function copyBytes(
+  source: Uint8Array,
+  size: number,
+  target: Uint8Array,
+  offset: number,
+): void {
+  if (size <= MAX_COPIED_BYTES) {
+    for (let i = 0; i < size; i++) {
+      target[offset + i] = source[i]!;
+    }
+  } else {
+    target.set(
+      source.length === size ? source : source.subarray(0, size),
+      offset,
+    );
   }
 }
 

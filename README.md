@@ -194,6 +194,26 @@ The file writers write a `float` or `double` default of -0 as `-0.0` in the
 schema of the file. `JSON.stringify(type.toJSON())` writes it as `0`, so schema
 text that you make this way loses the sign.
 
+### Encoding into and decoding from your own bytes
+
+`toSyncBuffer()` and `fromSyncBuffer()` use an `ArrayBuffer` that holds one
+value and nothing else. To work with part of a larger one, such as a message
+with a header in front of it, use `encodeInto()` and `fromBytes()`:
+
+```typescript
+const int = createType("int");
+const frame = new Uint8Array(64);
+const headerSize = 5;
+
+const length = int.encodeInto(42, frame, headerSize);
+int.fromBytes(frame.subarray(headerSize, headerSize + length)); // 42
+```
+
+`encodeInto()` returns how many bytes it wrote. It throws a `RangeError` when
+the value does not fit, and then leaves the array as it was. `fromBytes()` does
+not copy the bytes: any `bytes` and `fixed` values that it returns are views of
+the array, so copy them with `slice()` if you are going to reuse it.
+
 ## Reading Avro Files
 
 `AvroReader` exposes four factory helpers that cater to the most common data
