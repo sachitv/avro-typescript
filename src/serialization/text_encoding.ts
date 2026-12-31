@@ -95,6 +95,55 @@ export function decodeBytesAsString(bytes: Uint8Array): string {
   }
 }
 
+/** `Buffer.prototype.utf8Slice` of Node.js, which decodes a range of `this`. */
+export type Utf8Slice = (
+  this: Uint8Array,
+  start: number,
+  end: number,
+) => string;
+
+/**
+ * Returns the native UTF-8 decoder of the runtime's `Buffer`, or undefined when
+ * there is none. Node.js, Deno and Bun have it, but do not document it. It gives
+ * the same strings as `TextDecoder`, also for invalid UTF-8.
+ *
+ * It is looked up, as importing `node:buffer` would break browsers, and taken
+ * from the runtime itself, so that a polyfill is not used.
+ */
+export function lookUpUtf8Slice(): Utf8Slice | undefined {
+  const { process } = globalThis as {
+    process?: { getBuiltinModule?: (name: string) => unknown };
+  };
+  const module = process?.getBuiltinModule?.("node:buffer") as
+    | { Buffer?: { prototype: { utf8Slice?: unknown } } }
+    | undefined;
+  const utf8Slice = module?.Buffer?.prototype.utf8Slice;
+  return typeof utf8Slice === "function" ? utf8Slice as Utf8Slice : undefined;
+}
+
+let knownUtf8Slice: Utf8Slice | undefined;
+let isUtf8SliceKnown = false;
+
+/**
+ * Like {@link lookUpUtf8Slice}, but only looks the first time. That is not done
+ * when this module loads, as in Deno it takes about 12 ms.
+ */
+function getUtf8Slice(): Utf8Slice | undefined {
+  if (!isUtf8SliceKnown) {
+    knownUtf8Slice = lookUpUtf8Slice();
+    isUtf8SliceKnown = true;
+  }
+  return knownUtf8Slice;
+}
+
+/**
+ * Longest strings for which other code beats `utf8Slice`: the ASCII fast path up
+ * to the first, and `TextDecoder` up to the second (measured 2026-12-31 on Node
+ * 24, Deno 2.9.10 and Bun 1.4).
+ */
+const MAX_ASCII_BYTES_BEFORE_UTF8_SLICE = 24;
+const MAX_BYTES_BEFORE_UTF8_SLICE = 16;
+
 /**
  * Threshold for using fromCharCode ASCII fast-path vs TextDecoder.
  *
@@ -109,7 +158,8 @@ const FROM_CHAR_CODE_THRESHOLD = 48;
 
 /**
  * Decodes a byte range of a Uint8Array into a string, using an ASCII
- * fast-path for small strings.
+ * fast-path for small strings, and the runtime's `Buffer` for others if it has
+ * one.
  *
  * Taking the range as (start, end) instead of a pre-sliced view lets hot read
  * paths decode directly out of their backing buffer without allocating a
@@ -123,12 +173,14 @@ const FROM_CHAR_CODE_THRESHOLD = 48;
  * @param bytes The Uint8Array containing the encoded string.
  * @param start The inclusive start offset of the encoded string.
  * @param end The exclusive end offset of the encoded string.
+ * @param findUtf8Slice Finds the native decoder. For tests of runtimes without.
  * @returns The decoded string.
  */
 export function decodeUtf8Range(
   bytes: Uint8Array,
   start: number,
   end: number,
+  findUtf8Slice: () => Utf8Slice | undefined = getUtf8Slice,
 ): string {
   // Clamp the range exactly like `bytes.subarray(start, end)` would. Without
   // this, a malformed length that points past the buffer reads
@@ -146,8 +198,15 @@ export function decodeUtf8Range(
     return "";
   }
 
+  const utf8Slice = len > MAX_BYTES_BEFORE_UTF8_SLICE
+    ? findUtf8Slice()
+    : undefined;
+
   // For small strings, try the ASCII fast-path
-  if (len <= FROM_CHAR_CODE_THRESHOLD) {
+  if (
+    len <=
+      (utf8Slice ? MAX_ASCII_BYTES_BEFORE_UTF8_SLICE : FROM_CHAR_CODE_THRESHOLD)
+  ) {
     // Check if all bytes are ASCII (< 128)
     let isAscii = true;
     for (let i = start; i < end; i++) {
@@ -237,6 +296,10 @@ export function decodeUtf8Range(
 
       return result;
     }
+  }
+
+  if (utf8Slice) {
+    return utf8Slice.call(bytes, start, end);
   }
 
   // Fall back to TextDecoder for non-ASCII or large strings
