@@ -33,7 +33,8 @@
  */
 
 import { Buffer } from "node:buffer";
-import { createType, type SchemaLike } from "../../src/type/create_type.ts";
+import { createType } from "../../src/mod.ts";
+import type { SchemaLike } from "../../src/type/create_type.ts";
 import { DirectSyncReadableTap } from "../../src/serialization/direct_tap_sync.ts";
 
 const WORKLOADS = [

@@ -1,5 +1,7 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type { WritableTapLike } from "../../serialization/tap.ts";
 import type { SyncWritableTapLike } from "../../serialization/tap_sync.ts";
+import type { CheckedSyncWriter } from "../codegen/codegen.ts";
 import type { Type } from "../type.ts";
 import { throwInvalidError } from "../error.ts";
 import { hasField } from "./has_field.ts";
@@ -27,6 +29,17 @@ export type CompiledSyncWriter = (
   tap: SyncWritableTapLike,
   value: unknown,
 ) => void;
+
+/** Internal capability for obtaining a record's writer that checks values. */
+export const checkedSyncRecordWriter: unique symbol = Symbol.for(
+  "@sachitv/avro-typescript/checked-sync-record-writer/v1",
+);
+
+/** A type exposing its writer that checks values. */
+export interface CheckedSyncRecordWriterProvider {
+  /** Returns this type's writer that checks values. */
+  [checkedSyncRecordWriter](): CheckedSyncWriter;
+}
 
 /**
  * Context passed to strategy methods for assembling record writers.
@@ -99,6 +112,28 @@ export interface RecordWriterStrategy {
     context: RecordWriterContext,
     fieldWriters: CompiledSyncWriter[],
   ): CompiledSyncWriter;
+
+  /**
+   * Optionally assembles a writer that checks each field as it is written.
+   * Without it, records are checked first and then written with
+   * {@link assembleSyncRecordWriter}. It is only used from the class that
+   * defines it: a subclass may write fields in its own way, which an inherited
+   * writer would not know about.
+   * @param context The record writer context.
+   */
+  assembleCheckedSyncRecordWriter?(
+    context: RecordWriterContext,
+  ): CheckedSyncWriter;
+}
+
+/** Whether a strategy itself defines how to check fields as it writes them. */
+export function canCheckWhileWriting(
+  strategy: RecordWriterStrategy,
+): strategy is Required<RecordWriterStrategy> {
+  return Object.hasOwn(
+    Object.getPrototypeOf(strategy),
+    "assembleCheckedSyncRecordWriter",
+  );
 }
 
 /**
@@ -257,6 +292,48 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
         fieldWriters[i]!(tap, toWrite);
       }
     };
+  }
+
+  /**
+   * Assembles a writer that checks each field as it is written.
+   */
+  public assembleCheckedSyncRecordWriter(
+    context: RecordWriterContext,
+  ): CheckedSyncWriter {
+    const { fieldNames, recordType, isRecord } = context;
+    const fieldCount = fieldNames.length;
+    return (tap, value) => {
+      if (!isRecord(value)) {
+        throwInvalidError([], value, recordType);
+      }
+      for (let i = 0; i < fieldCount; i++) {
+        CompiledWriterStrategy.writeCheckedField(context, tap, value, i);
+      }
+    };
+  }
+
+  /**
+   * Checks and writes one field of a record, or writes its default if the
+   * record does not have it.
+   */
+  public static writeCheckedField(
+    { fieldNames, fieldTypes, fieldDefaultGetters, recordType }:
+      RecordWriterContext,
+    tap: DirectSyncWritableTap,
+    record: Record<string, unknown>,
+    index: number,
+  ): void {
+    const name = fieldNames[index]!;
+    const type = fieldTypes[index]!;
+    if (hasField(record, name)) {
+      type.writeSyncChecked(tap, record[name]);
+      return;
+    }
+    const getDefault = fieldDefaultGetters[index];
+    if (getDefault === undefined) {
+      throwInvalidError([name], undefined, recordType);
+    }
+    type.writeSyncUnchecked(tap, getDefault());
   }
 
   static #compileUncheckedWriter(type: Type): CompiledWriter {

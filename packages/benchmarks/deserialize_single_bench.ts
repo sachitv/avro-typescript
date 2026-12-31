@@ -3,7 +3,8 @@
 import { Buffer } from "node:buffer";
 import avsc from "npm:avsc@5.7.9";
 import avrojs from "npm:avro-js@1.12.1";
-import { createType, type SchemaLike } from "../../src/type/create_type.ts";
+import { createType } from "../../src/mod.ts";
+import type { SchemaLike } from "../../src/type/create_type.ts";
 import {
   SyncInMemoryReadableBuffer,
 } from "../../src/serialization/buffers/in_memory_buffer_sync.ts";

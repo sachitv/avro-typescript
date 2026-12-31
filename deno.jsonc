@@ -1,7 +1,11 @@
 {
   "name": "@sachitv/avro-typescript",
   "version": "0.6.1",
-  "exports": "./src/mod.ts",
+  "exports": {
+    ".": "./src/mod.ts",
+    // The same without `new Function`; see src/mod_no_codegen.ts.
+    "./no-codegen": "./src/mod_no_codegen.ts"
+  },
   "workspace": [
     "./packages/benchmarks"
   ],
@@ -21,7 +25,9 @@
     "setup-hooks": "chmod +x scripts/pre-commit.sh && ln -sf ../../scripts/pre-commit.sh .git/hooks/pre-commit",
     "test": "deno test --allow-read",
     "test:exclude-benchmarks": "deno test --allow-read --ignore=./packages/benchmarks/",
-    "test:ci": "deno task test:exclude-benchmarks --junit-path=test-results.xml --coverage",
+    // The other tests mostly run without generated code; this runs them with it.
+    "test:codegen": "deno task test:exclude-benchmarks --preload=./src/mod.ts",
+    "test:ci": "deno task test:exclude-benchmarks --junit-path=test-results.xml --coverage && deno task test:codegen",
     // This will fail if coverage is ever under 100% based on .denocoveragerc.
     "coverage:check": "deno task coverage && deno task coverage:verify",
     // Checks coverage that has already been collected; CI runs this too.

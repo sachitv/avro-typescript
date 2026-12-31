@@ -282,6 +282,17 @@ export class CompiledReaderStrategy implements RecordReaderStrategy {
       return undefined;
     }
 
+    return this.createSyncRecordBlockReader(context, fieldReaders);
+  }
+
+  /**
+   * Makes the block reader, for a subclass that knows it may be used with its
+   * own way to assemble records.
+   */
+  protected createSyncRecordBlockReader(
+    context: RecordReaderContext,
+    fieldReaders: CompiledSyncReader[],
+  ): CompiledSyncRecordBlockReader | undefined {
     return this.#generateSpecializedSyncBlockReader(
       context.fieldNames,
       fieldReaders,

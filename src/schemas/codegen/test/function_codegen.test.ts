@@ -1,0 +1,623 @@
+import {
+  assert,
+  assertEquals,
+  assertNotStrictEquals,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
+import { describe, it } from "@std/testing/bdd";
+import { DirectSyncReadableTap } from "../../../serialization/direct_tap_sync.ts";
+import { DirectSyncWritableTap } from "../../../serialization/direct_writable_tap_sync.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
+import { CompiledReaderStrategy } from "../../complex/record_reader_strategy.ts";
+import { CompiledWriterStrategy } from "../../complex/record_writer_strategy.ts";
+import { RecordType } from "../../complex/record_type.ts";
+import { IntType } from "../../primitive/int_type.ts";
+import { StringType } from "../../primitive/string_type.ts";
+import type { Type } from "../../type.ts";
+import { getCodegen, registerCodegen } from "../codegen.ts";
+import { FunctionCodegen } from "../function_codegen.ts";
+
+/** Runs something with this code generator, or without any. */
+function withCodegen<T>(codegen: FunctionCodegen | undefined, run: () => T): T {
+  const previous = getCodegen();
+  registerCodegen(codegen);
+  try {
+    return run();
+  } finally {
+    registerCodegen(previous);
+  }
+}
+
+/** What happened: the result, or the error that was thrown. */
+function outcome(run: () => unknown): unknown {
+  try {
+    return { result: run() };
+  } catch (error) {
+    return { name: (error as Error).name, message: (error as Error).message };
+  }
+}
+
+function record(name: string, fields: unknown[]): SchemaLike {
+  return { type: "record", name, fields } as SchemaLike;
+}
+
+/**
+ * Checks that generated code does what the shared code does. The first value has
+ * to be valid, as a mistake in the schema would make all of them fail the same.
+ */
+function assertSame(
+  schema: SchemaLike,
+  values: unknown[],
+  readerSchema?: SchemaLike,
+): void {
+  const run = (codegen?: FunctionCodegen) =>
+    withCodegen(codegen, () => {
+      const results: unknown[] = [];
+      const unchecked = createType(schema, { validate: false });
+      const checked = createType(schema);
+      const resolver = readerSchema === undefined
+        ? undefined
+        : createType(readerSchema).createResolver(checked);
+      for (const value of values) {
+        for (const type of [checked, unchecked]) {
+          results.push(outcome(() => {
+            const buffer = type.toSyncBuffer(value);
+            const tap = () => new DirectSyncReadableTap(new Uint8Array(buffer));
+            return [
+              new Uint8Array(buffer),
+              type.fromSyncBuffer(buffer),
+              resolver?.readSync(tap()),
+              outcome(() => type.fromSyncBuffer(buffer.slice(0, -1))),
+            ];
+          }));
+        }
+      }
+      return results;
+    });
+  const expected = run();
+  assert("result" in (expected[0] as object), Deno.inspect(expected[0]));
+  assertEquals(run(new FunctionCodegen()), expected);
+  // Also when the runtime refuses.
+  assertEquals(withoutFunction(() => run(new FunctionCodegen())), expected);
+}
+
+/** Runs something as if the runtime did not allow `new Function`. */
+function withoutFunction<T>(run: () => T, onCall = () => {}): T {
+  const original = globalThis.Function;
+  globalThis.Function = function () {
+    onCall();
+    throw new EvalError("Code generation from strings disallowed");
+  } as unknown as FunctionConstructor;
+  try {
+    return run();
+  } finally {
+    globalThis.Function = original;
+  }
+}
+
+const PRIMITIVES = record("P", [
+  { name: "z", type: "null" },
+  { name: "b", type: "boolean" },
+  { name: "i", type: "int" },
+  { name: "l", type: "long" },
+  { name: "f", type: "float" },
+  { name: "d", type: "double" },
+  { name: "y", type: "bytes" },
+  { name: "s", type: "string" },
+  { name: "x", type: { type: "fixed", name: "Fx", size: 2 } },
+  { name: "e", type: { type: "enum", name: "En", symbols: ["A", "B"] } },
+  { name: "a", type: { type: "array", items: "int" } },
+  { name: "m", type: { type: "map", values: "int" } },
+]);
+const PRIMITIVE_VALUE = {
+  z: null,
+  b: true,
+  i: -5,
+  l: 2n ** 40n,
+  f: 0.5,
+  d: 0.1,
+  y: new Uint8Array([1, 2]),
+  s: "héllo",
+  x: new Uint8Array([3, 4]),
+  e: "B",
+  a: [1, 2],
+  m: new Map([["k", 1]]),
+};
+const UNION = [
+  "null",
+  "string",
+  "long",
+  record("Inner", [{ name: "v", type: ["null", "int"] }]),
+  { type: "array", items: "int" },
+] as SchemaLike;
+
+describe("generated code", () => {
+  it("reads and writes records like the shared code", () => {
+    assertSame(PRIMITIVES, [PRIMITIVE_VALUE]);
+  });
+
+  it("refuses the same field values, with the same errors", () => {
+    const invalid: Record<string, unknown[]> = {
+      z: [0, undefined],
+      b: [1],
+      i: ["1", 0.5, 2 ** 31, NaN],
+      l: [1, 2n ** 63n, -(2n ** 63n) - 1n],
+      f: ["1"],
+      d: [1n],
+      y: [[1]],
+      s: [1, null],
+      x: [new Uint8Array(3), "ab"],
+      e: ["C"],
+      a: [[1, "2"], {}],
+      m: [new Map([["k", "v"]])],
+    };
+    assertSame(PRIMITIVES, [
+      PRIMITIVE_VALUE,
+      ...Object.entries(invalid).flatMap(([name, values]) =>
+        values.map((value) => ({ ...PRIMITIVE_VALUE, [name]: value }))
+      ),
+      ...Object.keys(PRIMITIVE_VALUE).map((name) => {
+        const { [name as "z"]: _, ...rest } = PRIMITIVE_VALUE;
+        return rest;
+      }),
+      { ...PRIMITIVE_VALUE, l: 2n ** 63n - 1n },
+      { ...PRIMITIVE_VALUE, l: -(2n ** 63n) },
+      null,
+      undefined,
+      [],
+      "record",
+      Object.create({ ...PRIMITIVE_VALUE }),
+    ]);
+  });
+
+  it("handles unions, alone, in records and in each other's records", () => {
+    const values = [
+      null,
+      { string: "a" },
+      { long: 5n },
+      { Inner: { v: null } },
+      { Inner: { v: { int: 3 } } },
+      { array: [1, 2] },
+      // Not valid.
+      { string: 1 },
+      { string: undefined },
+      { string: "a", long: 1n },
+      { Inner: { v: 3 } },
+      { double: 1 },
+      { null: null },
+      {},
+      "a",
+      undefined,
+    ];
+    assertSame(UNION, values);
+    assertSame(["string", "null"], [{ string: "a" }, null]);
+    assertSame(["int", "string"], [{ int: 1 }, { string: "a" }, null]);
+    const inRecord = record("R", [
+      { name: "u", type: UNION },
+      { name: "n", type: ["null", "null2"].slice(0, 1) },
+    ]);
+    assertSame(inRecord, values.map((u) => ({ u, n: null })));
+  });
+
+  it("refuses a union index that does not exist", () => {
+    const read = () =>
+      createType(UNION).fromSyncBuffer(new Uint8Array([10]).buffer);
+    assertEquals(
+      withCodegen(new FunctionCodegen(), () => outcome(read)),
+      withCodegen(undefined, () => outcome(read)),
+    );
+  });
+
+  it("handles records in records and arrays, and records in themselves", () => {
+    const node = record("Node", [
+      { name: "id", type: "int" },
+      { name: "next", type: ["null", "Node"], default: null },
+      { name: "children", type: { type: "array", items: "Node" }, default: [] },
+    ]);
+    const leaf = { id: 2, next: null, children: [] };
+    assertSame(node, [
+      leaf,
+      { id: 1, next: { Node: leaf }, children: [leaf, { id: 3 }] },
+      { id: 1, next: { Node: { id: "x" } }, children: [] },
+      { id: 1, next: null, children: [leaf, { ...leaf, id: "x" }] },
+    ]);
+    const outer = record("Outer", [
+      { name: "a", type: record("A", [{ name: "s", type: "string" }]) },
+      { name: "b", type: "A" },
+      { name: "list", type: { type: "array", items: "A" } },
+    ]);
+    const a = { s: "x" };
+    assertSame(outer, [
+      { a, b: a, list: [a, a] },
+      { a, b: undefined, list: [] },
+      { a, b: { s: 1 }, list: [] },
+      { a, b: a, list: [a, { s: 1 }] },
+    ]);
+  });
+
+  it("fills in defaults, and gives each record its own", () => {
+    const schema = record("D", [
+      { name: "i", type: "int", default: 1 },
+      { name: "a", type: { type: "array", items: "int" }, default: [1] },
+      { name: "u", type: ["null", "string"], default: null },
+      { name: "toString", type: "string", default: "t" },
+      { name: "constructor", type: "int", default: 0 },
+      { name: "required", type: "int" },
+    ]);
+    assertSame(schema, [
+      { required: 1 },
+      { required: 1, i: 5, a: [], u: { string: "x" }, toString: "y" },
+      { required: 1, i: undefined },
+      { i: 1 },
+    ]);
+    // Without a default, `toString` is missing here, not a function.
+    const names = record("T", [
+      { name: "toString", type: "string" },
+      { name: "i", type: "int", default: 1 },
+    ]);
+    assertSame(names, [{ toString: "a" }, { i: 1 }, {}]);
+    assertSame(record("T2", [{ name: "toString", type: "string" }]), [
+      { toString: "a" },
+      {},
+    ]);
+  });
+
+  it("reads data of another schema", () => {
+    const written = record("R", [
+      { name: "same", type: "string" },
+      { name: "dropped", type: "string" },
+      { name: "nothing", type: "null" },
+      { name: "droppedArray", type: { type: "array", items: "int" } },
+      { name: "intToLong", type: "int" },
+      { name: "intToFloat", type: "int" },
+      { name: "intToDouble", type: "int" },
+      { name: "longToDouble", type: "long" },
+      { name: "floatToDouble", type: "float" },
+      { name: "longToFloat", type: "long" },
+      { name: "stringToBytes", type: "string" },
+      { name: "inner", type: record("I", [{ name: "x", type: "int" }]) },
+    ]);
+    const read = record("R", [
+      { name: "added", type: "int", default: 7 },
+      {
+        name: "addedArray",
+        type: { type: "array", items: "int" },
+        default: [1],
+      },
+      { name: "minusZero", type: "double", default: -0 },
+      { name: "zero", type: "double", default: 0 },
+      { name: "intToLong", type: "long" },
+      { name: "intToFloat", type: "float" },
+      { name: "intToDouble", type: "double" },
+      { name: "longToDouble", type: "double" },
+      { name: "floatToDouble", type: "double" },
+      { name: "longToFloat", type: "float" },
+      { name: "stringToBytes", type: "bytes" },
+      { name: "same", type: "string" },
+      { name: "inner", type: record("I", [{ name: "x", type: "long" }]) },
+    ]);
+    assertSame(written, [{
+      same: "s",
+      dropped: "d",
+      nothing: null,
+      droppedArray: [1, 2],
+      intToLong: 1,
+      intToFloat: 16_777_217,
+      intToDouble: 3,
+      longToDouble: 4n,
+      floatToDouble: 0.5,
+      longToFloat: 16_777_217n,
+      stringToBytes: "é",
+      inner: { x: 5 },
+    }], read);
+  });
+
+  it("gives each resolved record a default of its own", () => {
+    withCodegen(new FunctionCodegen(), () => {
+      const writer = createType(record("R", []));
+      const field = {
+        name: "a",
+        type: { type: "array", items: "int" },
+        default: [1],
+      };
+      const resolver = createType(record("R", [field])).createResolver(writer);
+      const read = () =>
+        resolver.readSync(new DirectSyncReadableTap(new Uint8Array())) as {
+          a: number[];
+        };
+      assertEquals(read().a, [1]);
+      assertNotStrictEquals(read().a, read().a);
+    });
+  });
+
+  it("reads fields whose type the two schemas share", () => {
+    const shared = createType({ type: "array", items: "int" });
+    const fields = [{ name: "a", type: shared }];
+    withCodegen(new FunctionCodegen(), () => {
+      const writer = createType(record("R", fields));
+      const resolver = createType(record("R", fields)).createResolver(writer);
+      const bytes = new Uint8Array(writer.toSyncBuffer({ a: [1] }));
+      assertEquals(resolver.readSync(new DirectSyncReadableTap(bytes)), {
+        a: [1],
+      });
+    });
+  });
+
+  it("leaves writers that check each value first to the shared code", () => {
+    const strategy = new FunctionCodegen().writerStrategy;
+    const context = {
+      fieldNames: ["i"],
+      fieldTypes: [new IntType()],
+      fieldDefaultGetters: [undefined],
+      fieldHasDefault: [false],
+      validate: true,
+      recordType: new IntType(),
+      isRecord: (value: unknown): value is Record<string, unknown> =>
+        typeof value === "object",
+    };
+    const written: unknown[] = [];
+    const write = strategy.assembleSyncRecordWriter(context, [
+      (_tap, value) => written.push(value),
+    ]);
+    write(new DirectSyncWritableTap(), { i: 5 });
+    assertEquals(written, [5]);
+    assertThrows(() => write(new DirectSyncWritableTap(), "x"));
+  });
+
+  it("does not run names of a schema as code", () => {
+    // Schemas from files can have any name that the library does not refuse.
+    const names = [
+      "__proto__",
+      "constructor",
+      "hasOwnProperty",
+      "return",
+      "t",
+      "v0",
+    ];
+    const fields = names.map((name) => ({ name, type: "int" }));
+    const value = Object.fromEntries(names.map((name, i) => [name, i]));
+    assertSame(record("N", fields), [value, {}]);
+
+    // The types can also be made without the checks of createType.
+    const codegen = new FunctionCodegen();
+    const hostile = [
+      `"];globalThis.hacked=1;//`,
+      '\\";globalThis.hacked=1;//',
+      "`${globalThis.hacked=1}`",
+      "a\nb\u2028c",
+    ];
+    const read = codegen.readerStrategy.assembleSyncRecordReader(
+      {
+        fieldNames: hostile,
+        fieldTypes: hostile.map(() => new IntType()),
+      } as Parameters<
+        typeof codegen.readerStrategy.assembleSyncRecordReader
+      >[0],
+      [],
+    );
+    assertEquals(
+      read(new DirectSyncReadableTap(new Uint8Array([2, 4, 6, 8]))),
+      Object.fromEntries(hostile.map((name, i) => [name, i + 1])),
+    );
+    assert(!("hacked" in globalThis));
+  });
+
+  it("does not take additions to Object.prototype for field values", () => {
+    const prototype = Object.prototype as Record<string, unknown>;
+    const schema = record("Account", [
+      { name: "id", type: "int" },
+      { name: "admin", type: "boolean", default: false },
+    ]);
+    for (const validate of [true, false]) {
+      const [generated, shared] = [new FunctionCodegen(), undefined].map(
+        (codegen) =>
+          withCodegen(codegen, () => {
+            const type = createType(schema, { validate });
+            // The code is made here, before the addition.
+            const before = type.toSyncBuffer({ id: 1, admin: true });
+            prototype.admin = true;
+            prototype.id = 7;
+            try {
+              return [
+                before,
+                type.toSyncBuffer({ id: 1 }),
+                type.toSyncBuffer({ id: 1, admin: true }),
+                outcome(() => type.toSyncBuffer({})),
+              ];
+            } finally {
+              delete prototype.admin;
+              delete prototype.id;
+            }
+          }),
+      );
+      assertEquals(generated, shared);
+      assertEquals(new Uint8Array(generated[1] as ArrayBuffer)[1], 0);
+    }
+  });
+
+  it("fails for a mistake in the schema when the shared code does", () => {
+    const broken = record("Broken", [{ name: "a", type: "Unknown" }]);
+    const union = ["null", "int", broken] as SchemaLike;
+    const values = [null, { int: 5 }, { Broken: { a: 1 } }];
+    // Null values never need the record.
+    assertSame(union, values);
+    const inRecord = record("R", [{ name: "u", type: union }]);
+    assertSame(inRecord, values.map((u) => ({ u })));
+    assertSame({ type: "array", items: inRecord } as SchemaLike, [
+      [{ u: null }, { u: null }],
+      [{ u: { int: 5 } }],
+    ]);
+  });
+
+  it("handles schemas that are nested deeply", () => {
+    const depth = 1000;
+    let schema: unknown = "int";
+    let value: unknown = 5;
+    for (let i = 0; i < depth; i++) {
+      schema = record(`D${i}`, [{ name: "f", type: ["null", schema] }]);
+      // Goes far enough in to need code that was left for later.
+      if (i >= depth - 40) {
+        value = i === depth - 40
+          ? { f: null }
+          : { f: { [`D${i - 1}`]: value } };
+      }
+    }
+    assertSame(schema as SchemaLike, [value, { f: null }, { f: 1 }]);
+  });
+
+  it("handles records and unions of any size", () => {
+    for (const count of [127, 128, 500, 501]) {
+      const fields = Array.from({ length: count }, (_, i) => ({
+        name: `f${i}`,
+        type: "int",
+      }));
+      const value = Object.fromEntries(fields.map(({ name }, i) => [name, i]));
+      const schema = record("Wide", fields);
+      assertSame(schema, [value, { ...value, f9: "x" }], {
+        ...schema as object,
+        fields: fields.map((field) => ({ ...field, type: "double" })),
+      } as SchemaLike);
+      const inArray = { type: "array", items: schema } as SchemaLike;
+      assertSame(inArray, [[value, value]]);
+
+      const branches = fields.map(({ name }) => record(name, []));
+      const union = branches as unknown as SchemaLike;
+      assertSame(union, [{ [`f${count - 1}`]: {} }, { other: {} }]);
+      const inRecord = record("U", [{ name: "u", type: union }]);
+      assertSame(inRecord, [{ u: { f0: {} } }, { u: null }]);
+    }
+  });
+
+  it("calls the methods of subclasses", () => {
+    class Shouting extends StringType {
+      public override readSync(tap: DirectSyncReadableTap): string {
+        return super.readSync(tap).toUpperCase();
+      }
+      public override async read(): Promise<string> {
+        return await Promise.resolve("");
+      }
+    }
+    withCodegen(new FunctionCodegen(), () => {
+      const type = createType(
+        {
+          type: "record",
+          name: "S",
+          fields: [{ name: "s", type: new Shouting() }],
+        },
+      );
+      const buffer = type.toSyncBuffer({ s: "a" });
+      assertEquals(type.fromSyncBuffer(buffer), { s: "A" });
+    });
+  });
+
+  it("leaves records with a strategy of their own alone", () => {
+    withCodegen(new FunctionCodegen(), () => {
+      const type = createType(record("R", [{ name: "i", type: "int" }]), {
+        readerStrategy: new CompiledReaderStrategy(),
+        writerStrategy: new CompiledWriterStrategy(),
+      } as never) as RecordType;
+      assertEquals(
+        type.fromSyncBuffer(type.toSyncBuffer({ i: 1 })),
+        { i: 1 },
+      );
+    });
+  });
+
+  it("writes records inside a subclass with its own way to write", () => {
+    class Doubling extends RecordType {
+      public override writeSyncUnchecked(
+        tap: Parameters<RecordType["writeSyncUnchecked"]>[0],
+        value: Record<string, unknown>,
+      ): void {
+        super.writeSyncUnchecked(tap, { i: 2 * (value.i as number) });
+      }
+      public override async writeUnchecked(): Promise<void> {}
+    }
+    withCodegen(new FunctionCodegen(), () => {
+      const doubling = new Doubling({
+        fullName: "D",
+        namespace: "",
+        aliases: [],
+        fields: [{ name: "i", type: new IntType() }],
+      });
+      const outer = createType(
+        record("O", [{ name: "d", type: doubling as Type }]),
+      );
+      assertEquals(
+        new Uint8Array(outer.toSyncBuffer({ d: { i: 3 } })),
+        new Uint8Array([12]),
+      );
+    });
+  });
+});
+
+describe("when the runtime does not allow new Function", () => {
+  it("tries it once, and then not again", () => {
+    let calls = 0;
+    withoutFunction(() =>
+      withCodegen(new FunctionCodegen(), () => {
+        for (const name of ["A", "B"]) {
+          const type = createType(record(name, [{ name: "u", type: UNION }]));
+          const value = { u: { string: "a" } };
+          assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+        }
+      }), () => calls++);
+    assertEquals(calls, 1);
+  });
+});
+
+describe("when a lot of code has been made", () => {
+  it("uses the shared code for new types", () => {
+    const codegen = new FunctionCodegen(1500);
+    let made = 0;
+    for (let i = 0; i < 10; i++) {
+      made += codegen.generate("", () => `return ${i}`) ? 1 : 0;
+    }
+    assertEquals(made, 3);
+    const type = withCodegen(codegen, () => createType(PRIMITIVES));
+    assertEquals(
+      type.fromSyncBuffer(type.toSyncBuffer(PRIMITIVE_VALUE)),
+      PRIMITIVE_VALUE,
+    );
+  });
+});
+
+describe("when the call stack is almost full", () => {
+  it("uses the shared code, and makes code again later", () => {
+    const codegen = new FunctionCodegen();
+    const schema = record("S", [{ name: "a", type: "int" }]);
+    const write = () => createType(schema).toSyncBuffer({ a: 1 });
+    withCodegen(codegen, () => {
+      const original = globalThis.Function;
+      globalThis.Function = function () {
+        throw new RangeError("Maximum call stack size exceeded");
+      } as unknown as FunctionConstructor;
+      try {
+        assertEquals(new Uint8Array(write()), new Uint8Array([2]));
+      } finally {
+        globalThis.Function = original;
+      }
+    });
+    assertStrictEquals(
+      codegen.generate<() => number>("", () => "return 1")?.(),
+      1,
+    );
+  });
+});
+
+describe("registerCodegen", () => {
+  it("turns code generation on and off", () => {
+    const codegen = new FunctionCodegen();
+    withCodegen(codegen, () => assertStrictEquals(getCodegen(), codegen));
+    withCodegen(undefined, () => assertEquals(getCodegen(), undefined));
+  });
+
+  it("reports errors of a value, also after the code is made", () => {
+    withCodegen(new FunctionCodegen(), () => {
+      const type = createType(PRIMITIVES);
+      type.toSyncBuffer(PRIMITIVE_VALUE);
+      assertThrows(() => type.toSyncBuffer({ ...PRIMITIVE_VALUE, i: "x" }));
+    });
+  });
+});

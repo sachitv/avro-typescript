@@ -14,7 +14,10 @@ await build({
   typeCheck: false,
   test: false,
   scriptModule: false,
-  entryPoints: ["./src/mod.ts"],
+  entryPoints: [
+    "./src/mod.ts",
+    { name: "./no-codegen", path: "./src/mod_no_codegen.ts" },
+  ],
   outDir: "./npm",
   package: {
     name: "@sachitv/avro-typescript",
@@ -33,7 +36,8 @@ await build({
     engines: {
       node: ">=22",
     },
-    sideEffects: false,
+    // This one registers the code generator, so a bundler must not skip it.
+    sideEffects: ["./esm/mod.js"],
     publishConfig: {
       access: "public",
     },
@@ -42,6 +46,10 @@ await build({
       ".": {
         import: "./esm/mod.js",
         types: "./esm/mod.d.ts",
+      },
+      "./no-codegen": {
+        import: "./esm/mod_no_codegen.js",
+        types: "./esm/mod_no_codegen.d.ts",
       },
     },
   },
