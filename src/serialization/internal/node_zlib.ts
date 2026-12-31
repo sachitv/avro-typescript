@@ -10,12 +10,24 @@ export interface NodeZlib {
  * Returns `node:zlib`, which Node, Deno and Bun have built in, or undefined when
  * the runtime does not have it. It is looked up when it is needed, as importing
  * it would break this library in browsers.
+ *
+ * A bundler may add a stand-in for `process` or for this module. If that cannot
+ * do the work, it counts as not having it, and this does not throw.
  */
 export function findNodeZlib(): NodeZlib | undefined {
   const { process } = globalThis as {
     process?: { getBuiltinModule?: (name: string) => unknown };
   };
-  return process?.getBuiltinModule?.("node:zlib") as NodeZlib | undefined;
+  let zlib: Partial<NodeZlib> | undefined;
+  try {
+    zlib = process?.getBuiltinModule?.("node:zlib") as typeof zlib;
+  } catch {
+    return undefined;
+  }
+  return typeof zlib?.deflateRawSync === "function" &&
+      typeof zlib.inflateRawSync === "function"
+    ? zlib as NodeZlib
+    : undefined;
 }
 
 /**

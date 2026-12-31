@@ -14,6 +14,23 @@ describe("findNodeZlib", () => {
     using _ = stub(process, "getBuiltinModule", () => undefined);
     assertEquals(findNodeZlib(), undefined);
   });
+
+  it("returns undefined for a stand-in that cannot do the work", () => {
+    const inflateRawSync = () => {};
+    for (
+      const lookUp of [
+        () => ({}),
+        () => ({ inflateRawSync }),
+        () => ({ deflateRawSync: () => {} }),
+        () => {
+          throw new Error("not implemented");
+        },
+      ]
+    ) {
+      using _ = stub(process, "getBuiltinModule", lookUp as () => never);
+      assertEquals(findNodeZlib(), undefined);
+    }
+  });
 });
 
 describe("getNodeZlib", () => {
