@@ -99,6 +99,9 @@ const MAX_DEPTH = 16;
 const MAX_TOTAL_CODE = 5_000_000;
 const MIN_CODE_PER_FUNCTION = 500;
 
+/** Stands for -0 as the key of a map, which would take it for 0. */
+const NEGATIVE_ZERO = Symbol("-0");
+
 /**
  * The source of one generated function: `t` is its tap, and `$0`, `$1` and so on
  * are the objects it uses.
@@ -120,8 +123,7 @@ export class Source {
 
   /** Returns the name to use for an object. */
   bind(value: unknown): string {
-    // A map takes -0 for 0.
-    const key = Object.is(value, -0) ? "-0" : value;
+    const key = Object.is(value, -0) ? NEGATIVE_ZERO : value;
     let name = this.#names.get(key);
     if (name === undefined) {
       name = `$${this.#values.push(value) - 1}`;

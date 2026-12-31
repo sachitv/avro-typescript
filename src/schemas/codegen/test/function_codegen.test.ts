@@ -313,6 +313,34 @@ describe("generated code", () => {
     }], read);
   });
 
+  it("keeps defaults apart that look the same", () => {
+    const fields = [
+      { name: "negative", type: "double", default: -0 },
+      { name: "text", type: "string", default: "-0" },
+      { name: "zero", type: "double", default: 0 },
+      { name: "zeroText", type: "string", default: "0" },
+      { name: "no", type: "boolean", default: false },
+      { name: "noText", type: "string", default: "false" },
+      { name: "nothing", type: "null", default: null },
+      { name: "nothingText", type: "string", default: "null" },
+    ];
+    // Also in the other order, as the first of two would win.
+    for (const added of [fields, fields.toReversed()]) {
+      assertSame(record("R", []), [{}], record("R", added));
+      const read = withCodegen(
+        new FunctionCodegen(),
+        () =>
+          createType(record("R", added))
+            .createResolver(createType(record("R", [])))
+            .readSync(new DirectSyncReadableTap(new Uint8Array())),
+      );
+      assertEquals(
+        read,
+        Object.fromEntries(added.map((field) => [field.name, field.default])),
+      );
+    }
+  });
+
   it("gives each resolved record a default of its own", () => {
     withCodegen(new FunctionCodegen(), () => {
       const writer = createType(record("R", []));
