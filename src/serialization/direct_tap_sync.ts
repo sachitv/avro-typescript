@@ -48,6 +48,15 @@ function throwVarintFifthByte(): never {
   );
 }
 
+/**
+ * Buffers shorter than this do not get a DataView of their own for floats and
+ * doubles. Making one takes longer than copying the few values they can hold.
+ */
+const MIN_VIEWED_BYTES = 64;
+
+const scratchBytes = new Uint8Array(8);
+const scratchView = new DataView(scratchBytes.buffer);
+
 /** Reports a read outside the buffer as {@link SyncReadableTap} does. */
 function throwOutOfBounds(offset: number, size: number, length: number): never {
   throw new ReadBufferError(
@@ -317,7 +326,25 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads a 32-bit little-endian floating point number. */
   readFloat(): number {
-    return this.#getDataView().getFloat32(this.#take(4), true);
+    // The other case is a method of its own to keep this small enough for V8 to
+    // inline, which matters far more in arrays of records.
+    return this.#buf.length < MIN_VIEWED_BYTES
+      ? this.#readSmallFloat()
+      : this.#getDataView().getFloat32(this.#take(4), true);
+  }
+
+  #readSmallFloat(): number {
+    this.#copyToScratch(4);
+    return scratchView.getFloat32(0, true);
+  }
+
+  /** Reads bytes to the start of the scratch array. */
+  #copyToScratch(size: number): void {
+    const buf = this.#buf;
+    const pos = this.#take(size);
+    for (let i = 0; i < size; i++) {
+      scratchBytes[i] = buf[pos + i]!;
+    }
   }
 
   /** Skips a 32-bit floating point value by advancing four bytes. */
@@ -327,7 +354,14 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads a 64-bit little-endian floating point number. */
   readDouble(): number {
-    return this.#getDataView().getFloat64(this.#take(8), true);
+    return this.#buf.length < MIN_VIEWED_BYTES
+      ? this.#readSmallDouble()
+      : this.#getDataView().getFloat64(this.#take(8), true);
+  }
+
+  #readSmallDouble(): number {
+    this.#copyToScratch(8);
+    return scratchView.getFloat64(0, true);
   }
 
   /** Skips a 64-bit floating point value by advancing eight bytes. */

@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -111,7 +112,16 @@ export class EnumType extends NamedType<string> {
     if (index === undefined) {
       throwInvalidError([], value, this);
     }
-    await tap.writeLong(BigInt(index));
+    await tap.writeInt(index);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: string,
+  ): void {
+    // This looks the value up, so it finds an invalid one by itself.
+    this.writeSyncUnchecked(tap, value);
   }
 
   /**
@@ -126,53 +136,45 @@ export class EnumType extends NamedType<string> {
     if (index === undefined) {
       throwInvalidError([], value, this);
     }
-    tap.writeLong(BigInt(index));
+    tap.writeInt(index);
   }
 
   /**
    * Skips the enum value in the tap.
    */
   public override async skip(tap: ReadableTapLike): Promise<void> {
-    await tap.skipLong();
+    await tap.skipInt();
   }
 
   /**
    * Advances the sync tap past a stored enum index.
    */
   public override skipSync(tap: SyncReadableTapLike): void {
-    tap.skipLong();
+    tap.skipInt();
   }
 
   /**
    * Reads the enum value from the tap.
    */
   public override async read(tap: ReadableTapLike): Promise<string> {
-    const rawIndex = await tap.readLong();
-    const index = Number(rawIndex);
-    if (
-      !Number.isSafeInteger(index) || index < 0 || index >= this.#symbols.length
-    ) {
-      throw new Error(
-        `Invalid enum index ${rawIndex.toString()} for ${this.getFullName()}`,
-      );
+    const index = await tap.readInt();
+    const symbol = this.#symbols[index];
+    if (symbol === undefined) {
+      throw new Error(`Invalid enum index ${index} for ${this.getFullName()}`);
     }
-    return this.#symbols[index];
+    return symbol;
   }
 
   /**
    * Reads an enum index synchronously and returns the matching symbol.
    */
   public override readSync(tap: SyncReadableTapLike): string {
-    const rawIndex = tap.readLong();
-    const index = Number(rawIndex);
-    if (
-      !Number.isSafeInteger(index) || index < 0 || index >= this.#symbols.length
-    ) {
-      throw new Error(
-        `Invalid enum index ${rawIndex.toString()} for ${this.getFullName()}`,
-      );
+    const index = tap.readInt();
+    const symbol = this.#symbols[index];
+    if (symbol === undefined) {
+      throw new Error(`Invalid enum index ${index} for ${this.getFullName()}`);
     }
-    return this.#symbols[index];
+    return symbol;
   }
 
   /** Clones a value into a string. */
@@ -234,7 +236,7 @@ export class EnumType extends NamedType<string> {
     tap1: ReadableTapLike,
     tap2: ReadableTapLike,
   ): Promise<number> {
-    return await tap1.matchLong(tap2);
+    return await tap1.matchInt(tap2);
   }
 
   /**
@@ -244,7 +246,7 @@ export class EnumType extends NamedType<string> {
     tap1: SyncReadableTapLike,
     tap2: SyncReadableTapLike,
   ): number {
-    return tap1.matchLong(tap2);
+    return tap1.matchInt(tap2);
   }
 
   /**
