@@ -8,7 +8,9 @@ import type { SchemaLike } from "../../src/type/create_type.ts";
 import avsc from "npm:avsc@5.7.9";
 import avrojs from "npm:avro-js@1.12.1";
 import { once } from "node:events";
-import type { Readable, Writable } from "node:stream";
+import { createWriteStream } from "node:fs";
+import type { Duplex, Readable } from "node:stream";
+import { finished } from "node:stream/promises";
 import type { BenchmarkLibrary } from "./library_targets.ts";
 type AvscEncoderSchema = Parameters<typeof avsc.createFileEncoder>[1];
 
@@ -158,7 +160,8 @@ const syncFileTargets: SyncFileTarget[] = [
     label: "avsc",
     writeRecords: (path, records) =>
       writeWithNodeEncoder(
-        avsc.createFileEncoder(path, BENCH_SCHEMA as AvscEncoderSchema),
+        new avsc.streams.BlockEncoder(BENCH_SCHEMA as AvscEncoderSchema),
+        path,
         records,
       ),
     iterateRecords: (path, onRecord) =>
@@ -169,7 +172,8 @@ const syncFileTargets: SyncFileTarget[] = [
     label: "avro-js",
     writeRecords: (path, records) =>
       writeWithNodeEncoder(
-        avrojs.createFileEncoder(path, BENCH_SCHEMA),
+        new avrojs.streams.BlockEncoder(BENCH_SCHEMA),
+        path,
         records,
       ),
     iterateRecords: (path, onRecord) =>
@@ -243,11 +247,15 @@ for (const target of syncFileTargets) {
         try {
           await target.writeRecords(filePath, records);
           let sum = 0;
+          let readCount = 0;
           await target.iterateRecords(filePath, (record) => {
             sum += Number((record as { value?: number }).value ?? 0);
+            readCount++;
           });
-          if (sum <= 0) {
-            throw new Error(`Invalid round-trip sum for ${target.label}`);
+          if (readCount !== count || sum <= 0) {
+            throw new Error(
+              `${target.label} read ${readCount} of ${count} records back`,
+            );
           }
         } finally {
           Deno.removeSync(filePath);
@@ -273,10 +281,18 @@ async function prepareSampleFiles(): Promise<void> {
   }
 }
 
+/**
+ * Does what `createFileEncoder` does, which gives no access to the file. Its
+ * encoder is finished before the file is written, so reading the file then can
+ * find only part of it, or nothing.
+ */
 async function writeWithNodeEncoder(
-  encoder: Writable,
+  encoder: Duplex,
+  path: string,
   records: BenchRecord[],
 ): Promise<void> {
+  const file = createWriteStream(path);
+  const written = finished(encoder.pipe(file));
   try {
     for (const record of records) {
       if (!encoder.write(formatRecordForNode(record))) {
@@ -286,7 +302,7 @@ async function writeWithNodeEncoder(
   } finally {
     encoder.end();
   }
-  await waitForFinish(encoder);
+  await written;
 }
 
 async function iterateNodeDecoder(
@@ -309,11 +325,4 @@ function formatRecordForNode(record: BenchRecord) {
     value: record.value,
     active: record.active,
   };
-}
-
-function waitForFinish(stream: Writable): Promise<void> {
-  return new Promise((resolve, reject) => {
-    stream.once("finish", resolve);
-    stream.once("error", reject);
-  });
 }

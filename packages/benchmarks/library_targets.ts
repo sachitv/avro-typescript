@@ -1,18 +1,10 @@
-import { createType, type Type } from "../../src/mod.ts";
+import { createType } from "../../src/mod.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
 import avsc from "npm:avsc@5.7.9";
 // The newest avro-js that loads: 1.12.2 needs underscore but no longer lists it as
 // a dependency. Its library code is the same as that of 1.12.1.
 import avrojs from "npm:avro-js@1.12.1";
 import { Buffer } from "node:buffer";
-import {
-  SyncReadableTap,
-  SyncWritableTap,
-} from "../../src/serialization/tap_sync.ts";
-import {
-  SyncInMemoryReadableBuffer,
-  SyncInMemoryWritableBuffer,
-} from "../../src/serialization/buffers/in_memory_buffer_sync.ts";
 
 /** Identifies which Avro library implementation to benchmark. */
 export type BenchmarkLibrary = "avro-typescript" | "avsc" | "avro-js";
@@ -64,8 +56,10 @@ export function createSerializationTargets<TRecord>(
       label: "avro-typescript",
       prepareInput: overrides?.["avro-typescript"]?.prepareInput ??
         ((record: TRecord) => record),
-      serialize: (record) => serializeViaTap(avroType, record),
-      deserialize: (payload) => deserializeViaTap(avroType, payload),
+      serialize: (record) => new Uint8Array(avroType.toSyncBuffer(record)),
+      deserialize: (payload) =>
+        // The payload has to have a buffer of its own, as `toSyncBuffer` gives.
+        avroType.fromSyncBuffer(payload.buffer as ArrayBuffer),
     },
     {
       id: "avsc",
@@ -73,7 +67,7 @@ export function createSerializationTargets<TRecord>(
       prepareInput: overrides?.avsc?.prepareInput ??
         ((record: TRecord) => record),
       serialize: (record) => normalizeToUint8Array(avscType.toBuffer(record)),
-      deserialize: (payload) => avscType.fromBuffer(Buffer.from(payload)),
+      deserialize: (payload) => avscType.fromBuffer(viewAsBuffer(payload)),
     },
     {
       id: "avro-js",
@@ -81,7 +75,7 @@ export function createSerializationTargets<TRecord>(
       prepareInput: overrides?.["avro-js"]?.prepareInput ??
         ((record: TRecord) => record),
       serialize: (record) => normalizeToUint8Array(avroJsType.toBuffer(record)),
-      deserialize: (payload) => avroJsType.fromBuffer(Buffer.from(payload)),
+      deserialize: (payload) => avroJsType.fromBuffer(viewAsBuffer(payload)),
     },
   ];
 }
@@ -93,21 +87,7 @@ function normalizeToUint8Array(buffer: Uint8Array | Buffer): Uint8Array {
   return buffer;
 }
 
-// We don't need too large buffers for benchmarking.
-const kBuffer = new ArrayBuffer(1024);
-function serializeViaTap<T>(type: Type<T>, value: T): Uint8Array {
-  const writable = new SyncInMemoryWritableBuffer(kBuffer);
-  const tap = new SyncWritableTap(writable);
-  type.writeSync(tap, value);
-  const length = tap.getPos();
-  const buffer = writable._testOnlyBuffer();
-  return new Uint8Array(buffer, 0, length);
-}
-
-function deserializeViaTap<T>(type: Type<T>, payload: Uint8Array): T {
-  const readable = new SyncInMemoryReadableBuffer(
-    payload.buffer as ArrayBuffer,
-  );
-  const tap = new SyncReadableTap(readable);
-  return type.readSync(tap);
+/** Does not copy, as `Buffer.from(payload)` would. */
+function viewAsBuffer(payload: Uint8Array): Buffer {
+  return Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
 }

@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "exports": "./mod.ts",
   "tasks": {
-    "bench": "deno bench --allow-read serialization_bench.ts && deno bench --allow-read schema_bench.ts && deno bench --allow-read --allow-write sync_file_bench.ts",
-    "bench:profile": "deno bench --allow-read --json | jq",
+    "bench": "deno bench --no-config --allow-read serialization_bench.ts && deno bench --no-config --allow-read schema_bench.ts && deno bench --no-config --allow-read --allow-write file_sync_bench.ts && deno bench --no-config --allow-read scenario_bench.ts",
+    "bench:profile": "deno bench --no-config --allow-read --json | jq",
     "bench:report": "deno run -A generate_report.ts",
     "bench:large-records": "deno bench --no-config --allow-read --allow-env=AVRO_LARGE_WORKLOAD deserialize_large_records_bench.ts",
     "bench:large-records:report": "deno run --allow-run=deno run_large_record_report.ts"

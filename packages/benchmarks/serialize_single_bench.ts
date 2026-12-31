@@ -585,7 +585,7 @@ function runFullComparisonBenchmark(config: BenchmarkConfig) {
  * Design principles:
  * - Arrays always have 10 elements (large, realistic workload)
  * - Ints use large values (stress varint encoding)
- * - Longs use true bigint values (> 2^31, cannot fit in int32)
+ * - Longs do not fit in an int32, but do in a number, as avsc and avro-js use
  * - Strings are realistic length (not too short)
  */
 const FIXTURES = {
@@ -593,7 +593,7 @@ const FIXTURES = {
   null: null,
   boolean: true,
   int: 1234567890, // Large int value
-  long: 9223372036854775807n, // Max int64 value (true bigint)
+  long: 9007199254740990n, // The largest that avsc and avro-js accept
   float: 3.14159,
   double: 2.718281828459045,
   bytes: new Uint8Array([
