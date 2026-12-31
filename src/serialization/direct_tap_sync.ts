@@ -54,6 +54,7 @@ function throwVarintFifthByte(): never {
  */
 const MIN_VIEWED_BYTES = 64;
 
+// Shared by all taps. No other code can run between filling and reading it.
 const scratchBytes = new Uint8Array(8);
 const scratchView = new DataView(scratchBytes.buffer);
 

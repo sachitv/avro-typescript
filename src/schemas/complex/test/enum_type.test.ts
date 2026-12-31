@@ -196,6 +196,37 @@ describe("EnumType", () => {
       await assertRejects(async () => await type.read(tap));
     });
 
+    it("reads the index as an int, which takes at most 5 bytes", async () => {
+      // 1 with extra zero bits, which no writer needs but a varint may have.
+      const padded = (length: number) => {
+        const bytes = new Uint8Array(length).fill(0x80);
+        bytes[0] = 0x82;
+        bytes[length - 1] = 0;
+        return bytes.buffer;
+      };
+      for (
+        const type of [
+          createEnum({ name: "E", symbols: ["A", "B"] }),
+          new IntType(),
+        ]
+      ) {
+        const expected = type instanceof IntType ? 1 : "B";
+        for (const length of [2, 5]) {
+          const buffer = padded(length);
+          assertEquals(await type.fromBuffer(buffer), expected);
+          assertEquals(type.fromSyncBuffer(buffer), expected);
+          assertEquals(type.readSync(new SyncReadableTap(buffer)), expected);
+        }
+        const buffer = padded(6);
+        await assertRejects(() => type.fromBuffer(buffer), RangeError);
+        assertThrows(() => type.fromSyncBuffer(buffer), RangeError);
+        assertThrows(
+          () => type.readSync(new SyncReadableTap(buffer)),
+          RangeError,
+        );
+      }
+    });
+
     it("throws when readSync encounters an invalid index", async () => {
       const type = createEnum({
         name: "Letter",
