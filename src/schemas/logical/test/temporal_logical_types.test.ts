@@ -281,6 +281,23 @@ describe("Temporal logical types", () => {
       assertEquals(decoded, value);
     });
 
+    it("round-trips the largest safe integers", async () => {
+      for (const value of [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]) {
+        assertEquals(await type.fromBuffer(await type.toBuffer(value)), value);
+        assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+      }
+    });
+
+    it("refuses numbers that it could not read back", async () => {
+      for (
+        const value of [2 ** 53, -(2 ** 53), 2 ** 62, 1e300, 1.5, NaN, Infinity]
+      ) {
+        assert(!type.isValid(value));
+        await assertRejects(() => type.toBuffer(value));
+        assertThrows(() => type.toSyncBuffer(value));
+      }
+    });
+
     it("can read from same logical type", () => {
       const sameType = new LocalTimestampMillisLogicalType(new LongType());
       // deno-lint-ignore no-explicit-any
