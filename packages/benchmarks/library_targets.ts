@@ -57,9 +57,14 @@ export function createSerializationTargets<TRecord>(
       prepareInput: overrides?.["avro-typescript"]?.prepareInput ??
         ((record: TRecord) => record),
       serialize: (record) => new Uint8Array(avroType.toSyncBuffer(record)),
-      deserialize: (payload) =>
-        // The payload has to have a buffer of its own, as `toSyncBuffer` gives.
-        avroType.fromSyncBuffer(payload.buffer as ArrayBuffer),
+      deserialize: (payload) => {
+        // `fromSyncBuffer` reads a whole ArrayBuffer. A copy here would count as
+        // time of the library, so a view of a larger buffer is a mistake.
+        if (payload.byteLength !== payload.buffer.byteLength) {
+          throw new Error("The payload needs a buffer of its own.");
+        }
+        return avroType.fromSyncBuffer(payload.buffer as ArrayBuffer);
+      },
     },
     {
       id: "avsc",

@@ -593,7 +593,9 @@ const FIXTURES = {
   null: null,
   boolean: true,
   int: 1234567890, // Large int value
-  long: 9007199254740990n, // The largest that avsc and avro-js accept
+  // The largest that avsc and avro-js write and read. Their limit is one below
+  // Number.MAX_SAFE_INTEGER; above it they throw.
+  long: 9007199254740990n,
   float: 3.14159,
   double: 2.718281828459045,
   bytes: new Uint8Array([

@@ -10,7 +10,7 @@ import avrojs from "npm:avro-js@1.12.1";
 import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import type { Duplex, Readable } from "node:stream";
-import { finished } from "node:stream/promises";
+import { pipeline } from "node:stream/promises";
 import type { BenchmarkLibrary } from "./library_targets.ts";
 type AvscEncoderSchema = Parameters<typeof avsc.createFileEncoder>[1];
 
@@ -236,6 +236,9 @@ for (const target of syncFileTargets) {
 
 for (const target of syncFileTargets) {
   for (const count of RECORD_COUNTS) {
+    // Exact, as doubles are not rounded and are added up in the same order.
+    const expectedSum = generateRecords(count)
+      .reduce((sum, { value }) => sum + value, 0);
     Deno.bench(
       `sync avro round trip (file, ${count} records) [${target.label}]`,
       async () => {
@@ -252,9 +255,10 @@ for (const target of syncFileTargets) {
             sum += Number((record as { value?: number }).value ?? 0);
             readCount++;
           });
-          if (readCount !== count || sum <= 0) {
+          if (readCount !== count || sum !== expectedSum) {
             throw new Error(
-              `${target.label} read ${readCount} of ${count} records back`,
+              `${target.label} read ${readCount} of ${count} records back, ` +
+                `with a sum of ${sum} and not ${expectedSum}`,
             );
           }
         } finally {
@@ -291,18 +295,21 @@ async function writeWithNodeEncoder(
   path: string,
   records: BenchRecord[],
 ): Promise<void> {
-  const file = createWriteStream(path);
-  const written = finished(encoder.pipe(file));
-  try {
+  const write = async () => {
     for (const record of records) {
       if (!encoder.write(formatRecordForNode(record))) {
         await once(encoder, "drain");
       }
     }
-  } finally {
     encoder.end();
-  }
-  await written;
+  };
+  await Promise.all([
+    pipeline(encoder, createWriteStream(path)),
+    write().catch((error) => {
+      encoder.destroy(error);
+      throw error;
+    }),
+  ]);
 }
 
 async function iterateNodeDecoder(

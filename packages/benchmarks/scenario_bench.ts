@@ -2,11 +2,13 @@
  * Benchmarks of common uses that the other files leave out: messages that arrive
  * as a Node.js `Buffer`, reading with a newer schema, and files with "deflate".
  *
- * Every case checks its own result once before it is timed, so that a library
- * which skips the work does not look fast.
+ * Every case is run once and its result checked before it is timed, so that a
+ * library which skips the work does not look fast. The timed runs are not checked,
+ * as that would add to their time.
  */
 import { assertEquals } from "jsr:@std/assert@^1.0.0";
 import { Buffer } from "node:buffer";
+import { once } from "node:events";
 import type { Duplex } from "node:stream";
 import avrojs from "npm:avro-js@1.12.1";
 import avsc from "npm:avsc@5.7.9";
@@ -24,15 +26,23 @@ import type { BenchmarkLibrary } from "./library_targets.ts";
 type AvscSchema = Parameters<typeof avsc.Type.forSchema>[0];
 type AvroJsSchema = Parameters<typeof avrojs.parse>[0];
 
-/** Runs `fn` for each library, after checking that it returns `expected`. */
+/**
+ * Registers each case, after checking that what it returns, or what `inspect`
+ * makes of that, is `expected`. `inspect` is not part of the time.
+ */
 async function benchmark<T>(
   scenario: string,
-  expected: T,
+  expected: unknown,
   cases: [BenchmarkLibrary, () => T | Promise<T>][],
+  inspect: (result: T) => unknown = (result) => result,
 ): Promise<void> {
   for (const [library, fn] of cases) {
     const result = fn();
-    assertEquals(await result, expected, `${scenario} (${library})`);
+    assertEquals(
+      await inspect(await result),
+      expected,
+      `${scenario} (${library})`,
+    );
     Deno.bench({
       name: `${scenario} (${library})`,
       group: scenario,
@@ -77,7 +87,8 @@ const MESSAGE_SCHEMA: SchemaLike = {
 
   await benchmark("read a message from a Buffer", id, [
     ["avro-typescript", () => {
-      // `fromSyncBuffer` needs an ArrayBuffer with just the message, so a copy.
+      // `fromSyncBuffer` needs an ArrayBuffer with just the message, so users
+      // have to make this copy, and it belongs in the time.
       const copy = new Uint8Array(frame.subarray(headerSize)).buffer;
       return (type.fromSyncBuffer(copy) as { id: number }).id;
     }],
@@ -186,9 +197,11 @@ const MESSAGE_SCHEMA: SchemaLike = {
   function writeSync(): Uint8Array[] {
     const chunks: Uint8Array[] = [];
     const writer = SyncAvroWriter.toStream({
-      writeBytes: (chunk) => void chunks.push(chunk.slice()),
+      writeBytes: (chunk) => void chunks.push(new Uint8Array(chunk)),
       writeBytesFrom: (chunk, offset, length) =>
-        void chunks.push(chunk.slice(offset, offset + length)),
+        void chunks.push(
+          new Uint8Array(chunk.subarray(offset, offset + length)),
+        ),
       close: () => {},
     }, { schema, codec: "deflate" });
     for (const line of lines) writer.append(line);
@@ -203,13 +216,13 @@ const MESSAGE_SCHEMA: SchemaLike = {
       encoder.once("end", resolve);
       encoder.once("error", reject);
     });
-    for (const line of lines) {
-      if (!encoder.write(line)) {
-        await new Promise((resolve) => encoder.once("drain", resolve));
+    const writeLines = async () => {
+      for (const line of lines) {
+        if (!encoder.write(line)) await once(encoder, "drain");
       }
-    }
-    encoder.end();
-    await ended;
+      encoder.end();
+    };
+    await Promise.all([ended, writeLines()]);
     return chunks;
   }
 
@@ -240,32 +253,22 @@ const MESSAGE_SCHEMA: SchemaLike = {
     ["avro-js", () => countWithNodeDecoder(new avrojs.streams.BlockDecoder())],
   ]);
 
-  const countWritten = async (chunks: Uint8Array[]) =>
-    await countRecords(
-      AvroReader.fromBuffer(new Uint8Array(Buffer.concat(chunks)))
-        .iterRecords(),
-    );
-  for (
-    const chunks of [
-      await write(),
-      writeSync(),
-      await writeWithNodeEncoder(newAvscEncoder()),
-      await writeWithNodeEncoder(newAvroJsEncoder()),
-    ]
-  ) {
-    assertEquals(await countWritten(chunks), count);
-  }
-  await benchmark(`write a "deflate" file, async`, true, [
-    ["avro-typescript", async () => (await write()).length > 0],
-    [
-      "avsc",
-      async () => (await writeWithNodeEncoder(newAvscEncoder())).length > 0,
-    ],
-    [
-      "avro-js",
-      async () => (await writeWithNodeEncoder(newAvroJsEncoder())).length > 0,
-    ],
-  ]);
+  const readBack = async (chunks: Uint8Array[]): Promise<unknown[]> => {
+    const file = new Uint8Array(Buffer.concat(chunks));
+    const records: unknown[] = [];
+    for await (const record of AvroReader.fromBuffer(file).iterRecords()) {
+      records.push(record);
+    }
+    return records;
+  };
+  // avro-typescript writes to a WritableStream, and the other libraries to a
+  // Node.js stream, as those are what each supports. That difference is part of
+  // the result.
+  await benchmark(`write a "deflate" file, async`, lines, [
+    ["avro-typescript", write],
+    ["avsc", () => writeWithNodeEncoder(newAvscEncoder())],
+    ["avro-js", () => writeWithNodeEncoder(newAvroJsEncoder())],
+  ], readBack);
 
   // The other libraries have no synchronous form of this.
   await benchmark(`read a "deflate" file, sync`, count, [
@@ -275,7 +278,7 @@ const MESSAGE_SCHEMA: SchemaLike = {
       return n;
     }],
   ]);
-  await benchmark(`write a "deflate" file, sync`, true, [
-    ["avro-typescript", () => writeSync().length > 0],
-  ]);
+  await benchmark(`write a "deflate" file, sync`, lines, [
+    ["avro-typescript", writeSync],
+  ], readBack);
 }
