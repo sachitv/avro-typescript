@@ -370,7 +370,8 @@ await writer.close();
 - `onBlock` can use the writer. Store the block first, as this can write further
   blocks. Records that it appends go into a later block. While the writer is
   closing, `append()` and `flushBlock()` are refused: `SyncAvroWriter` throws,
-  and with `AvroWriter` the promise that they return is rejected.
+  and with `AvroWriter` the promise that they return is rejected. Handle that
+  rejection, for example with `.catch()`: `close()` does not report it.
 
 ## Custom Readables and Writables
 
