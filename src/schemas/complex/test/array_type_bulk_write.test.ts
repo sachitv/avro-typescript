@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { SyncWritableTap } from "../../../serialization/tap_sync.ts";
 import { createType } from "../../../type/create_type.ts";
+import { ValidationError } from "../../error.ts";
 
 /** Writes an array with a tap that takes one item at a time. */
 function writeSeparately(items: string, value: unknown[]): Uint8Array {
@@ -37,10 +38,14 @@ describe("arrays that are written in bulk", () => {
 
     it(`report which ${items} is not valid`, () => {
       const type = createType({ type: "array", items });
-      for (const index of [0, 5, 2000]) {
+      for (const index of [0, 5, 1023, 1024, 1025, LENGTH - 1]) {
         const value = Array.from({ length: LENGTH }, (_, i) => item(i));
         value[index] = bad;
-        assertThrows(() => type.toSyncBuffer(value), Error, `path: ${index}`);
+        const error = assertThrows(
+          () => type.toSyncBuffer(value),
+          ValidationError,
+        );
+        assertEquals(error.message.split("path: ")[1], `${index}`);
       }
     });
   }
@@ -54,5 +59,45 @@ describe("arrays that are written in bulk", () => {
       new Uint8Array(type.toSyncBuffer(value)),
       new Uint8Array(type.toSyncBuffer([1, 2, 3])),
     );
+  });
+
+  it("write all other items after one that is not checked", () => {
+    const type = createType({ type: "array", items: "double" }, {
+      validate: false,
+    });
+    // Over the number of items that room is made for at once.
+    const value: unknown[] = Array.from({ length: LENGTH }, (_, i) => i);
+    const expected = writeSeparately("double", value);
+    for (const index of [0, 1, 1023, 1024, LENGTH - 1]) {
+      value[index] = `${index}`;
+    }
+    assertEquals(new Uint8Array(type.toSyncBuffer(value)), expected);
+  });
+
+  it("write other items as the type of one item does", () => {
+    const write = (items: string, value: unknown[]) => () =>
+      new Uint8Array(
+        createType({ type: "array", items }, { validate: false })
+          .toSyncBuffer(value),
+      );
+    assertEquals(
+      write("boolean", [true, 0, "a", null, false])(),
+      write("boolean", [true, false, true, false, false])(),
+    );
+    assertThrows(write("int", [1, 0.5]), RangeError);
+    assertThrows(write("int", [1, 2 ** 31]), RangeError);
+  });
+
+  it("do not read an item again when it is not valid", () => {
+    for (const [items, { item, bad }] of Object.entries(ITEMS)) {
+      const type = createType({ type: "array", items });
+      let reads = 0;
+      const value = [item(0)];
+      Object.defineProperty(value, 1, {
+        enumerable: true,
+        get: () => reads++ === 0 ? bad : item(1),
+      });
+      assertThrows(() => type.toSyncBuffer(value), Error, `type: ${items}`);
+    }
   });
 });

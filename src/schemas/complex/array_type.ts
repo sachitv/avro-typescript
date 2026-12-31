@@ -31,7 +31,7 @@ import { StringType } from "../primitive/string_type.ts";
 
 /**
  * Item types whose arrays a direct sync tap can fill in bulk. It can also write
- * most of them that way.
+ * them that way, except for longs and strings.
  */
 type BulkArrayKind = "int" | "long" | "float" | "double" | "boolean" | "string";
 
@@ -135,6 +135,10 @@ export interface ArrayTypeParams<T> {
 export class ArrayType<T = unknown> extends BaseType<T[]> {
   readonly #itemsType: Type<T>;
   #bulkKind: BulkArrayKind | null | undefined = undefined;
+  readonly #writeItemChecked = (tap: DirectSyncWritableTap, item: unknown) =>
+    this.#itemsType.writeSyncChecked(tap, item as T);
+  readonly #writeItemUnchecked = (tap: DirectSyncWritableTap, item: unknown) =>
+    this.#itemsType.writeSyncUnchecked(tap, item as T);
   #recordBlockReader: CompiledSyncRecordBlockReader | null | undefined =
     undefined;
   #emptyValues: number | undefined;
@@ -281,8 +285,10 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     if (count > 0) {
       tap.writeLength(count);
       const itemsType = this.#itemsType;
-      for (let i = this.#writeItems(tap, value); i < count; i++) {
-        itemsType.writeSyncChecked(tap, value[i]!);
+      if (!this.#writeItems(tap, value, this.#writeItemChecked)) {
+        for (let i = 0; i < count; i++) {
+          itemsType.writeSyncChecked(tap, value[i]!);
+        }
       }
     }
     tap.writeInt(0);
@@ -302,11 +308,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       } else {
         tap.writeLong(BigInt(value.length));
       }
-      const written = tap instanceof DirectSyncWritableTap
-        ? this.#writeItems(tap, value)
-        : 0;
-      if (written < value.length) {
-        for (const element of written > 0 ? value.slice(written) : value) {
+      if (
+        !(tap instanceof DirectSyncWritableTap) ||
+        !this.#writeItems(tap, value, this.#writeItemUnchecked)
+      ) {
+        for (const element of value) {
           this.#itemsType.writeSyncUnchecked(tap, element);
         }
       }
@@ -316,23 +322,31 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   }
 
   /**
-   * Writes the first items in one go, if they are of a type that allows it.
-   * @returns How many items were written. It is less than all of them if one is
-   * not valid. The items type has to deal with the others.
+   * Writes the items in one go, if they are of a type that allows it.
+   * @param writeOther Writes an item that is not of that type, or throws.
+   * @returns Whether it did.
    */
-  #writeItems(tap: DirectSyncWritableTap, items: T[]): number {
+  #writeItems(
+    tap: DirectSyncWritableTap,
+    items: T[],
+    writeOther: (tap: DirectSyncWritableTap, item: unknown) => void,
+  ): boolean {
     switch (this.#getBulkKind()) {
       case "int":
-        return tap.writeIntItems(items);
+        tap.writeIntItems(items, writeOther);
+        return true;
       case "float":
-        return tap.writeFloatItems(items);
+        tap.writeFloatItems(items, writeOther);
+        return true;
       case "double":
-        return tap.writeDoubleItems(items);
+        tap.writeDoubleItems(items, writeOther);
+        return true;
       case "boolean":
-        return tap.writeBooleanItems(items);
+        tap.writeBooleanItems(items, writeOther);
+        return true;
       default:
         // Strings and longs take most of their time to convert.
-        return 0;
+        return false;
     }
   }
 

@@ -25,6 +25,9 @@ const MAX_COPIED_STRING_LENGTH = 48;
  */
 const ITEMS_PER_RESERVE = 1024;
 
+/** Writes one array item that has another type than the array says. */
+export type WriteItem = (tap: DirectSyncWritableTap, item: unknown) => void;
+
 /** Longest byte array for which a loop beats `Uint8Array.set`. */
 const MAX_COPIED_BYTES = 32;
 
@@ -200,21 +203,28 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
   }
 
   // The methods below write the items of an array in one loop, which avoids a
-  // call for each. They stop at the first item that is not valid and return how
-  // many they wrote, so that the caller can deal with the rest one at a time.
+  // call for each. They give an item of another type to `writeOther`, and not
+  // its index, as an item with a getter can be something else the next time.
+  //
+  // What they accept and write has to stay the same as in `writeSyncChecked` of
+  // the item type and in the method above for one value. Calling that from the
+  // loop would undo the gain. `array_type_bulk_write.test.ts` compares them.
 
-  /** Writes items up to the first that is not an int. Returns their number. */
-  writeIntItems(items: readonly unknown[]): number {
+  /** Writes all items. Those that are not an int go to `writeOther`. */
+  writeIntItems(items: readonly unknown[], writeOther: WriteItem): void {
     const count = items.length;
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * MAX_INT_BYTES);
-      const bytes = this.#bytes;
+      let bytes = this.#bytes;
       for (; i < end; i++) {
         const value = items[i];
         if (typeof value !== "number" || (value | 0) !== value) {
           this.#length = pos;
-          return i;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * MAX_INT_BYTES);
+          bytes = this.#bytes;
+          continue;
         }
         let rest = ((value << 1) ^ (value >> 31)) >>> 0;
         while (rest > 0x7f) {
@@ -225,69 +235,74 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
       }
       this.#length = pos;
     }
-    return count;
   }
 
-  /** Writes items up to the first that is not a number. Returns their number. */
-  writeFloatItems(items: readonly unknown[]): number {
+  /** Writes all items. Those that are not a number go to `writeOther`. */
+  writeFloatItems(items: readonly unknown[], writeOther: WriteItem): void {
     const count = items.length;
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * 4);
-      const view = this.#view;
+      let view = this.#view;
       for (; i < end; i++) {
         const value = items[i];
         if (typeof value !== "number") {
           this.#length = pos;
-          return i;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * 4);
+          view = this.#view;
+          continue;
         }
         view.setFloat32(pos, value, true);
         pos += 4;
       }
       this.#length = pos;
     }
-    return count;
   }
 
-  /** Writes items up to the first that is not a number. Returns their number. */
-  writeDoubleItems(items: readonly unknown[]): number {
+  /** Writes all items. Those that are not a number go to `writeOther`. */
+  writeDoubleItems(items: readonly unknown[], writeOther: WriteItem): void {
     const count = items.length;
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * 8);
-      const view = this.#view;
+      let view = this.#view;
       for (; i < end; i++) {
         const value = items[i];
         if (typeof value !== "number") {
           this.#length = pos;
-          return i;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * 8);
+          view = this.#view;
+          continue;
         }
         view.setFloat64(pos, value, true);
         pos += 8;
       }
       this.#length = pos;
     }
-    return count;
   }
 
-  /** Writes items up to the first that is not a boolean. Returns their number. */
-  writeBooleanItems(items: readonly unknown[]): number {
+  /** Writes all items. Those that are not a boolean go to `writeOther`. */
+  writeBooleanItems(items: readonly unknown[], writeOther: WriteItem): void {
     const count = items.length;
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve(end - i);
-      const bytes = this.#bytes;
+      let bytes = this.#bytes;
       for (; i < end; i++) {
         const value = items[i];
         if (typeof value !== "boolean") {
           this.#length = pos;
-          return i;
+          writeOther(this, value);
+          pos = this.#reserve(end - i - 1);
+          bytes = this.#bytes;
+          continue;
         }
         bytes[pos++] = value ? 1 : 0;
       }
       this.#length = pos;
     }
-    return count;
   }
 
   /** Makes room for `size` more bytes and returns where they go. */
