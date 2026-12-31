@@ -50,6 +50,9 @@ await build({
     deno: "dev",
   },
   compilerOptions: {
+    // The first with private fields. For older ones, each use of `#field` is
+    // replaced with a lookup in a WeakMap, which makes the library much slower.
+    target: "ES2022",
     lib: ["ESNext", "DOM"],
   },
 });
