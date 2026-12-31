@@ -1,3 +1,4 @@
+import type { BlockInfo } from "./block_info.ts";
 import { createType, type SchemaLike } from "../type/create_type.ts";
 import type { Type } from "../schemas/type.ts";
 import type { IWritableBuffer } from "./buffers/buffer.ts";
@@ -55,6 +56,13 @@ export interface AvroWriterOptions {
    * Custom encoders for compression codecs not built into the library.
    */
   encoders?: EncoderRegistry;
+  /**
+   * Called after each block is written, in the order of the file, also for the
+   * blocks that `append()` and `close()` write. If it throws, the writer treats
+   * that as a failed write. It must not be async: the writer does not wait for a
+   * promise that it returns, and does not see its errors.
+   */
+  onBlock?: (block: BlockInfo) => void;
 }
 
 /**
@@ -69,6 +77,7 @@ export class AvroFileWriter {
   #blockSize: number;
   #syncMarker: Uint8Array;
   #metadata: Map<string, Uint8Array>;
+  #onBlock?: (block: BlockInfo) => void;
 
   /** The encoded records of the block being filled. */
   #block = new DirectSyncWritableTap();
@@ -104,6 +113,7 @@ export class AvroFileWriter {
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);
     this.#syncMarker = this.#initializeSyncMarker(options.syncMarker);
+    this.#onBlock = options.onBlock;
 
     this.#builtInEncoders = {
       "null": new NullEncoder(),
@@ -387,6 +397,10 @@ export class AvroFileWriter {
       data: await this.#encoder.encode(records),
       sync: this.#syncMarker,
     };
+    const offset = this.#tap.getPos();
     await BLOCK_TYPE.write(this.#tap, block);
+    // Without the writer as its `this`.
+    const onBlock = this.#onBlock;
+    onBlock?.({ offset, end: this.#tap.getPos(), count });
   }
 }

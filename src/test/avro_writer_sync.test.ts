@@ -1,6 +1,9 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { SyncAvroWriter } from "../avro_writer_sync.ts";
+import {
+  SyncAvroWriter,
+  type SyncAvroWriterInstance,
+} from "../avro_writer_sync.ts";
 import { SyncAvroReader } from "../avro_reader_sync.ts";
 import { SyncInMemoryWritableBuffer } from "../serialization/buffers/in_memory_buffer_sync.ts";
 import { SyncBytesChunkSink } from "../serialization/streams/bytes_chunk_sink_sync.ts";
@@ -104,5 +107,54 @@ describe("SyncAvroWriter", () => {
     const bytes = stream.toUint8Array();
     const records = readAllRecords(toArrayBuffer(bytes));
     assertEquals(records, SAMPLE_RECORDS);
+  });
+
+  for (const last of ["flushBlock", "close"] as const) {
+    it(`can be closed inside onBlock during ${last}()`, () => {
+      const stream = new TrackingChunkSink(8192);
+      const writer: SyncAvroWriterInstance = SyncAvroWriter.toStream(stream, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => writer.close(),
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer[last]();
+
+      assertEquals(stream.closeCount, 1);
+      assertEquals(
+        readAllRecords(toArrayBuffer(stream.toUint8Array())),
+        [SAMPLE_RECORDS[0]],
+      );
+    });
+  }
+
+  it("leaves the sink open when onBlock failed", () => {
+    const stream = new TrackingChunkSink(8192);
+    const writer = SyncAvroWriter.toStream(stream, {
+      schema: SIMPLE_SCHEMA,
+      onBlock: () => {
+        throw new Error("index is full");
+      },
+    });
+    writer.append(SAMPLE_RECORDS[0]);
+
+    assertThrows(() => writer.close(), Error, "index is full");
+    assertEquals(stream.closeCount, 0);
+  });
+
+  it("reports an error of onBlock again on close()", () => {
+    const writer: SyncAvroWriterInstance = SyncAvroWriter.toStream(
+      new TrackingChunkSink(8192),
+      {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          writer.close();
+          throw new Error("index is full");
+        },
+      },
+    );
+    writer.append(SAMPLE_RECORDS[0]);
+
+    assertThrows(() => writer.flushBlock(), Error, "index is full");
+    assertThrows(() => writer.close(), Error, "index is full");
   });
 });

@@ -1,6 +1,10 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { AvroWriter, type AvroWriterOptions } from "../avro_writer.ts";
+import {
+  AvroWriter,
+  type AvroWriterInstance,
+  type AvroWriterOptions,
+} from "../avro_writer.ts";
 import { AvroReader } from "../avro_reader.ts";
 import {
   InMemoryWritableBuffer,
@@ -105,6 +109,34 @@ describe("AvroWriter", () => {
       SAMPLE_RECORDS,
     );
   });
+
+  for (const last of ["flushBlock", "close"] as const) {
+    it(`can be closed inside onBlock during ${last}()`, async () => {
+      const chunks: Uint8Array[] = [];
+      const closings: Promise<void>[] = [];
+      const stream = new WritableStream<Uint8Array>({
+        write(chunk) {
+          chunks.push(chunk);
+        },
+      });
+      const writer: AvroWriterInstance = AvroWriter.toStream(stream, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          closings.push(writer.close());
+        },
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer[last]();
+      await Promise.all(closings);
+
+      assertEquals(closings.length, 1);
+      assertEquals(stream.locked, false);
+      assertEquals(
+        await readAllRecords(concatUint8Arrays(chunks).slice().buffer),
+        [SAMPLE_RECORDS[0]],
+      );
+    });
+  }
 
   it("leaves the WritableStream unlocked when the options are refused", () => {
     const stream = new WritableStream<Uint8Array>();

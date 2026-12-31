@@ -25,7 +25,6 @@ export interface SyncAvroWriterInstance {
 class SyncAvroWriterInstanceImpl implements SyncAvroWriterInstance {
   #writer: SyncAvroFileWriter;
   #closeHook?: () => void;
-  #closed = false;
 
   constructor(writer: SyncAvroFileWriter, closeHook?: () => void) {
     this.#writer = writer;
@@ -41,16 +40,12 @@ class SyncAvroWriterInstanceImpl implements SyncAvroWriterInstance {
   }
 
   public close(): void {
-    if (this.#closed) {
-      return;
-    }
-
+    // Does nothing the second time, or throws again if a write failed.
     this.#writer.close();
     if (this.#closeHook) {
       this.#closeHook();
       this.#closeHook = undefined;
     }
-    this.#closed = true;
   }
 }
 
@@ -70,7 +65,9 @@ export class SyncAvroWriter {
   }
 
   /**
-   * Creates a writer that pushes bytes to a synchronous stream sink.
+   * Creates a writer that pushes bytes to a synchronous stream sink. Closing
+   * the writer closes the sink, but not if a write or `onBlock` failed: closing
+   * it could make an incomplete file look complete. Close it yourself then.
    */
   public static toStream(
     stream: ISyncChunkSink,

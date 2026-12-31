@@ -62,6 +62,7 @@ export type {
   ParsedAvroHeader,
 } from "./serialization/avro_file_parser.ts";
 export type { AvroWriterOptions } from "./serialization/avro_file_writer.ts";
+export type { BlockInfo } from "./serialization/block_info.ts";
 export { AvroFileParser } from "./serialization/avro_file_parser.ts";
 export { AvroFileWriter } from "./serialization/avro_file_writer.ts";
 export type { SyncAvroFileParserOptions } from "./serialization/avro_file_parser_sync.ts";

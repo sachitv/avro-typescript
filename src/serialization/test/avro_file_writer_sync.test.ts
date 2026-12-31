@@ -9,6 +9,7 @@ import {
   type SyncAvroWriterOptions,
 } from "../avro_file_writer_sync.ts";
 import { SyncAvroFileParser } from "../avro_file_parser_sync.ts";
+import type { BlockInfo } from "../block_info.ts";
 import type { SyncAvroFileParserOptions } from "../avro_file_parser_sync.ts";
 import { SyncChunkSinkBuffer } from "../streams/chunk_sink_buffer_sync.ts";
 import { SyncBytesChunkSink } from "../streams/bytes_chunk_sink_sync.ts";
@@ -592,6 +593,178 @@ describe("SyncAvroFileWriter", () => {
         decoders: { "custom": { decode: (data) => data } },
       });
       assertEquals(records, [SAMPLE_RECORDS[0]]);
+    });
+  });
+
+  describe("onBlock", () => {
+    it("reports the block that flushBlock() writes", () => {
+      const blocks: BlockInfo[] = [];
+      const buffer = createWritableBuffer();
+      const writer = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => blocks.push(block),
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.append(SAMPLE_RECORDS[1]);
+      writer.flushBlock();
+
+      assertEquals(blocks.map((block) => block.count), [2]);
+      assertEquals(blocks[0].end, toBytes(buffer).byteLength);
+    });
+
+    it("reports the blocks that append() writes", () => {
+      const counts: number[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        onBlock: (block) => counts.push(block.count),
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.append(SAMPLE_RECORDS[1]);
+
+      assertEquals(counts, [1, 1]);
+    });
+
+    it("reports the block that close() writes", () => {
+      const counts: number[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => counts.push(block.count),
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      assertEquals(counts, [1]);
+    });
+
+    it("reports nothing when there are no records", () => {
+      const blocks: BlockInfo[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => blocks.push(block),
+      });
+      writer.flushBlock();
+      writer.close();
+
+      assertEquals(blocks, []);
+    });
+
+    it("starts after the header, and each block where the last one ended", () => {
+      const header = createWritableBuffer();
+      new SyncAvroFileWriter(header, { schema: SIMPLE_SCHEMA }).close();
+      const blocks: BlockInfo[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        onBlock: (block) => blocks.push(block),
+      });
+      for (const record of SAMPLE_RECORDS) {
+        writer.append(record);
+      }
+
+      assertEquals(
+        blocks.map((block) => block.offset),
+        [toBytes(header).byteLength, blocks[0].end, blocks[1].end],
+      );
+    });
+
+    it("is not called for a block that could not be written", () => {
+      const blocks: BlockInfo[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        codec: "failing",
+        encoders: {
+          failing: {
+            encode: () => {
+              throw new Error("encoder failed");
+            },
+          },
+        },
+        onBlock: (block) => blocks.push(block),
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+
+      assertThrows(() => writer.close(), Error, "encoder failed");
+      assertEquals(blocks, []);
+    });
+
+    it("stops the writer when it throws", () => {
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          throw new Error("index is full");
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+
+      assertThrows(() => writer.flushBlock(), Error, "index is full");
+      assertThrows(
+        () => writer.append(SAMPLE_RECORDS[1]),
+        Error,
+        "index is full",
+      );
+    });
+
+    it("can append a record", () => {
+      const buffer = createWritableBuffer();
+      let count = 0;
+      const writer: SyncAvroFileWriter = new SyncAvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          if (++count === 1) {
+            writer.append(SAMPLE_RECORDS[1]);
+          }
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.flushBlock();
+      writer.close();
+
+      assertEquals(collectRecords(buffer), SAMPLE_RECORDS.slice(0, 2));
+    });
+
+    it("is not called with the writer as its this", () => {
+      const values: unknown[] = [];
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: function (this: unknown) {
+          values.push(this);
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+      writer.close();
+
+      assertEquals(values, [undefined]);
+    });
+
+    it("cannot append a record that close() would lose", () => {
+      const writer: SyncAvroFileWriter = new SyncAvroFileWriter(
+        createWritableBuffer(),
+        {
+          schema: SIMPLE_SCHEMA,
+          onBlock: () => writer.append(SAMPLE_RECORDS[1]),
+        },
+      );
+      writer.append(SAMPLE_RECORDS[0]);
+
+      assertThrows(
+        () => writer.close(),
+        Error,
+        "Avro writer is already closed.",
+      );
+    });
+
+    it("stops close() again when it threw there before", () => {
+      const writer = new SyncAvroFileWriter(createWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          throw new Error("index is full");
+        },
+      });
+      writer.append(SAMPLE_RECORDS[0]);
+
+      assertThrows(() => writer.close(), Error, "index is full");
+      assertThrows(() => writer.close(), Error, "index is full");
     });
   });
 });

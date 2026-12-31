@@ -2,6 +2,7 @@ import { createType, type SchemaLike } from "../type/create_type.ts";
 import type { Type } from "../schemas/type.ts";
 import type { MetadataInit } from "./avro_file_writer.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "./avro_constants.ts";
+import type { BlockInfo } from "./block_info.ts";
 import type { ISyncWritable } from "./buffers/buffer_sync.ts";
 import type {
   SyncEncoder,
@@ -39,6 +40,12 @@ export interface SyncAvroWriterOptions {
    * "deflate" is used instead of the built-in one.
    */
   encoders?: SyncEncoderRegistry;
+  /**
+   * Called after each block is written, in the order of the file, also for the
+   * blocks that `append()` and `close()` write. If it throws, the writer treats
+   * that as a failed write.
+   */
+  onBlock?: (block: BlockInfo) => void;
 }
 
 /**
@@ -54,6 +61,7 @@ export class SyncAvroFileWriter {
   #blockSize: number;
   #syncMarker: Uint8Array;
   #metadata: Map<string, Uint8Array>;
+  #onBlock?: (block: BlockInfo) => void;
   /** The encoded records of the block being filled. */
   #block = new DirectSyncWritableTap();
   #blockCount = 0;
@@ -83,6 +91,7 @@ export class SyncAvroFileWriter {
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);
     this.#syncMarker = this.#initializeSyncMarker(options.syncMarker);
+    this.#onBlock = options.onBlock;
 
     this.#builtInEncoders = {
       "null": new NullEncoderSync(),
@@ -118,12 +127,15 @@ export class SyncAvroFileWriter {
    * Flushes any pending data and prevents further writes.
    */
   public close(): void {
-    if (this.#closed) {
+    if (this.#closed && !this.#failure) {
       return;
     }
 
-    this.flushBlock();
+    this.#ensureOpen();
+    // Before the last block is written: a record that `onBlock` appends then
+    // would not be written any more, so it must be refused.
     this.#closed = true;
+    this.#writePending();
   }
 
   /**
@@ -131,6 +143,10 @@ export class SyncAvroFileWriter {
    */
   public flushBlock(): void {
     this.#ensureOpen();
+    this.#writePending();
+  }
+
+  #writePending(): void {
     this.#ensureHeaderWritten();
 
     if (this.#blockCount === 0) {
@@ -152,7 +168,11 @@ export class SyncAvroFileWriter {
       data: this.#encoder.encode(records),
       sync: this.#syncMarker,
     };
+    const offset = this.#tap.getPos();
     BLOCK_TYPE.writeSync(this.#tap, block);
+    // Without the writer as its `this`.
+    const onBlock = this.#onBlock;
+    onBlock?.({ offset, end: this.#tap.getPos(), count });
   }
 
   /** Runs a write to the output, remembering its error if it fails. */
@@ -166,11 +186,11 @@ export class SyncAvroFileWriter {
   }
 
   #ensureOpen(): void {
-    if (this.#closed) {
-      throw new Error("Avro writer is already closed.");
-    }
     if (this.#failure) {
       throw this.#failure.error;
+    }
+    if (this.#closed) {
+      throw new Error("Avro writer is already closed.");
     }
     // A getter on the record could get here. Its record is only half written, so
     // the block must not be added to or flushed.
