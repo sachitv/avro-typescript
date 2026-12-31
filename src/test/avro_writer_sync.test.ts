@@ -127,6 +127,20 @@ describe("SyncAvroWriter", () => {
     });
   }
 
+  it("leaves the sink open when onBlock failed", () => {
+    const stream = new TrackingChunkSink(8192);
+    const writer = SyncAvroWriter.toStream(stream, {
+      schema: SIMPLE_SCHEMA,
+      onBlock: () => {
+        throw new Error("index is full");
+      },
+    });
+    writer.append(SAMPLE_RECORDS[0]);
+
+    assertThrows(() => writer.close(), Error, "index is full");
+    assertEquals(stream.closeCount, 0);
+  });
+
   it("reports an error of onBlock again on close()", () => {
     const writer: SyncAvroWriterInstance = SyncAvroWriter.toStream(
       new TrackingChunkSink(8192),

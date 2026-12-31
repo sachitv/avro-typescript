@@ -299,6 +299,10 @@ on after an error: its `next()` throws the same error each time.
   `WritableStream<Uint8Array>`. `close()` closes the stream, or aborts it if not
   everything was written.
 
+`SyncAvroWriter` has the same methods. Its `toStream` takes an `ISyncChunkSink`,
+which cannot be aborted: if a write failed, `close()` throws and leaves the sink
+open, so close it yourself.
+
 Writer options (`AvroWriterOptions`) allow you to provide:
 
 - `schema`: the writer schema.
@@ -359,7 +363,7 @@ await writer.close();
 - `offset` and `end` are positions in bytes from the start of the Avro file. The
   `offset` of the first block is the size of the header.
 - It is also called for the blocks that `append()` and `close()` write. With
-  `AvroWriter`, it has been called once the promise of the call resolves.
+  `AvroWriter`, it has been called by the time the promise of the call resolves.
 - If `onBlock` throws, the writer treats that as a failed write and refuses to
   continue. It must not be an async function: `AvroWriter` does not wait for it,
   and does not see its errors.

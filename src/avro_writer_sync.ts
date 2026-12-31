@@ -65,7 +65,9 @@ export class SyncAvroWriter {
   }
 
   /**
-   * Creates a writer that pushes bytes to a synchronous stream sink.
+   * Creates a writer that pushes bytes to a synchronous stream sink. Closing
+   * the writer closes the sink, but not if a write or `onBlock` failed: closing
+   * it could make an incomplete file look complete. Close it yourself then.
    */
   public static toStream(
     stream: ISyncChunkSink,
