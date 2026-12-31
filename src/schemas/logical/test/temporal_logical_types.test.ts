@@ -293,8 +293,8 @@ describe("Temporal logical types", () => {
         const value of [2 ** 53, -(2 ** 53), 2 ** 62, 1e300, 1.5, NaN, Infinity]
       ) {
         assert(!type.isValid(value));
-        await assertRejects(() => type.toBuffer(value));
-        assertThrows(() => type.toSyncBuffer(value));
+        await assertRejects(() => type.toBuffer(value), ValidationError);
+        assertThrows(() => type.toSyncBuffer(value), ValidationError);
       }
     });
 
