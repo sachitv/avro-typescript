@@ -67,6 +67,24 @@ describe("Type.fromBytes", () => {
     }
   });
 
+  it("refuses other typed arrays and buffers", () => {
+    const type = createType("int");
+    for (
+      const value of [
+        new Uint16Array([2]),
+        new Uint8ClampedArray([2]),
+        new ArrayBuffer(1),
+        [2],
+      ]
+    ) {
+      assertThrows(
+        () => type.fromBytes(value as unknown as Uint8Array),
+        TypeError,
+        "must be a Uint8Array",
+      );
+    }
+  });
+
   it("throws when bytes are missing or left over", () => {
     const type = createType(RECORD);
     const bytes = new Uint8Array(type.toSyncBuffer(VALUE));

@@ -6,6 +6,7 @@ import type {
 } from "../serialization/tap_sync.ts";
 import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
+import { isUint8Array } from "../serialization/internal/is_uint8_array.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError, ValidationError } from "./error.ts";
@@ -266,6 +267,7 @@ export abstract class Type<T = unknown> {
    * @returns How many bytes were written.
    * @throws RangeError when the value does not fit, or `offset` is not a
    * position in `target`.
+   * @throws ValidationError when the value is not valid for the schema.
    */
   public encodeInto(value: T, target: Uint8Array, offset = 0): number {
     if (!Number.isInteger(offset) || offset < 0 || offset > target.length) {
@@ -323,13 +325,13 @@ export abstract class Type<T = unknown> {
    * values, as a wrong count could otherwise use up all memory.
    * @param bytes The bytes of exactly one value.
    * @returns The deserialized value.
-   * @throws Error when bytes are left over after the value.
+   * @throws Error when bytes are missing, or left over after the value.
+   * @throws TypeError when `bytes` is not a `Uint8Array`.
    */
   public fromBytes(bytes: Uint8Array): T {
-    // Views of a Node.js Buffer are Buffers, whose `slice()` does not copy.
-    const plain = bytes.constructor === Uint8Array
-      ? bytes
-      : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+    // For a Node.js Buffer, values would be Buffers too. Callers may copy a value
+    // with `slice()`, which does not copy a Buffer.
+    const plain = bytes.constructor === Uint8Array ? bytes : asPlainView(bytes);
     const tap = new DirectSyncReadableTap(plain);
     const value = this.readSync(tap);
     if (tap.pos !== bytes.length) {
@@ -482,4 +484,13 @@ function checkOverridesInPairs(prototype: object): void {
     }
   }
   checkedPrototypes.add(prototype);
+}
+
+/** Returns a view of the same bytes that is not of a subclass. */
+function asPlainView(bytes: Uint8Array): Uint8Array {
+  // Other typed arrays have a length that is not in bytes.
+  if (!isUint8Array(bytes)) {
+    throw new TypeError("The bytes to read must be a Uint8Array");
+  }
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
 }
