@@ -25,7 +25,6 @@ export interface SyncAvroWriterInstance {
 class SyncAvroWriterInstanceImpl implements SyncAvroWriterInstance {
   #writer: SyncAvroFileWriter;
   #closeHook?: () => void;
-  #closed = false;
 
   constructor(writer: SyncAvroFileWriter, closeHook?: () => void) {
     this.#writer = writer;
@@ -41,16 +40,12 @@ class SyncAvroWriterInstanceImpl implements SyncAvroWriterInstance {
   }
 
   public close(): void {
-    if (this.#closed) {
-      return;
-    }
-
+    // Does nothing the second time, or throws again if a write failed.
     this.#writer.close();
     if (this.#closeHook) {
       this.#closeHook();
       this.#closeHook = undefined;
     }
-    this.#closed = true;
   }
 }
 

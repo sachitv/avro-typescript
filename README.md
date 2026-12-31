@@ -314,6 +314,8 @@ Writer options (`AvroWriterOptions`) allow you to provide:
   Keys that start with `avro.` are reserved by the Avro specification, and the
   writer refuses them.
 - `blockSize`, `syncInterval`: tune when blocks flush.
+- `onBlock`: called after each block is written, see
+  [Finding blocks again](#finding-blocks-again).
 
 ```typescript
 import { AvroWriter } from "jsr:@sachitv/avro-typescript";
@@ -331,6 +333,40 @@ await writer.append(record);
 await writer.flushBlock();
 await writer.close();
 ```
+
+### Finding blocks again
+
+`onBlock` tells you where each block is in the file, so that you can keep an
+index and later read only the blocks you need. `AvroWriter` and `SyncAvroWriter`
+both have it:
+
+```typescript
+import { AvroWriter, type BlockInfo } from "jsr:@sachitv/avro-typescript";
+
+const stream = new WritableStream();
+const blocks: BlockInfo[] = [];
+const writer = AvroWriter.toStream(stream, {
+  schema: "string",
+  onBlock: (block) => blocks.push(block),
+});
+await writer.append("first");
+await writer.flushBlock();
+await writer.append("second");
+await writer.close();
+// blocks[1] is { offset, end, count: 1 }, and holds "second".
+```
+
+- `offset` and `end` are positions in bytes from the start of the Avro file. The
+  `offset` of the first block is the size of the header.
+- It is also called for the blocks that `append()` and `close()` write. With
+  `AvroWriter`, it has been called once the promise of the call resolves.
+- If `onBlock` throws, the writer treats that as a failed write and refuses to
+  continue. It must not be an async function: `AvroWriter` does not wait for it,
+  and does not see its errors.
+- `onBlock` can use the writer. Store the block first, as this can write further
+  blocks. Records that it appends go into a later block. While the writer is
+  closing, `append()` and `flushBlock()` are refused: `SyncAvroWriter` throws,
+  and with `AvroWriter` the promise that they return is rejected.
 
 ## Custom Readables and Writables
 

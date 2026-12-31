@@ -4,6 +4,7 @@ import { spy } from "@std/testing/mock";
 import { DirectSyncWritableTap } from "../direct_writable_tap_sync.ts";
 import type { IWritableBuffer } from "../buffers/buffer.ts";
 import { AvroFileParser } from "../avro_file_parser.ts";
+import type { BlockInfo } from "../block_info.ts";
 import { AvroFileWriter, type AvroWriterOptions } from "../avro_file_writer.ts";
 import {
   decode as decodeString,
@@ -678,6 +679,195 @@ describe("AvroFileWriter", () => {
       const parser = createParser(buffer);
       const header = await parser.getHeader();
       assertEquals(header.sync, customSyncMarker);
+    });
+  });
+
+  describe("onBlock", () => {
+    it("reports the block that flushBlock() writes", async () => {
+      const blocks: BlockInfo[] = [];
+      const buffer = new CollectingWritableBuffer();
+      const writer = new AvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => blocks.push(block),
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.append(SAMPLE_RECORDS[1]);
+      await writer.flushBlock();
+
+      assertEquals(blocks.map((block) => block.count), [2]);
+      assertEquals(blocks[0].end, buffer.toArrayBuffer().byteLength);
+    });
+
+    it("reports the blocks that append() writes", async () => {
+      const counts: number[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        onBlock: (block) => counts.push(block.count),
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.append(SAMPLE_RECORDS[1]);
+
+      assertEquals(counts, [1, 1]);
+    });
+
+    it("reports the block that close() writes", async () => {
+      const counts: number[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => counts.push(block.count),
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.close();
+
+      assertEquals(counts, [1]);
+    });
+
+    it("reports nothing when there are no records", async () => {
+      const blocks: BlockInfo[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: (block) => blocks.push(block),
+      });
+      await writer.flushBlock();
+      await writer.close();
+
+      assertEquals(blocks, []);
+    });
+
+    it("starts after the header, and each block where the last one ended", async () => {
+      const header = new CollectingWritableBuffer();
+      await new AvroFileWriter(header, { schema: SIMPLE_SCHEMA }).close();
+      const blocks: BlockInfo[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        onBlock: (block) => blocks.push(block),
+      });
+      for (const record of SAMPLE_RECORDS) {
+        await writer.append(record);
+      }
+
+      assertEquals(
+        blocks.map((block) => block.offset),
+        [header.toArrayBuffer().byteLength, blocks[0].end, blocks[1].end],
+      );
+    });
+
+    it("is not called for a block that could not be written", async () => {
+      const blocks: BlockInfo[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        codec: "failing",
+        encoders: {
+          failing: {
+            encode: () => {
+              throw new Error("encoder failed");
+            },
+          },
+        },
+        onBlock: (block) => blocks.push(block),
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      await assertRejects(() => writer.close(), Error, "encoder failed");
+      assertEquals(blocks, []);
+    });
+
+    it("stops the writer when it throws", async () => {
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          throw new Error("index is full");
+        },
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+
+      await assertRejects(() => writer.flushBlock(), Error, "index is full");
+      await assertRejects(
+        () => writer.append(SAMPLE_RECORDS[1]),
+        Error,
+        "index is full",
+      );
+    });
+
+    it("can append a record", async () => {
+      const buffer = new CollectingWritableBuffer();
+      let count = 0;
+      let appended: Promise<void> | undefined;
+      const writer: AvroFileWriter = new AvroFileWriter(buffer, {
+        schema: SIMPLE_SCHEMA,
+        onBlock: () => {
+          if (++count === 1) {
+            appended = writer.append(SAMPLE_RECORDS[1]);
+          }
+        },
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.flushBlock();
+      await appended;
+      await writer.close();
+
+      assertEquals(
+        await collectRecords(createParser(buffer)),
+        SAMPLE_RECORDS.slice(0, 2),
+      );
+    });
+
+    it("is not called with the writer as its this", async () => {
+      const values: unknown[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        onBlock: function (this: unknown) {
+          values.push(this);
+        },
+      });
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.close();
+
+      assertEquals(values, [undefined]);
+    });
+
+    it("cannot append a record that close() would lose", async () => {
+      let refused: Promise<unknown> | undefined;
+      const writer: AvroFileWriter = new AvroFileWriter(
+        new CollectingWritableBuffer(),
+        {
+          schema: SIMPLE_SCHEMA,
+          onBlock: () => {
+            refused = assertRejects(
+              () => writer.append(SAMPLE_RECORDS[1]),
+              Error,
+              "Avro writer is already closed.",
+            );
+          },
+        },
+      );
+      await writer.append(SAMPLE_RECORDS[0]);
+      await writer.close();
+
+      assert(refused);
+      await refused;
+    });
+
+    it("reports blocks in file order when calls overlap", async () => {
+      const blocks: BlockInfo[] = [];
+      const writer = new AvroFileWriter(new CollectingWritableBuffer(), {
+        schema: SIMPLE_SCHEMA,
+        blockSize: 1,
+        codec: "deflate",
+        onBlock: (block) => blocks.push(block),
+      });
+      await Promise.all([
+        ...SAMPLE_RECORDS.map((record) => writer.append(record)),
+        writer.close(),
+      ]);
+
+      assertEquals(
+        blocks.slice(1).map((block) => block.offset),
+        blocks.slice(0, -1).map((block) => block.end),
+      );
+      assertEquals(blocks.length, 3);
     });
   });
 });
