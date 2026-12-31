@@ -56,3 +56,18 @@ await build({
     lib: ["ESNext", "DOM"],
   },
 });
+
+// Fails the build, and so the release, if the target above does not work.
+for await (const path of walkFiles("./npm/esm")) {
+  if ((await Deno.readTextFile(path)).includes("__classPrivateField")) {
+    throw new Error(`${path} has private fields that were compiled away`);
+  }
+}
+
+async function* walkFiles(folder: string): AsyncGenerator<string> {
+  for await (const entry of Deno.readDir(folder)) {
+    const path = `${folder}/${entry.name}`;
+    if (entry.isDirectory) yield* walkFiles(path);
+    else yield path;
+  }
+}

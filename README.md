@@ -40,6 +40,9 @@ deno add jsr:@sachitv/avro-typescript
 npx jsr add @sachitv/avro-typescript
 ```
 
+The npm package needs Node.js 22 or later. In browsers, it needs one that
+supports ES2022. For older ones, let your bundler compile it.
+
 ### Bun
 
 ```sh
