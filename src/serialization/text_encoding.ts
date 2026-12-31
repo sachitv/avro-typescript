@@ -108,7 +108,8 @@ export type Utf8Slice = (
  * the same strings as `TextDecoder`, also for invalid UTF-8.
  *
  * It is looked up, as importing `node:buffer` would break browsers, and taken
- * from the runtime itself, so that a polyfill is not used.
+ * from the runtime itself, so that a polyfill is not used. As it is not
+ * documented, it is tried once on a sample, and not used if the result is wrong.
  */
 export function lookUpUtf8Slice(): Utf8Slice | undefined {
   const { process } = globalThis as {
@@ -118,7 +119,22 @@ export function lookUpUtf8Slice(): Utf8Slice | undefined {
     | { Buffer?: { prototype: { utf8Slice?: unknown } } }
     | undefined;
   const utf8Slice = module?.Buffer?.prototype.utf8Slice;
-  return typeof utf8Slice === "function" ? utf8Slice as Utf8Slice : undefined;
+  return typeof utf8Slice === "function" && canDecode(utf8Slice as Utf8Slice)
+    ? utf8Slice as Utf8Slice
+    : undefined;
+}
+
+/** Tries a decoder on part of a plain array: text, a U+FEFF and invalid bytes. */
+function canDecode(utf8Slice: Utf8Slice): boolean {
+  const bytes = encode("-\ufeffaé€🚀-\u0000--");
+  bytes[bytes.length - 2] = 0xff;
+  const end = bytes.length - 1;
+  try {
+    return utf8Slice.call(bytes, 1, end) ===
+      decoder.decode(bytes.subarray(1, end));
+  } catch {
+    return false;
+  }
 }
 
 let knownUtf8Slice: Utf8Slice | undefined;
@@ -139,7 +155,8 @@ function getUtf8Slice(): Utf8Slice | undefined {
 /**
  * Longest strings for which other code beats `utf8Slice`: the ASCII fast path up
  * to the first, and `TextDecoder` up to the second (measured 2026-12-31 on Node
- * 24, Deno 2.9.10 and Bun 1.4).
+ * 24, Deno 2.9.10 and Bun 1.4). Without `utf8Slice`, the ASCII fast path goes up
+ * to `FROM_CHAR_CODE_THRESHOLD`, and `TextDecoder` has no limit.
  */
 const MAX_ASCII_BYTES_BEFORE_UTF8_SLICE = 24;
 const MAX_BYTES_BEFORE_UTF8_SLICE = 16;

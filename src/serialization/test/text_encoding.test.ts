@@ -155,6 +155,24 @@ describe("text encoding helpers", () => {
         expect(lookUpUtf8Slice()).toBe(undefined);
       }
     });
+
+    it("finds nothing when utf8Slice does something else", () => {
+      const dropsMark = new TextDecoder();
+      for (
+        const utf8Slice of [
+          () => "",
+          () => {
+            throw new TypeError("argument must be a buffer");
+          },
+          function (this: Uint8Array, start: number, end: number) {
+            return dropsMark.decode(this.subarray(start, end));
+          },
+        ]
+      ) {
+        using _ = returning({ Buffer: { prototype: { utf8Slice } } });
+        expect(lookUpUtf8Slice()).toBe(undefined);
+      }
+    });
   });
 
   for (
