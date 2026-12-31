@@ -138,18 +138,20 @@ export class AvroFileWriter {
    * Calls may overlap: records are written in the order of the calls. Awaiting
    * each call keeps blocks from piling up in memory when the output is slow.
    */
-  public async append(record: unknown): Promise<void> {
-    this.#ensureOpen();
-
-    // Encoded before anything is awaited. Otherwise a call made in the meantime
-    // could overtake this one, or the caller could change the record.
-    this.#writeToBlock(record);
-
-    if (this.#block.length >= this.#blockSize) {
-      await this.#writePending();
-    } else {
-      await this.#startOutput();
+  public append(record: unknown): Promise<void> {
+    // Not an async method, which would make more promises for each record. Most
+    // calls return the one for the output so far, which has usually settled.
+    try {
+      this.#ensureOpen();
+      // Encoded at once. Otherwise a call made in the meantime could overtake
+      // this one, or the caller could change the record.
+      this.#writeToBlock(record);
+    } catch (error) {
+      return Promise.reject(error);
     }
+    return this.#block.length >= this.#blockSize
+      ? this.#writePending()
+      : this.#startOutput();
   }
 
   /**

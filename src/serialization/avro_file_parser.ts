@@ -1,17 +1,12 @@
 import type { Resolver } from "../schemas/resolver.ts";
 import type { Type } from "../schemas/type.ts";
-import { DirectSyncReadableTap } from "./direct_tap_sync.ts";
 import type { Decoder, DecoderRegistry } from "./decoders/decoder.ts";
 import { DeflateDecoder } from "./decoders/deflate_decoder.ts";
 import { NullDecoder } from "./decoders/null_decoder.ts";
 import { IsolatedDecoder } from "./decoders/isolated_decoder.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "./avro_constants.ts";
 import { assertNoBuiltInOverride, selectDecoder } from "./container/codec.ts";
-import {
-  InvalidBlockError,
-  SyncMismatchError,
-  TruncatedFileError,
-} from "./container/errors.ts";
+import { SyncMismatchError, TruncatedFileError } from "./container/errors.ts";
 import { matchesSync, SYNC_SIZE } from "./container/internal/sync_marker.ts";
 import {
   assertBlockWithinLimit,
@@ -28,6 +23,8 @@ import {
 import { HeaderParser } from "./container/parse_header.ts";
 import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
+import { type Block, BlockIterator } from "./internal/block_iterator.ts";
+import { RecordBlock, type RecordReading } from "./internal/record_block.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ILockableChunkSource } from "./streams/streams.ts";
 
@@ -53,6 +50,9 @@ export interface AvroHeader {
 
 /** The cached header, with the decoder its codec selects. */
 type AvroHeaderWithDecoder = AvroHeader & { decoder: Decoder };
+
+/** What reads the blocks of a file. */
+type BlockDecoding = { sync: Uint8Array; decoder: Decoder };
 
 /**
  * Public interface for parsed Avro file header with proper typing.
@@ -164,34 +164,45 @@ export class AvroFileParser {
    * @returns AsyncIterableIterator that yields each record.
    * @throws AvroContainerError if the file is corrupted or ends early.
    */
-  public async *iterRecords(): AsyncIterableIterator<unknown> {
-    const { schemaType, sync, decoder } = await this.#readHeader();
+  public iterRecords(): AsyncIterableIterator<unknown> {
+    return new BlockIterator(this.#createBlockReader(), false);
+  }
+
+  /**
+   * Like `iterRecords`, except that once the iterator has thrown, it throws the
+   * same error each time. If it were done instead, a caller that tries again
+   * after an error would see a normal end of file, and miss the other records.
+   * @internal Used by the readers, which always return the same iterator.
+   */
+  public iterRecordsRepeatingErrors(): AsyncIterableIterator<unknown> {
+    return new BlockIterator(this.#createBlockReader(), true);
+  }
+
+  /** Returns a function that reads the next block, and the header first. */
+  #createBlockReader(): () => Promise<Block | undefined> {
     const reader = this.#reader;
-    // First, so that a closed parser does not report a reader schema problem.
-    reader.assertNotReleased();
-    const resolver = this.#getResolver(schemaType);
-
-    while (await reader.ensure(1)) {
-      const { offset, count, data } = await this.#readBlock(sync, decoder);
-      // The whole block is in memory, so decode it synchronously; awaiting
-      // per byte here would only add microtask overhead.
-      const recordTap = new DirectSyncReadableTap(data);
-
-      for (let i = 0; i < count; i++) {
+    let opened: RecordReading & BlockDecoding | undefined;
+    return async () => {
+      if (!opened) {
+        const { schemaType, sync, decoder } = await this.#readHeader();
+        // First, so that a closed parser does not report a reader schema problem.
         reader.assertNotReleased();
-        recordTap.limitItems(this.#maxItemsPerRecord);
-        yield resolver
-          ? resolver.readSync(recordTap)
-          : schemaType.readSync(recordTap);
+        opened = {
+          sync,
+          decoder,
+          records: this.#getResolver(schemaType) ?? schemaType,
+          maxItemsPerRecord: this.#maxItemsPerRecord,
+          assertNotReleased: () => reader.assertNotReleased(),
+        };
       }
-      reader.assertNotReleased();
-      if (recordTap.canReadMore()) {
-        throw new InvalidBlockError(
-          offset,
-          `data left over after its ${count} records`,
-        );
+      if (!(await reader.ensure(1))) {
+        return undefined;
       }
-    }
+      const { sync, decoder } = opened;
+      // The whole block is in memory, so its records are decoded synchronously;
+      // awaiting per byte would only add microtask overhead.
+      return new RecordBlock(opened, await this.#readBlock(sync, decoder));
+    };
   }
 
   /**

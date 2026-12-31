@@ -95,49 +95,11 @@ function takeCloseHook(
 }
 
 /**
- * Iterates over records, and once that fails, throws the same error each time.
- *
- * The parser produces records with an async generator. In JavaScript, a generator
- * that throws is finished: every later `next()` returns `{ done: true }`. As
- * `iterRecords()` always returns the same iterator, a caller that tries again
- * after an error would see a normal end of file, and miss the remaining records.
- */
-class RecordIterator implements AsyncIterableIterator<unknown> {
-  #records: AsyncIterableIterator<unknown>;
-  #failure: { error: unknown } | undefined;
-
-  constructor(records: AsyncIterableIterator<unknown>) {
-    this.#records = records;
-  }
-
-  async next(): Promise<IteratorResult<unknown>> {
-    try {
-      const result = await this.#records.next();
-      // Checked after reading, as an earlier call may have failed meanwhile.
-      if (!this.#failure) {
-        return result;
-      }
-    } catch (error) {
-      this.#failure = { error };
-    }
-    throw this.#failure.error;
-  }
-
-  return(): Promise<IteratorResult<unknown>> {
-    return this.#records.return!();
-  }
-
-  [Symbol.asyncIterator](): this {
-    return this;
-  }
-}
-
-/**
  * Internal implementation of AvroReaderInstance that wraps AvroFileParser.
  */
 class AvroReaderInstanceImpl implements AvroReaderInstance {
   #parser: AvroFileParser;
-  #recordIterator: RecordIterator;
+  #recordIterator: AsyncIterableIterator<unknown>;
   #closeHook: CloseHook | undefined;
   #release: (() => Promise<void>) | undefined;
   #closing: Promise<void> | undefined;
@@ -154,7 +116,7 @@ class AvroReaderInstanceImpl implements AvroReaderInstance {
     release?: () => Promise<void>,
   ) {
     this.#parser = parser;
-    this.#recordIterator = new RecordIterator(parser.iterRecords());
+    this.#recordIterator = parser.iterRecordsRepeatingErrors();
     this.#closeHook = closeHook;
     this.#release = release;
   }
