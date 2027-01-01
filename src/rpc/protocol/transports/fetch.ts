@@ -1,10 +1,18 @@
+import { concatUint8Arrays } from "../../../internal/collections/array_utils.ts";
 import type {
   FetchTransportOptions,
   StatelessTransportFactory,
 } from "./transport_helpers.ts";
 
+/** The content type of requests and responses. */
+export const AVRO_CONTENT_TYPE = "avro/binary";
+
 /**
  * Creates a stateless transport factory using the Fetch API.
+ *
+ * The request is sent when the writable side is closed, and the response can be
+ * read when all of it has arrived. Closing fails if there is no response, or one
+ * with a status that is not OK. An Avro server uses that status for errors too.
  *
  * @param endpoint The URL to send requests to.
  * @param options Configuration options for the fetch transport.
@@ -15,25 +23,61 @@ export function createFetchTransport(
   options: FetchTransportOptions = {},
 ): StatelessTransportFactory {
   const url = typeof endpoint === "string" ? endpoint : endpoint.toString();
-  return async () => {
-    const stream = new TransformStream<Uint8Array>();
+
+  async function exchange(request: Uint8Array): Promise<Uint8Array> {
     const fetchFn = options.fetch ?? fetch;
     const init: RequestInit = { ...(options.init ?? {}) };
     const headers = new Headers(init.headers ?? options.headers);
     if (!headers.has("content-type")) {
-      headers.set("content-type", "avro/binary");
+      headers.set("content-type", AVRO_CONTENT_TYPE);
     }
     init.method = options.method ?? init.method ?? "POST";
     init.headers = headers;
-    init.body = stream.readable;
+    // Not a stream: a browser only sends one over HTTP/2, and a server that
+    // reads the whole request first would wait for its end forever.
+    init.body = request as Uint8Array<ArrayBuffer>;
 
     const response = await fetchFn(url, init);
-    if (!response.body) {
-      throw new Error("Fetch response has no body.");
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(
+        `The server responded with HTTP status ${response.status}.`,
+      );
     }
-    return {
-      readable: response.body,
-      writable: stream.writable,
-    };
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  return () => {
+    const chunks: Uint8Array[] = [];
+    let resolve!: (response: Uint8Array) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<Uint8Array>((onDone, onError) => {
+      resolve = onDone;
+      reject = onError;
+    });
+    // Whoever closes the writable side gets the error, also without reading.
+    promise.catch(() => {});
+    return Promise.resolve({
+      readable: new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          controller.enqueue(await promise);
+          controller.close();
+        },
+      }),
+      writable: new WritableStream<Uint8Array>({
+        write(chunk) {
+          chunks.push(chunk);
+        },
+        async close() {
+          try {
+            resolve(await exchange(concatUint8Arrays(chunks)));
+          } catch (error) {
+            reject(error);
+            throw error;
+          }
+        },
+        abort: reject,
+      }),
+    });
   };
 }
