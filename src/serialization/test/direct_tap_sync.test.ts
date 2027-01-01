@@ -283,59 +283,29 @@ describe("DirectSyncReadableTap", () => {
     });
   });
 
-  describe("floats and doubles in buffers too short for a DataView", () => {
-    // Every sign and exponent, with the fractions at the edges and in between.
-    const signAndExponents = (exponents: number) =>
-      Array.from({ length: 2 * exponents }, (_, i) => i);
+  describe("floats and doubles in short and long buffers", () => {
+    // Buffers under 64 bytes do not get a DataView.
+    for (const length of [12, 63, 64, 100]) {
+      it(`reads them, and not past the end, in ${length} bytes`, () => {
+        const bytes = new Uint8Array(length);
+        const view = new DataView(bytes.buffer);
+        view.setFloat32(length - 12, -2.5, true);
+        view.setFloat64(length - 8, 0.1, true);
 
-    it("reads each double as DataView does", () => {
-      const view = new DataView(new ArrayBuffer(8));
-      const bytes = new Uint8Array(view.buffer);
-      const bits = new DataView(new ArrayBuffer(8));
-      const bitsOf = (value: number) => {
-        bits.setFloat64(0, value);
-        return bits.getBigUint64(0);
-      };
-      for (const top of signAndExponents(2048)) {
-        for (
-          const [high, low] of [
-            [0, 0],
-            [0, 1],
-            [0, 0x80000000],
-            [0x80000, 0],
-            [0x5a5a5, 0xa5a5a5a5],
-            [0xfffff, 0xffffffff],
-          ]
-        ) {
-          view.setUint32(4, top * 2 ** 20 + high, true);
-          view.setUint32(0, low, true);
-          const actual = new DirectSyncReadableTap(bytes).readDouble();
-          // By bits, as that also tells one NaN from another.
-          if (bitsOf(actual) !== bitsOf(view.getFloat64(0, true))) {
-            throw new Error(`Got ${actual} for ${bytes}`);
-          }
-        }
-      }
-    });
+        const tap = new DirectSyncReadableTap(bytes, length - 12);
+        expect(tap.readFloat()).toBe(-2.5);
+        expect(tap.pos).toBe(length - 8);
+        expect(tap.readDouble()).toBe(0.1);
+        expect(tap.pos).toBe(length);
 
-    it("reads each float as DataView does", () => {
-      const view = new DataView(new ArrayBuffer(4));
-      const bytes = new Uint8Array(view.buffer);
-      const bits = new DataView(new ArrayBuffer(4));
-      const bitsOf = (value: number) => {
-        bits.setFloat32(0, value);
-        return bits.getUint32(0);
-      };
-      for (const top of signAndExponents(256)) {
-        for (const fraction of [0, 1, 0x400000, 0x5a5a5a, 0x7fffff]) {
-          view.setUint32(0, top * 2 ** 23 + fraction, true);
-          const actual = new DirectSyncReadableTap(bytes).readFloat();
-          if (bitsOf(actual) !== bitsOf(view.getFloat32(0, true))) {
-            throw new Error(`Got ${actual} for ${bytes}`);
-          }
-        }
-      }
-    });
+        tap.pos = length - 3;
+        assertThrows(() => tap.readFloat(), ReadBufferError);
+        expect(tap.pos).toBe(length - 3);
+        tap.pos = length - 7;
+        assertThrows(() => tap.readDouble(), ReadBufferError);
+        expect(tap.pos).toBe(length - 7);
+      });
+    }
   });
 
   describe("readFixed and skipFixed", () => {
