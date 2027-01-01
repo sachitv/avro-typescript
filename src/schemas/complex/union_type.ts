@@ -3,6 +3,7 @@ import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import { type CheckedSyncWriter, getCodegen } from "../codegen/codegen.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
+import { isPlainObject } from "./is_plain_object.ts";
 import { NamedType } from "./named_type.ts";
 import { FixedType } from "./fixed_type.ts";
 import { ArrayType } from "./array_type.ts";
@@ -99,11 +100,6 @@ export function getWrappedBranchName(value: unknown): string | undefined {
     }
   }
   return name === "null" ? undefined : name;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null &&
-    !Array.isArray(value);
 }
 
 /** Returns the type that has a name, which can be inside a logical type. */

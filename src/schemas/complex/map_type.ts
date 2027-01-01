@@ -1,3 +1,4 @@
+import { isPlainObject } from "./is_plain_object.ts";
 import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
@@ -463,10 +464,6 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
 
     return new MapResolver(this, valueResolver);
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 class MapResolver<T> extends Resolver<Map<string, T>> {
