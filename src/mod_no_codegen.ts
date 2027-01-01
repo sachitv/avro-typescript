@@ -190,6 +190,7 @@ export {
 
 // RPC - Definitions
 export type {
+  CallOptions,
   CallRequestEnvelopeOptions,
   MessageDefinition,
   MessageTransportOptions,

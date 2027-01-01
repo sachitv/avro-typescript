@@ -14,13 +14,16 @@ import {
 } from "../protocol/protocol_helpers.ts";
 import { errorToPayload } from "../protocol/error_payload.ts";
 import type { CallRequestEnvelope } from "../protocol/wire_format/messages.ts";
+import type { MetadataMap } from "../protocol/wire_format/metadata.ts";
 import type { UnionType } from "../../schemas/complex/union_type.ts";
 import { createType } from "../../type/create_type.ts";
 import type {
   BinaryDuplexLike,
+  BinaryReadable,
   BinaryWritable,
 } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
+import { abandon, abortAfter, untilAborted } from "./abort.ts";
 import { MessageEndpoint } from "./base.ts";
 import { decodeCallRequestEnvelope } from "../protocol/wire_format/messages.ts";
 import { readRequestPayload } from "./helpers.ts";
@@ -28,6 +31,7 @@ import type {
   CallRequestEnvelopeDecoder,
   MessageTransportOptions,
   ProtocolFactory,
+  ProtocolHandlerContext,
   ProtocolLike,
 } from "../definitions/protocol_definitions.ts";
 import { FrameAssembler } from "../protocol/frame_assembler.ts";
@@ -111,58 +115,60 @@ export class StatelessListener extends MessageListener {
 
   async #run(): Promise<void> {
     const duplex = toBinaryDuplex(this.#transport);
-    const assembler = new FrameAssembler();
-    let totalSize = 0;
-
+    const timeout = new AbortController();
+    const stopTimer = abortAfter(
+      timeout,
+      this.#requestTimeout,
+      () => new Error("request timeout"),
+    );
     try {
-      // Set up timeout for the entire request processing
-      const timeoutController = new AbortController();
-      const timeoutId = setTimeout(() => {
-        timeoutController.abort();
-      }, this.#requestTimeout);
-
-      try {
-        while (!timeoutController.signal.aborted) {
-          const chunk = await duplex.readable.read();
-          if (chunk === null) {
-            break;
-          }
-
-          // Security: check size limit to prevent DoS
-          totalSize += chunk.length;
-          if (totalSize > this.#maxRequestSize) {
-            throw new Error(
-              `request too large: ${totalSize} bytes (max: ${this.#maxRequestSize})`,
-            );
-          }
-
-          const messages = assembler.push(chunk);
-          if (messages.length > 0) {
-            // Process the first complete message
-            await this.#handleRequest(messages[0], duplex);
-            return; // Only process one request per connection in stateless mode
-          }
-        }
-
-        if (timeoutController.signal.aborted) {
-          throw new Error("request timeout");
-        }
-
-        throw new Error("no request payload");
-      } finally {
-        clearTimeout(timeoutId);
-      }
+      const request = await this.#readRequest(duplex.readable, timeout.signal);
+      await this.#handleRequest(request, duplex, timeout.signal);
+      await duplex.writable.close();
     } catch (err) {
       this.dispatchError(err);
+      await abandon({
+        readable: duplex.readable,
+        // Closing instead of aborting tells the client that nothing will come.
+        writable: { abort: () => duplex.writable.close() },
+      }, err);
     } finally {
-      await duplex.writable.close();
+      stopTimer();
       this.destroy();
+    }
+  }
+
+  async #readRequest(
+    readable: BinaryReadable,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
+    const assembler = new FrameAssembler();
+    let totalSize = 0;
+    while (true) {
+      const chunk = await untilAborted(readable.read(), signal);
+      if (chunk === null) {
+        throw new Error("no request payload");
+      }
+
+      // Security: check size limit to prevent DoS
+      totalSize += chunk.length;
+      if (totalSize > this.#maxRequestSize) {
+        throw new Error(
+          `request too large: ${totalSize} bytes (max: ${this.#maxRequestSize})`,
+        );
+      }
+
+      const [message] = assembler.push(chunk);
+      if (message) {
+        return message;
+      }
     }
   }
 
   async #handleRequest(
     payload: Uint8Array,
     duplex: { writable: BinaryWritable },
+    signal: AbortSignal,
   ): Promise<void> {
     const envelope = await this.#requestDecoder(
       toArrayBuffer(payload),
@@ -178,11 +184,16 @@ export class StatelessListener extends MessageListener {
       await this.#respond(await encodeHandshakeResponse(handshake), duplex);
       return;
     }
+    const responseMetadata: MetadataMap = new Map();
+    const getMetadata = () => {
+      const id = envelope.metadata.get("id");
+      return id ? new Map([...responseMetadata, ["id", id]]) : responseMetadata;
+    };
     if (envelope.messageName === "") {
       // A ping, which has an empty response. Its parameters are ignored.
       const response = await encodeCallResponse({
         handshake,
-        metadata: envelope.metadata,
+        metadata: getMetadata(),
         isError: false,
         payload: null,
         responseType: createType("null"),
@@ -197,7 +208,7 @@ export class StatelessListener extends MessageListener {
     const encode = (isError: boolean, payload: unknown) =>
       encodeCallResponse({
         handshake,
-        metadata: envelope.metadata,
+        metadata: getMetadata(),
         isError,
         payload,
         responseType: message?.responseType ?? createType("null"),
@@ -206,7 +217,11 @@ export class StatelessListener extends MessageListener {
 
     let response: Uint8Array;
     try {
-      const result = await this.#callHandler(envelope, message);
+      const result = await this.#callHandler(envelope, message, {
+        metadata: envelope.metadata,
+        responseMetadata,
+        signal,
+      });
       try {
         // A handler without a result returns undefined.
         response = await encode(false, result ?? null);
@@ -217,6 +232,9 @@ export class StatelessListener extends MessageListener {
         throw new Error(text);
       }
     } catch (err) {
+      if (signal.aborted) {
+        this.dispatchError(signal.reason);
+      }
       response = await encode(true, errorToPayload(err, errorType));
     }
     await this.#respond(response, duplex);
@@ -225,6 +243,7 @@ export class StatelessListener extends MessageListener {
   async #callHandler(
     envelope: CallRequestEnvelope,
     message: Message | undefined,
+    context: ProtocolHandlerContext,
   ): Promise<unknown> {
     const handler = message && this.protocol.getHandler(message.name);
     if (!handler) {
@@ -237,7 +256,10 @@ export class StatelessListener extends MessageListener {
       message.name,
     );
     const request = await readRequestPayload(envelope, message, resolver);
-    return await handler(request, this, { metadata: envelope.metadata });
+    return await untilAborted(
+      (async () => await handler(request, this, context))(),
+      context.signal,
+    );
   }
 
   async #respond(

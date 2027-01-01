@@ -1250,6 +1250,55 @@ For anything else, pass `createEmitter` a function that returns a new pair of
 streams for each request. The emitter writes the request, closes the writable
 side, and then reads the response.
 
+#### Time limits and stopping a call
+
+A listener gives a request 30 seconds. Change that with `requestTimeout`, where
+`Infinity` means no limit. After that the client gets an error. The listener
+cannot stop the handler, but the handler can do so itself with the `signal` in
+its context, for example by passing it on to `fetch`:
+
+```typescript ignore
+catalog.on("lookup", async (request, _listener, { signal }) => {
+  const response = await fetch(`https://example.com/items`, { signal });
+  return await response.json();
+});
+
+const handler = createFetchHandler(catalog, { requestTimeout: 5_000 });
+```
+
+A call has no limit by default. An emitter has the same option for all of its
+calls, and a single call takes a `signal`:
+
+```typescript ignore
+const emitter = catalog.createEmitter(transport, { requestTimeout: 10_000 });
+
+await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
+  signal: AbortSignal.timeout(1_000),
+});
+```
+
+Both fail the call with a `TimeoutError`, and close its connection. The server
+can still have handled the request.
+
+#### Metadata
+
+Requests and responses can carry metadata, a map from strings to bytes:
+
+```typescript ignore
+catalog.on("lookup", (request, _listener, { metadata, responseMetadata }) => {
+  console.log("trace", metadata.get("trace"));
+  responseMetadata.set("cost", new Uint8Array([2]));
+  return { sku: "ABC-123", name: "Sample item" };
+});
+
+await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
+  metadata: { trace: new Uint8Array([1]) },
+  onMetadata: (metadata) => console.log("cost", metadata.get("cost")),
+});
+```
+
+The key `id` is taken: it has the number of the request, in both directions.
+
 #### When client and server have different protocols
 
 Client and server do not have to be updated at the same time. They find out in

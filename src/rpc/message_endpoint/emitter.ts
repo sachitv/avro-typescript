@@ -13,22 +13,19 @@ import {
   toArrayBuffer,
 } from "../protocol/protocol_helpers.ts";
 import type {
+  CallOptions,
   MessageTransportOptions,
   ProtocolFactory,
   ProtocolLike,
   ResolverEntry,
 } from "../definitions/protocol_definitions.ts";
+import { abandon, abortAfter, untilAborted } from "./abort.ts";
 import { MessageEndpoint } from "./base.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { BinaryDuplexLike } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
 import { readPeerProtocol } from "../protocol/peer_protocols.ts";
 import { readResponsePayload, readSingleMessage } from "./helpers.ts";
-
-interface PendingCall {
-  resolve(value: unknown): void;
-  reject(reason: unknown): void;
-}
 
 /**
  * Abstract base class for message emitters in Avro RPC.
@@ -190,10 +187,15 @@ export abstract class MessageEmitter extends MessageEndpoint {
    * Sends an RPC message with the given request data.
    * @param message The message definition.
    * @param request The request payload.
+   * @param options Metadata for the request, and ways to stop the call.
    * @returns Promise resolving to the response or undefined for one-way calls.
    * @throws RpcError when the server responds with an error.
    */
-  abstract send(message: Message, request: unknown): Promise<unknown>;
+  abstract send(
+    message: Message,
+    request: unknown,
+    options?: CallOptions,
+  ): Promise<unknown>;
 }
 
 /**
@@ -203,7 +205,8 @@ export abstract class MessageEmitter extends MessageEndpoint {
  */
 export class StatelessEmitter extends MessageEmitter {
   #transportFactory: () => Promise<BinaryDuplexLike>;
-  #pending = new Set<PendingCall>();
+  #pending = new Set<AbortController>();
+  #requestTimeout: number;
   #nextId = 1;
 
   /**
@@ -221,19 +224,19 @@ export class StatelessEmitter extends MessageEmitter {
   ) {
     super(protocol, opts, protocolFactory);
     this.#transportFactory = transportFactory;
+    this.#requestTimeout = opts.requestTimeout ?? Infinity;
   }
 
   /**
-   * Destroys the emitter, rejecting all pending calls and clearing the set.
+   * Destroys the emitter. Stops all pending calls, which then fail.
    */
   override destroy(): void {
     if (this.destroyed) {
       return;
     }
-    for (const pending of this.#pending) {
-      pending.reject(new Error("emitter destroyed"));
+    for (const call of this.#pending) {
+      call.abort(new Error("emitter destroyed"));
     }
-    this.#pending.clear();
     super.destroy();
   }
 
@@ -242,69 +245,65 @@ export class StatelessEmitter extends MessageEmitter {
    * one-way message, as only that tells whether the server has accepted it.
    * @param message The message to send.
    * @param request The request data.
+   * @param options Metadata for the request, and ways to stop the call.
    * @returns Promise resolving to the response, or undefined for a one-way message.
    * @throws RpcError when the server responds with an error.
    */
-  async send(message: Message, request: unknown): Promise<unknown> {
+  async send(
+    message: Message,
+    request: unknown,
+    options: CallOptions = {},
+  ): Promise<unknown> {
     if (this.destroyed) {
       throw new Error("emitter destroyed");
     }
-    return await this.#trackPending(this.#performCall(message, request));
-  }
+    const { signal } = options;
+    signal?.throwIfAborted();
 
-  /**
-   * Tracks a pending call by wrapping it in a new promise and managing resolve/reject.
-   * Adds to pending set and removes on completion.
-   * @param promise The call promise to track.
-   * @returns Wrapped promise that resolves/rejects based on the original.
-   */
-  async #trackPending(promise: Promise<unknown>): Promise<unknown> {
-    let resolve!: (value: unknown) => void;
-    let reject!: (error: unknown) => void;
-    const wrapped = new Promise<unknown>((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    const pending: PendingCall = { resolve, reject };
-    this.#pending.add(pending);
-    promise
-      .then((value) => {
-        if (this.#pending.delete(pending)) {
-          pending.resolve(value);
-        }
-      })
-      .catch((err) => {
-        if (this.#pending.delete(pending)) {
-          pending.reject(err);
-        }
-      });
-    return await wrapped;
+    const call = new AbortController();
+    const stop = () => call.abort(signal!.reason);
+    signal?.addEventListener("abort", stop);
+    const stopTimer = abortAfter(
+      call,
+      this.#requestTimeout,
+      () =>
+        new DOMException(
+          `The call took longer than ${this.#requestTimeout} ms.`,
+          "TimeoutError",
+        ),
+    );
+    this.#pending.add(call);
+    try {
+      return await this.#performCall(message, request, options, call.signal);
+    } finally {
+      this.#pending.delete(call);
+      stopTimer();
+      signal?.removeEventListener("abort", stop);
+    }
   }
 
   /**
    * Performs the actual RPC call. Sends the request again, with the client's
    * protocol, to a server that does not know it yet.
-   * @param message The RPC message.
-   * @param request The request payload.
    * @returns Promise resolving to response payload or undefined for one-way.
    */
-  async #performCall(message: Message, request: unknown): Promise<unknown> {
+  async #performCall(
+    message: Message,
+    request: unknown,
+    { metadata, onMetadata }: CallOptions,
+    signal: AbortSignal,
+  ): Promise<unknown> {
     let omitProtocol = true;
     while (true) {
-      const transport = toBinaryDuplex(await this.#transportFactory());
       const handshake = this.buildHandshakeRequest(omitProtocol);
       const encoded = await encodeCallRequest({
         handshake,
-        metadata: metadataWithId(this.#nextId++),
+        metadata: metadataWithId(this.#nextId++, metadata),
         messageName: message.name,
         request,
         requestType: message.requestType,
       });
-      const framed = frameMessage(encoded, { frameSize: this.frameSize });
-      await transport.writable.write(framed);
-      await transport.writable.close();
-
-      const payload = await readSingleMessage(transport.readable);
+      const payload = await this.#exchange(encoded, signal);
       const envelope = await decodeCallResponseEnvelope(
         toArrayBuffer(payload),
         { expectHandshake: true },
@@ -317,13 +316,37 @@ export class StatelessEmitter extends MessageEmitter {
         omitProtocol = false;
         continue;
       }
+      onMetadata?.(envelope.metadata);
       if (message.oneWay && !envelope.isError) {
         return undefined;
       }
-      // Nothing is awaited since the handshake, so the server's protocol cannot
-      // have been forgotten.
       const resolvers = this.getResponseResolvers(serverHash, message);
       return await readResponsePayload(envelope, message, resolvers);
+    }
+  }
+
+  /** Sends a request over a new transport, and reads the response. */
+  async #exchange(
+    request: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
+    const opening =
+      (async () => toBinaryDuplex(await this.#transportFactory()))();
+    const exchange = async () => {
+      const { readable, writable } = await opening;
+      signal.throwIfAborted();
+      await writable.write(
+        frameMessage(request, { frameSize: this.frameSize }),
+      );
+      await writable.close();
+      return await readSingleMessage(readable);
+    };
+    try {
+      return await untilAborted(exchange(), signal);
+    } catch (error) {
+      // The transport can still be opening, so nothing waits for this.
+      opening.then((duplex) => abandon(duplex, error), () => {});
+      throw error;
     }
   }
 }
