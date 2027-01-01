@@ -102,6 +102,15 @@ describe("Resolver.fromBytes", () => {
     }
   });
 
+  it("reads a value that takes no bytes", () => {
+    const nulls = createType("null");
+    const resolver = nulls.createResolver(nulls);
+    assertEquals(resolver.fromBytes(new Uint8Array(0)), null);
+    const error = assertThrows(() => resolver.fromBytes(new Uint8Array(1)));
+    // Not a TypeError, which is for what is not a Uint8Array.
+    assertEquals((error as Error).name, "Error");
+  });
+
   it("limits how many values can come out of no bytes", () => {
     const nulls = createType({ type: "array", items: "null" });
     const count = createType("long").toSyncBuffer(10_000_001n);
