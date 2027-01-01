@@ -1,6 +1,5 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { RecordType } from "../../schemas/complex/record_type.ts";
 import { createType } from "../../type/create_type.ts";
 import type { ProtocolDefinition } from "../definitions/protocol_definitions.ts";
 import { Protocol } from "../protocol_core.ts";
@@ -239,37 +238,5 @@ describe("a protocol that is refused", () => {
     }
     Protocol.create({ protocol: "P", messages: { ok } }, { registry });
     assertEquals([...registry.keys()], ["geo.Own", "geo.Point"]);
-  });
-});
-
-describe("an error type", () => {
-  it("stays one in its schema, as a message can only fail with those", () => {
-    const schema = { name: "E", type: "error", fields: [] };
-    const error = createType(schema);
-    assertEquals(error.toJSON(), schema);
-    assert((error as RecordType).isError());
-
-    const record = createType({ ...schema, type: "record" }) as RecordType;
-    assertEquals(record.toJSON(), { ...schema, type: "record" });
-    assert(!record.isError());
-    assert(
-      !new RecordType({ fullName: "E", namespace: "", aliases: [], fields: [] })
-        .isError(),
-    );
-  });
-
-  it("is read from and into a record of the same name", () => {
-    const fields = [{ name: "code", type: "int" }];
-    const error = createType({ name: "E", type: "error", fields });
-    const record = createType({ name: "E", type: "record", fields });
-    const buffer = error.toSyncBuffer({ code: 3 });
-    assertEquals(
-      record.createResolver(error).fromBytes(new Uint8Array(buffer)),
-      { code: 3 },
-    );
-    assertEquals(
-      error.createResolver(record).fromBytes(new Uint8Array(buffer)),
-      { code: 3 },
-    );
   });
 });

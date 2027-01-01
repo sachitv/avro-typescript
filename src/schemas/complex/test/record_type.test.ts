@@ -25,7 +25,7 @@ import type { Type } from "../../type.ts";
 import { ValidationError } from "../../error.ts";
 import { NullType } from "../../primitive/null_type.ts";
 import { UnionType } from "../union_type.ts";
-import { createType } from "../../../type/create_type.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { InterpretedReaderStrategy } from "../record_reader_strategy.ts";
 
 interface FieldSpec {
@@ -2294,6 +2294,148 @@ describe("RecordType.schemaJSON", () => {
     };
     assertEquals(type.toJSON(), expected);
     assertEquals(type.toJSON(), expected);
+  });
+});
+
+describe("RecordType.fieldsJSON", () => {
+  const f = { name: "f", default: "a", aliases: ["g"] };
+  const again = { name: "again", type: "F" };
+  const fields = [
+    { ...f, type: { name: "F", type: "fixed", size: 1 } },
+    again,
+  ] as const;
+
+  it("writes the fields as the schema of the record does", () => {
+    const type = createType({ type: "record", name: "R", fields: [...fields] });
+    assertInstanceOf(type, RecordType);
+    assertEquals(type.fieldsJSON(new SchemaJSONScope()), [...fields]);
+    assertEquals(type.toJSON(), {
+      name: "R",
+      type: "record",
+      fields: [...fields],
+    });
+  });
+
+  it("does not define the record, so another type can have its name", () => {
+    const type = createType({ type: "record", name: "R", fields: [...fields] });
+    assertInstanceOf(type, RecordType);
+    const scope = new SchemaJSONScope();
+    type.fieldsJSON(scope);
+    assertEquals([...scope.defined.keys()], ["F"]);
+
+    const other = { name: "R", type: "enum", symbols: ["X"] };
+    assertEquals(createType(other).schemaJSON(scope), other);
+  });
+
+  it("only refers to what the scope defines already", () => {
+    const type = createType({ type: "record", name: "R", fields: [...fields] });
+    assertInstanceOf(type, RecordType);
+    const scope = new SchemaJSONScope();
+    type.fieldsJSON(scope);
+    assertEquals(type.fieldsJSON(scope), [
+      { ...f, type: "F" },
+      again,
+    ]);
+  });
+
+  it("resolves names in the namespace of the scope, not of the record", () => {
+    const type = createType({
+      type: "record",
+      name: "a.R",
+      fields: [{
+        name: "e",
+        type: { type: "enum", name: "E", namespace: "", symbols: ["X"] },
+      }],
+    });
+    assertInstanceOf(type, RecordType);
+    const json = { name: "E", type: "enum", symbols: ["X"] };
+    assertEquals(type.fieldsJSON(new SchemaJSONScope()), [
+      { name: "e", type: json },
+    ]);
+
+    const scope = new SchemaJSONScope();
+    scope.namespace = "outer";
+    assertEquals(type.fieldsJSON(scope), [
+      { name: "e", type: { ...json, namespace: "" } },
+    ]);
+    assertEquals(scope.namespace, "outer");
+  });
+
+  it("makes fields that are given as a function", () => {
+    const type = new RecordType({
+      ...resolveNames({ name: "R" }),
+      fields: () => [{ name: "v", type: new IntType() }],
+    });
+    assertEquals(type.fieldsJSON(new SchemaJSONScope()), [
+      { name: "v", type: "int" },
+    ]);
+  });
+
+  it("returns an empty list for a record without fields", () => {
+    const type = createRecord({ name: "R", fields: [] });
+    assertEquals(type.fieldsJSON(new SchemaJSONScope()), []);
+  });
+});
+
+describe("RecordType.isError", () => {
+  const fields = [{ name: "code", type: "int" }];
+  const error = createType({ name: "E", type: "error", fields });
+  const record = createType({ name: "E", type: "record", fields });
+
+  it("tells whether the schema is an error", () => {
+    assertInstanceOf(error, RecordType);
+    assertInstanceOf(record, RecordType);
+    assertEquals(error.isError(), true);
+    assertEquals(record.isError(), false);
+  });
+
+  it("is a parameter, which is false by default", () => {
+    const params = { ...resolveNames({ name: "E" }), fields: [] };
+    assertEquals(new RecordType(params).isError(), false);
+    const type = new RecordType({ ...params, isError: true });
+    assertEquals(type.isError(), true);
+    assertEquals(type.toJSON(), { name: "E", type: "error", fields: [] });
+  });
+
+  it("is kept in the schema", () => {
+    assertEquals(error.toJSON(), { name: "E", type: "error", fields });
+    assertEquals(record.toJSON(), { name: "E", type: "record", fields });
+    const copy = createType(error.toJSON() as SchemaLike);
+    assertEquals(copy.toJSON(), error.toJSON());
+  });
+
+  it("is also kept inside another type, where only the name follows", () => {
+    const schema = {
+      name: "R",
+      type: "record",
+      fields: [
+        { name: "first", type: { name: "E", type: "error", fields } },
+        { name: "second", type: "E" },
+      ],
+    };
+    assertEquals(createType(schema).toJSON(), schema);
+  });
+
+  it("makes it another type than a record of the same name", () => {
+    const scope = new SchemaJSONScope();
+    error.schemaJSON(scope);
+    assertThrows(
+      () => record.schemaJSON(scope),
+      Error,
+      "Duplicate Avro type name: E",
+    );
+  });
+
+  it("does not matter to the data", async () => {
+    const value = { code: 3 };
+    const bytes = new Uint8Array(error.toSyncBuffer(value));
+    assertEquals(new Uint8Array(record.toSyncBuffer(value)), bytes);
+    assertEquals(new Uint8Array(await error.toBuffer(value)), bytes);
+    for (const [reader, writer] of [[record, error], [error, record]]) {
+      const resolver = reader.createResolver(writer);
+      assertEquals(resolver.fromBytes(bytes), value);
+      assertEquals(await resolver.read(new Tap(bytes.slice().buffer)), value);
+    }
   });
 });
 
