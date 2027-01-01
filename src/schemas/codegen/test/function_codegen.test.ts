@@ -12,6 +12,7 @@ import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { CompiledReaderStrategy } from "../../complex/record_reader_strategy.ts";
 import { CompiledWriterStrategy } from "../../complex/record_writer_strategy.ts";
 import { RecordType } from "../../complex/record_type.ts";
+import { ValidationError } from "../../error.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
 import type { Type } from "../../type.ts";
@@ -29,12 +30,29 @@ function withCodegen<T>(codegen: FunctionCodegen | undefined, run: () => T): T {
   }
 }
 
+/**
+ * Counts the functions that could not be made. The shared code then does the
+ * work, which would hide a mistake in the generated code.
+ */
+class CountingCodegen extends FunctionCodegen {
+  failures = 0;
+
+  override generate<T>(
+    ...args: Parameters<FunctionCodegen["generate"]>
+  ): T | undefined {
+    const result = super.generate<T>(...args);
+    this.failures += Number(result === undefined);
+    return result;
+  }
+}
+
 /** What happened: the result, or the error that was thrown. */
 function outcome(run: () => unknown): unknown {
   try {
     return { result: run() };
   } catch (error) {
-    return { name: (error as Error).name, message: (error as Error).message };
+    const { name, message, value } = error as Error & { value?: unknown };
+    return { name, message, value };
   }
 }
 
@@ -50,6 +68,7 @@ function assertSame(
   schema: SchemaLike,
   values: unknown[],
   readerSchema?: SchemaLike,
+  hasMistake = false,
 ): void {
   const run = (codegen?: FunctionCodegen) =>
     withCodegen(codegen, () => {
@@ -77,7 +96,9 @@ function assertSame(
     });
   const expected = run();
   assert("result" in (expected[0] as object), Deno.inspect(expected[0]));
-  assertEquals(run(new FunctionCodegen()), expected);
+  const codegen = new CountingCodegen();
+  assertEquals(run(codegen), expected);
+  assertEquals(codegen.failures > 0, hasMistake, "could not make the code");
   // Also when the runtime refuses.
   assertEquals(withoutFunction(() => run(new FunctionCodegen())), expected);
 }
@@ -147,7 +168,7 @@ describe("generated code", () => {
       d: [1n],
       y: [[1]],
       s: [1, null],
-      x: [new Uint8Array(3), "ab"],
+      x: [new Uint8Array(3), "ab", [3, 4]],
       e: ["C"],
       a: [[1, "2"], {}],
       m: [new Map([["k", "v"]])],
@@ -166,6 +187,7 @@ describe("generated code", () => {
       null,
       undefined,
       [],
+      5,
       "record",
       Object.create({ ...PRIMITIVE_VALUE }),
     ]);
@@ -236,6 +258,24 @@ describe("generated code", () => {
     ]);
   });
 
+  it("reads records of an array that has several blocks", () => {
+    const schema = {
+      type: "array",
+      items: record("I", [{ name: "x", type: "int" }]),
+    } as SchemaLike;
+    // One record, then two, then the end.
+    const bytes = new Uint8Array([2, 2, 4, 4, 6, 0]);
+    withCodegen(
+      new FunctionCodegen(),
+      () =>
+        assertEquals(createType(schema).fromSyncBuffer(bytes.buffer), [
+          { x: 1 },
+          { x: 2 },
+          { x: 3 },
+        ]),
+    );
+  });
+
   it("fills in defaults, and gives each record its own", () => {
     const schema = record("D", [
       { name: "i", type: "int", default: 1 },
@@ -243,6 +283,7 @@ describe("generated code", () => {
       { name: "u", type: ["null", "string"], default: null },
       { name: "toString", type: "string", default: "t" },
       { name: "constructor", type: "int", default: 0 },
+      { name: "flag", type: "boolean", default: false },
       { name: "required", type: "int" },
     ]);
     assertSame(schema, [
@@ -266,9 +307,10 @@ describe("generated code", () => {
   it("reads data of another schema", () => {
     const written = record("R", [
       { name: "same", type: "string" },
+      { name: "droppedArray", type: { type: "array", items: "int" } },
+      // Not before the array, as the data of a string could be one of ints.
       { name: "dropped", type: "string" },
       { name: "nothing", type: "null" },
-      { name: "droppedArray", type: { type: "array", items: "int" } },
       { name: "intToLong", type: "int" },
       { name: "intToFloat", type: "int" },
       { name: "intToDouble", type: "int" },
@@ -333,11 +375,12 @@ describe("generated code", () => {
           createType(record("R", added))
             .createResolver(createType(record("R", [])))
             .readSync(new DirectSyncReadableTap(new Uint8Array())),
-      );
-      assertEquals(
-        read,
-        Object.fromEntries(added.map((field) => [field.name, field.default])),
-      );
+      ) as Record<string, unknown>;
+      const expected = added.map((field) => [field.name, field.default]);
+      assertEquals(read, Object.fromEntries(expected));
+      // As assertEquals takes 0 and -0 for the same.
+      assert(Object.is(read.negative, -0));
+      assert(Object.is(read.zero, 0));
     }
   });
 
@@ -464,18 +507,40 @@ describe("generated code", () => {
     }
   });
 
+  it("notices one such addition, for one field and for several", () => {
+    const prototype = Object.prototype as Record<string, unknown>;
+    const fields = ["id", "other"].map((name) => ({ name, type: "int" }));
+    for (const count of [1, 2]) {
+      withCodegen(new FunctionCodegen(), () => {
+        const type = createType(record("R", fields.slice(0, count)));
+        type.toSyncBuffer({ id: 1, other: 2 });
+        prototype.id = 7;
+        try {
+          assertThrows(() => type.toSyncBuffer({ other: 2 }), ValidationError);
+        } finally {
+          delete prototype.id;
+        }
+      });
+    }
+  });
+
   it("fails for a mistake in the schema when the shared code does", () => {
     const broken = record("Broken", [{ name: "a", type: "Unknown" }]);
     const union = ["null", "int", broken] as SchemaLike;
     const values = [null, { int: 5 }, { Broken: { a: 1 } }];
     // Null values never need the record.
-    assertSame(union, values);
+    assertSame(union, values, undefined, true);
     const inRecord = record("R", [{ name: "u", type: union }]);
-    assertSame(inRecord, values.map((u) => ({ u })));
-    assertSame({ type: "array", items: inRecord } as SchemaLike, [
-      [{ u: null }, { u: null }],
-      [{ u: { int: 5 } }],
-    ]);
+    assertSame(inRecord, values.map((u) => ({ u })), undefined, true);
+    assertSame(
+      { type: "array", items: inRecord } as SchemaLike,
+      [
+        [{ u: null }, { u: null }],
+        [{ u: { int: 5 } }],
+      ],
+      undefined,
+      true,
+    );
   });
 
   it("handles schemas that are nested deeply", () => {
@@ -599,6 +664,10 @@ describe("generated code", () => {
       assertEquals(
         new Uint8Array(outer.toSyncBuffer({ d: { i: 3 } })),
         new Uint8Array([12]),
+      );
+      assertThrows(
+        () => outer.toSyncBuffer({ d: { i: "x" } }),
+        ValidationError,
       );
     });
   });
