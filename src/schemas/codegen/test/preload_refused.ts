@@ -6,7 +6,10 @@
  *
  * @module
  */
-import { assertThrows } from "@std/assert";
+import { assertInstanceOf, assertThrows } from "@std/assert";
 import "../../../mod.ts";
+import { getCodegen } from "../codegen.ts";
+import { FunctionCodegen } from "../function_codegen.ts";
 
+assertInstanceOf(getCodegen(), FunctionCodegen);
 assertThrows(() => new Function(""), EvalError);

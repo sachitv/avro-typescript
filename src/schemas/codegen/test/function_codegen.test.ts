@@ -12,8 +12,10 @@ import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { CompiledReaderStrategy } from "../../complex/record_reader_strategy.ts";
 import { CompiledWriterStrategy } from "../../complex/record_writer_strategy.ts";
 import { RecordType } from "../../complex/record_type.ts";
+import { UnionType } from "../../complex/union_type.ts";
 import { ValidationError } from "../../error.ts";
 import { IntType } from "../../primitive/int_type.ts";
+import { NullType } from "../../primitive/null_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
 import type { Type } from "../../type.ts";
 import { getCodegen, registerCodegen } from "../codegen.ts";
@@ -44,6 +46,22 @@ class CountingCodegen extends FunctionCodegen {
     this.failures += Number(result === undefined);
     return result;
   }
+}
+
+/** Runs something, and returns the code that it made. */
+function codeMadeBy(run: () => void): string[] {
+  const made: string[] = [];
+  const original = globalThis.Function;
+  globalThis.Function = function (...args: string[]) {
+    made.push(args.at(-1)!);
+    return original(...args);
+  } as unknown as FunctionConstructor;
+  try {
+    withCodegen(new FunctionCodegen(), run);
+  } finally {
+    globalThis.Function = original;
+  }
+  return made;
 }
 
 /** What happened: the result, or the error that was thrown. */
@@ -208,6 +226,8 @@ describe("generated code", () => {
       { Inner: { v: 3 } },
       { double: 1 },
       { null: null },
+      // Written as null without validation.
+      { null: undefined },
       {},
       "a",
       undefined,
@@ -220,6 +240,29 @@ describe("generated code", () => {
       { name: "n", type: ["null", "null2"].slice(0, 1) },
     ]);
     assertSame(inRecord, values.map((u) => ({ u, n: null })));
+  });
+
+  it("accepts the same extreme values in a union", () => {
+    const fixed = { type: "fixed", name: "X", size: 2 };
+    const values: Record<string, unknown[]> = {
+      boolean: [true, false, 0],
+      int: [2 ** 31 - 1, -(2 ** 31), -0, 2 ** 31, -(2 ** 31) - 1, 0.5, NaN],
+      long: [2n ** 63n - 1n, -(2n ** 63n), 2n ** 63n, -(2n ** 63n) - 1n, 1],
+      float: [1.1, NaN, Infinity, -Infinity, -0, 1e300, 1n],
+      double: [1.1, NaN, Infinity, -Infinity, -0, 1e300, 1n],
+      bytes: [new Uint8Array(), new Uint8Array([1]), [1]],
+      string: ["", "\ud800", 1],
+      X: [new Uint8Array(2), new Uint8Array(1), new Uint8Array(3)],
+    };
+    for (const [name, [first, ...others]] of Object.entries(values)) {
+      const type = name === "X" ? fixed : name;
+      const wrapped = [first, ...others].map((value) => ({ [name]: value }));
+      assertSame([type, "null"] as SchemaLike, wrapped);
+      assertSame(
+        record("R", [{ name: "u", type: [type, "null"] }]),
+        wrapped.map((u) => ({ u })),
+      );
+    }
   });
 
   it("refuses a union index that does not exist", () => {
@@ -385,21 +428,30 @@ describe("generated code", () => {
   });
 
   it("gives each resolved record a default of its own", () => {
-    withCodegen(new FunctionCodegen(), () => {
-      const writer = createType(record("R", []));
-      const field = {
-        name: "a",
-        type: { type: "array", items: "int" },
-        default: [1],
-      };
-      const resolver = createType(record("R", [field])).createResolver(writer);
-      const read = () =>
-        resolver.readSync(new DirectSyncReadableTap(new Uint8Array())) as {
-          a: number[];
-        };
-      assertEquals(read().a, [1]);
-      assertNotStrictEquals(read().a, read().a);
-    });
+    const defaults: [SchemaLike, unknown, unknown][] = [
+      [{ type: "array", items: "int" }, [1], [1]],
+      [{ type: "map", values: "int" }, { k: 1 }, new Map([["k", 1]])],
+      ["bytes", "a", new Uint8Array([97])],
+      [
+        { type: "fixed", name: "X", size: 1 } as SchemaLike,
+        "a",
+        new Uint8Array([97]),
+      ],
+      [record("Inner", [{ name: "v", type: "int" }]), { v: 1 }, { v: 1 }],
+    ];
+    for (const [type, value, expected] of defaults) {
+      withCodegen(new FunctionCodegen(), () => {
+        const resolver = createType(
+          record("R", [{ name: "a", type, default: value }]),
+        ).createResolver(createType(record("R", [])));
+        const read = () =>
+          (resolver.readSync(new DirectSyncReadableTap(new Uint8Array())) as {
+            a: unknown;
+          }).a;
+        assertEquals(read(), expected);
+        assertNotStrictEquals(read(), read());
+      });
+    }
   });
 
   it("reads fields whose type the two schemas share", () => {
@@ -778,6 +830,35 @@ describe("generated code", () => {
     });
   });
 
+  it("calls the methods of a union's subclass", () => {
+    class Plain extends UnionType {
+      public override readSync(tap: DirectSyncReadableTap): never {
+        return Object.values(super.readSync(tap)!)[0] as never;
+      }
+      public override async read(): Promise<never> {
+        return await Promise.reject(new Error("not used"));
+      }
+      public override writeSyncUnchecked(
+        tap: DirectSyncWritableTap,
+        value: never,
+      ): void {
+        super.writeSyncUnchecked(tap, { int: 2 * value["int"] });
+      }
+      public override async writeUnchecked(): Promise<void> {}
+    }
+    for (const validate of [true, false]) {
+      withCodegen(new FunctionCodegen(), () => {
+        const u = new Plain({ types: [new NullType(), new IntType()] });
+        const type = createType(record("R", [{ name: "u", type: u as Type }]), {
+          validate,
+        });
+        const buffer = type.toSyncBuffer({ u: { int: 3 } });
+        assertEquals(new Uint8Array(buffer), new Uint8Array([2, 12]));
+        assertEquals(type.fromSyncBuffer(buffer), { u: 6 });
+      });
+    }
+  });
+
   it("leaves records with a strategy of their own alone", () => {
     withCodegen(new FunctionCodegen(), () => {
       const type = createType(record("R", [{ name: "i", type: "int" }]), {
@@ -820,6 +901,164 @@ describe("generated code", () => {
         ValidationError,
       );
     });
+  });
+});
+
+// The shared code gives the same results, only slower, so the tests above would
+// not notice if it did more of the work than it should.
+describe("what is left to the shared code", () => {
+  const ints = (count: number, type = "int") =>
+    Array.from({ length: count }, (_, i) => ({ name: `f${i}`, type }));
+  const valueOf = (count: number) =>
+    Object.fromEntries(ints(count).map(({ name }, i) => [name, i]));
+
+  it("is nothing for types with a tap method, unions and records", () => {
+    const inner = record("Inner", [
+      { name: "x", type: { type: "fixed", name: "X", size: 2 } },
+      { name: "u", type: ["null", "int", "string"] },
+    ]);
+    const schema = record("Outer", [
+      ...["null", "boolean", "int", "long", "float", "double", "bytes"]
+        .map((type) => ({ name: type, type })),
+      { name: "string", type: "string" },
+      { name: "inner", type: inner },
+      { name: "optional", type: ["null", "Inner"] },
+    ]);
+    const x = new Uint8Array(2);
+    const value = {
+      null: null,
+      boolean: true,
+      int: 1,
+      long: 1n,
+      float: 1,
+      double: 1,
+      bytes: x,
+      string: "a",
+      inner: { x, u: { int: 1 } },
+      optional: { Inner: { x, u: null } },
+    };
+    const made = codeMadeBy(() => {
+      const type = createType(schema);
+      assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+    });
+    // A reader and a writer for each of the two records.
+    assertEquals(made.length, 4);
+    for (const code of made) {
+      assert(!/\.(read|write)Sync/.test(code), code);
+    }
+
+    const [unchecked] = codeMadeBy(() => {
+      createType(
+        record("R", [
+          { name: "s", type: "string" },
+          { name: "u", type: ["null", "int"] },
+        ]),
+        { validate: false },
+      ).toSyncBuffer({ s: "a", u: { int: 1 } });
+    });
+    assert(unchecked!.includes("t.writeString("), unchecked);
+    assert(unchecked!.includes("t.writeInt(v)"), unchecked);
+  });
+
+  it("is nothing for fields of another schema that are as easy to read", () => {
+    const fields = ["int", "string", "bytes"].map((type) => ({
+      name: type,
+      type,
+    }));
+    const [code] = codeMadeBy(() => {
+      const writer = createType(
+        record("R", [...fields, { name: "n", type: "null" }, {
+          name: "old",
+          type: "long",
+        }]),
+      );
+      const reader = createType(record("R", [
+        ...fields,
+        { name: "new", type: "int", default: 1 },
+      ]));
+      const resolver = reader.createResolver(writer);
+      const bytes = new Uint8Array([2, 2, 97, 0, 6]);
+      assertEquals(resolver.readSync(new DirectSyncReadableTap(bytes)), {
+        int: 1,
+        string: "a",
+        bytes: new Uint8Array(),
+        new: 1,
+      });
+    });
+    assert(!/Sync|getDefault/.test(code!), code);
+    assert(code!.includes("t.skipLong()"), code);
+  });
+
+  it("is every record and union that is too large", () => {
+    const usesCode = (run: () => void) => codeMadeBy(run).length > 0;
+    for (const [count, expected] of [[127, true], [128, false]] as const) {
+      const bytes = new Uint8Array(count);
+      const schema = record("R", ints(count));
+      const list = { type: "array", items: schema } as SchemaLike;
+      assertEquals(
+        usesCode(() => createType(schema).fromSyncBuffer(bytes.buffer)),
+        expected,
+      );
+      const inList = new Uint8Array([2, ...bytes, 0]).buffer;
+      // With a constructor and not a literal, for the reason at `newObject`.
+      assertEquals(
+        codeMadeBy(() => createType(list).fromSyncBuffer(inList))
+          .some((code) => /result\[i\] = new f\d+\(/.test(code)),
+        expected,
+      );
+      // Too large for either of the two schemas.
+      for (const [from, to] of [[count, 1], [1, count]] as const) {
+        const fields = ints(to).map((field) => ({ ...field, default: 0 }));
+        assertEquals(
+          usesCode(() =>
+            createType(record("R", fields))
+              .createResolver(createType(record("R", ints(from))))
+              .readSync(new DirectSyncReadableTap(bytes))
+          ),
+          expected,
+        );
+      }
+    }
+    for (const [count, expected] of [[500, true], [501, false]] as const) {
+      for (const validate of [true, false]) {
+        const type = () => createType(record("R", ints(count)), { validate });
+        assertEquals(
+          usesCode(() => type().toSyncBuffer(valueOf(count))),
+          expected,
+        );
+      }
+      const union = ints(count).map(({ name }) => record(name, []));
+      const type = () => createType(union as unknown as SchemaLike);
+      const writes = codeMadeBy(() => type().toSyncBuffer({ f0: {} }));
+      assertEquals(writes.some((code) => code.includes('f1"')), expected);
+    }
+  });
+
+  it("is every record that is nested too deeply, for the moment", () => {
+    const codegen = new FunctionCodegen();
+    const isDeep: boolean[] = [];
+    const nest = (depth: number): void => {
+      codegen.generate("", (source) => {
+        isDeep.push(source.isDeep);
+        if (depth > 1) nest(depth - 1);
+        return "";
+      });
+    };
+    nest(17);
+    assertEquals(isDeep, [...Array(16).fill(false), true]);
+    // It counts from the start again after that.
+    isDeep.length = 0;
+    nest(1);
+    assertEquals(isDeep, [false]);
+  });
+
+  it("is nothing of a large record, which takes several functions", () => {
+    for (const [count, functions] of [[100, 1], [101, 3], [200, 3]] as const) {
+      const [code] = codeMadeBy(() => {
+        createType(record("R", ints(count))).toSyncBuffer(valueOf(count));
+      });
+      assertEquals(code!.match(/\bfunction\b/g)?.length, functions);
+    }
   });
 });
 
