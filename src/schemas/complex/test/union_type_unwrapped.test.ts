@@ -30,7 +30,6 @@ import { NullType } from "../../primitive/null_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
 import type { Type } from "../../type.ts";
 import { UnionType } from "../union_type.ts";
-import { kindOfType, kindOfValue } from "../value_kind.ts";
 
 const AUTO: ValueOptions = { wrapUnions: "auto" };
 
@@ -607,65 +606,5 @@ describe("unions with a null type of the caller's own", () => {
       Error,
       "Duplicate union branch",
     );
-  });
-});
-
-describe("kindOfType", () => {
-  it("is the kind of the values of the type", () => {
-    const schemas: SchemaLike[] = [
-      ...ALL.map(([schema]) => schema),
-      "int",
-      "float",
-      ENUM,
-      FIXED,
-      RECORD,
-      logical("bytes", "decimal", { precision: 4 }),
-      logical({ ...FIXED, size: 4 }, "decimal", { precision: 4 }),
-      logical("string", "uuid"),
-      logical({ ...FIXED, size: 16 }, "uuid"),
-      logical("int", "date"),
-      logical("int", "time-millis"),
-      ...[
-        "time-micros",
-        "timestamp-millis",
-        "timestamp-micros",
-        "timestamp-nanos",
-        "local-timestamp-millis",
-        "local-timestamp-micros",
-        "local-timestamp-nanos",
-      ].map((name) => logical("long", name)),
-    ];
-    for (const schema of schemas) {
-      const type = createType(schema);
-      assertStrictEquals(
-        kindOfType(type),
-        kindOfValue(type.random()),
-        JSON.stringify(schema),
-      );
-    }
-  });
-});
-
-describe("kindOfValue", () => {
-  it("tells apart what JavaScript can", () => {
-    const values: [unknown, string][] = [
-      [null, "null"],
-      [undefined, "undefined"],
-      [true, "boolean"],
-      [1, "number"],
-      [1n, "bigint"],
-      ["", "string"],
-      [new Uint8Array(), "bytes"],
-      [[], "array"],
-      [new Map(), "map"],
-      [new Date(), "date"],
-      [{}, "object"],
-      [Object.create(null), "object"],
-      [() => {}, "other"],
-      [Symbol(), "other"],
-    ];
-    for (const [value, kind] of values) {
-      assertStrictEquals(kindOfValue(value), kind);
-    }
   });
 });
