@@ -1,5 +1,6 @@
 import type { ReadableTapLike } from "../serialization/tap.ts";
 import type { SyncReadableTapLike } from "../serialization/tap_sync.ts";
+import { decodeBytes } from "../serialization/internal/decode_bytes.ts";
 import type { Type } from "./type.ts";
 
 /**
@@ -34,4 +35,19 @@ export abstract class Resolver<T = unknown> {
    * @param tap The sync tap to read from.
    */
   public abstract readSync(tap: SyncReadableTapLike): T;
+
+  /**
+   * Reads a value that was written with the writer's schema from a byte array.
+   * This is the fastest way to do so for data in memory. It works like
+   * {@link Type.fromBytes}: the array may be a view of part of a larger buffer,
+   * and `bytes` and `fixed` values are views of it, so do not change it while
+   * they are in use, or copy them with `slice()` first.
+   * @param bytes The bytes of exactly one value.
+   * @returns The value, as the reader's schema has it.
+   * @throws Error when bytes are missing, or left over after the value.
+   * @throws TypeError when `bytes` is not a `Uint8Array`.
+   */
+  public fromBytes(bytes: Uint8Array): T {
+    return decodeBytes(this, bytes);
+  }
 }
