@@ -53,7 +53,11 @@ export interface UnionTypeParams {
   types: Type[];
   /** Whether to validate during writes. Defaults to true. */
   validate?: boolean;
-  /** Whether values are wrapped in the name of their branch. */
+  /**
+   * Whether values are wrapped in the name of their branch. TypeScript only
+   * knows wrapped values as those of this class. Use `createType`, which returns
+   * a type for any value, to give it others.
+   */
   wrapUnions?: UnionWrapping;
 }
 
@@ -281,12 +285,12 @@ export class UnionType extends BaseType<UnionValue> {
     this.#hasCompiledRecordReaders = this.#types.some((type) =>
       compiledRecordReader in type
     );
-    this.#indicesByKind = this.#mapKinds(params.wrapUnions ?? "always");
+    this.#indicesByKind = this.#mapKinds(params.wrapUnions);
   }
 
   /** Decides if values can be told apart without the name of their branch. */
   #mapKinds(
-    wrapUnions: UnionWrapping,
+    wrapUnions: UnionWrapping = "always",
   ): Map<ValueKind | undefined, number> | undefined {
     checkUnionWrapping(wrapUnions);
     if (wrapUnions === "always") {

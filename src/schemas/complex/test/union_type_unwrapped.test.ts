@@ -295,6 +295,23 @@ describe("wrapUnions", () => {
     );
   });
 
+  it("refuses null in the constructor too, and not only in createType", () => {
+    const types = [new NullType(), new StringType()];
+    const wrapUnions = null as never;
+    const message = 'wrapUnions must be "always", "auto" or "never", got null';
+    assertThrows(
+      () => new UnionType({ types, wrapUnions }),
+      TypeError,
+      message,
+    );
+    assertThrows(
+      () => createType(["null", "string"], { wrapUnions }),
+      TypeError,
+      message,
+    );
+    assert(new UnionType({ types, wrapUnions: undefined }).isWrapped());
+  });
+
   it("refuses other values for schemas without a union too", () => {
     const options = { wrapUnions: "autos" as never };
     const message = 'wrapUnions must be "always", "auto" or "never", got autos';

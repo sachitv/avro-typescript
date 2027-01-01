@@ -179,10 +179,15 @@ it could also be a record. If the union has a record with such a field, it is
 written as that record, without an error. Only the defaults in a schema can
 still be wrapped.
 
-`wrapUnions: "never"` throws for such a union instead. The encoded data is the
-same in all cases. `AvroReader`, `AvroWriter` and their synchronous versions
-accept the option as well. A reader applies it to the schema of the file and to
-`readerSchema`, unless that is a `Type` already.
+A record has to be an ordinary object or an instance of your own class. One that
+is a `Map`, `Date` or `Uint8Array` with the record's fields added to it is only
+valid with wrappers.
+
+`wrapUnions: "never"` throws if values of a union cannot be told apart, where
+`"auto"` keeps the wrappers. The encoded data is the same in all cases.
+`AvroReader`, `AvroWriter` and their synchronous versions accept the option as
+well. A reader applies it to the schema of the file and to `readerSchema`,
+unless that is a `Type` already.
 
 With `"auto"`, a change of the schema can change what your code gets. When an
 enum is added to `["null", "string"]`, for example, the union needs wrappers,
