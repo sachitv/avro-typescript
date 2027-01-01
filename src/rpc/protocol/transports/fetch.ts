@@ -27,7 +27,10 @@ export function createFetchTransport(
   async function exchange(request: Uint8Array): Promise<Uint8Array> {
     const fetchFn = options.fetch ?? fetch;
     const init: RequestInit = { ...(options.init ?? {}) };
-    const headers = new Headers(init.headers ?? options.headers);
+    const headers = new Headers(init.headers);
+    new Headers(options.headers).forEach((value, name) =>
+      headers.set(name, value)
+    );
     if (!headers.has("content-type")) {
       headers.set("content-type", AVRO_CONTENT_TYPE);
     }
@@ -39,7 +42,8 @@ export function createFetchTransport(
 
     const response = await fetchFn(url, init);
     if (!response.ok) {
-      await response.body?.cancel();
+      // The status says more than why the rest could not be cancelled.
+      await response.body?.cancel().catch(() => {});
       throw new Error(
         `The server responded with HTTP status ${response.status}.`,
       );

@@ -107,6 +107,15 @@ describe("createFetchHandler", () => {
     assert(requests.every((request, i) => request === sent[i]));
   });
 
+  it("also responds when onError throws", async () => {
+    const handler = await createServer({
+      onError: () => {
+        throw new Error("no log");
+      },
+    });
+    assertEquals((await handler(post(new Uint8Array([1])))).status, 400);
+  });
+
   it("tells the server about errors without ErrorEvent too", async () => {
     const errors: Error[] = [];
     const handler = await createServer({

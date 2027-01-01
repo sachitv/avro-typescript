@@ -65,6 +65,20 @@ describe("createFetchTransport", () => {
     assertEquals([...headers as Headers], [["content-type", "custom/type"]]);
   });
 
+  it("sends the headers of both options", async () => {
+    const { closed, requests } = await exchange({
+      headers: { authorization: "token", "x-both": "headers" },
+      init: { headers: { "x-init": "1", "x-both": "init" } },
+    });
+    await closed;
+    assertEquals([...requests[0][1].headers as Headers], [
+      ["authorization", "token"],
+      ["content-type", "avro/binary"],
+      ["x-both", "headers"],
+      ["x-init", "1"],
+    ]);
+  });
+
   it("supports URL endpoints", async () => {
     const { closed, requests } = await exchange(
       {},
@@ -95,6 +109,8 @@ describe("createFetchTransport", () => {
     const body = new ReadableStream({
       cancel() {
         cancelled = true;
+        // This error is not the one that matters.
+        throw new Error("cannot cancel");
       },
     });
     for (
@@ -124,8 +140,12 @@ describe("createFetchTransport", () => {
   });
 
   it("does not send a request that is aborted", async () => {
+    let sent = false;
     const { readable, writable } = await createFetchTransport(URL_TEXT, {
-      fetch: () => Promise.reject(new Error("was sent")),
+      fetch: () => {
+        sent = true;
+        return Promise.resolve(new Response());
+      },
     })();
     await (writable as WritableStream).abort(new Error("stop"));
     await assertRejects(
@@ -133,5 +153,6 @@ describe("createFetchTransport", () => {
       Error,
       "stop",
     );
+    assert(!sent);
   });
 });

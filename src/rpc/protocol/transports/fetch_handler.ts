@@ -9,7 +9,8 @@ export interface FetchHandlerOptions
   /**
    * Called with what goes wrong on the server: a request that cannot be read, or
    * a response that does not fit its schema. It is not called for the errors
-   * that handlers throw, as the client gets those.
+   * that handlers throw, as the client gets those. What it throws is ignored, as
+   * the client has to get a response.
    */
   onError?: (error: Error, request: Request) => void;
 }
@@ -35,6 +36,13 @@ export function createFetchHandler(
   options: FetchHandlerOptions = {},
 ): (request: Request) => Promise<Response> {
   const { onError, ...listenerOptions } = options;
+  const report = (error: Error, request: Request) => {
+    try {
+      onError?.(error, request);
+    } catch {
+      // From an event listener, this would end the whole server.
+    }
+  };
   return async (request) => {
     if (request.method !== "POST") {
       return new Response("Avro requests use the POST method.\n", {
@@ -65,7 +73,7 @@ export function createFetchHandler(
       },
     }, listenerOptions);
     listener.addEventListener("error", (event) => {
-      onError?.(
+      report(
         (event as ErrorEvent).error ?? (event as CustomEvent).detail,
         request,
       );
