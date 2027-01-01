@@ -4,7 +4,7 @@ import { type CheckedSyncWriter, getCodegen } from "../codegen/codegen.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { isPlainObject } from "./is_plain_object.ts";
-import { NamedType } from "./named_type.ts";
+import { getNamedType } from "./get_named_type.ts";
 import { FixedType } from "./fixed_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
@@ -100,17 +100,6 @@ export function getWrappedBranchName(value: unknown): string | undefined {
     }
   }
   return name === "null" ? undefined : name;
-}
-
-/**
- * Returns the type that has a name, which can be inside a logical type.
- * @internal
- */
-export function getNamedType(type: Type): NamedType | undefined {
-  const underlying = type instanceof LogicalType
-    ? type.getUnderlyingType()
-    : type;
-  return underlying instanceof NamedType ? underlying : undefined;
 }
 
 function wrapUnionValue(name: string, value: unknown): UnionWrappedValue {

@@ -2,7 +2,7 @@ import type { ProtocolLike } from "../../rpc/definitions/protocol_definitions.ts
 import type { MetadataInit } from "../../rpc/protocol/wire_format/metadata.ts";
 import { SchemaJSONScope } from "../../schemas/schema_json_scope.ts";
 import { NamedType } from "../../schemas/complex/named_type.ts";
-import { getNamedType } from "../../schemas/complex/union_type.ts";
+import { getNamedType } from "../../schemas/complex/get_named_type.ts";
 import type { JSONType, Type } from "../../schemas/type.ts";
 import { isNestedType } from "../../type/create_type.ts";
 
