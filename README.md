@@ -1298,9 +1298,10 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
   from a server that does not send the `id` back, and no response to one-way
   messages, as the specification says.
 - **Limits are for each request**, and not for the connection: `requestTimeout`
-  and `maxRequestSize`. A listener handles at most 100 requests of a connection
-  at the same time, and does not read from it before one is done. A connection
-  without requests stays open.
+  and `maxRequestSize`. Receiving a request, handling it and sending the
+  response can each take as long as `requestTimeout`. A listener handles at most
+  100 requests of a connection at the same time, and does not read from it
+  before one is done. A connection without requests stays open.
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
   that, use `listener.waitForClose()`.
