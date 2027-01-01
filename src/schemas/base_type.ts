@@ -1,6 +1,7 @@
 import { isWriterLogicalType } from "./logical/writer_logical_type.ts";
 import type { ReadableTapLike } from "../serialization/tap.ts";
 import type { SyncReadableTapLike } from "../serialization/tap_sync.ts";
+import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { Type } from "./type.ts";
 import { Resolver } from "./resolver.ts";
 import { safeStringify } from "./json.ts";
@@ -107,6 +108,11 @@ export abstract class BaseType<T = unknown> extends Type<T> {
    * @returns The deserialized value.
    */
   public fromSyncBuffer(buffer: ArrayBuffer): T {
-    return this.fromBytes(new Uint8Array(buffer));
+    const tap = new DirectSyncReadableTap(new Uint8Array(buffer));
+    const value = this.readSync(tap);
+    if (tap.pos !== buffer.byteLength) {
+      throw new Error("Extra data after value");
+    }
+    return value;
   }
 }

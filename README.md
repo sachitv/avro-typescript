@@ -209,10 +209,12 @@ const length = int.encodeInto(42, frame, headerSize);
 int.fromBytes(frame.subarray(headerSize, headerSize + length)); // 42
 ```
 
-`encodeInto()` returns how many bytes it wrote. It throws a `RangeError` when
-the value does not fit, and then leaves the array as it was. `fromBytes()` does
-not copy the bytes: any `bytes` and `fixed` values that it returns are views of
-the array, so copy them with `slice()` if you are going to reuse it.
+Both take a `Uint8Array`, which a Node.js `Buffer` also is, and throw a
+`TypeError` for anything else. `encodeInto()` returns how many bytes it wrote.
+It throws a `RangeError` when the value does not fit, and then leaves the array
+as it was. `fromBytes()` does not copy the bytes: any `bytes` and `fixed` values
+that it returns are views of the array, so copy them with `slice()` if you are
+going to reuse it.
 
 ## Reading Avro Files
 

@@ -3,6 +3,7 @@ import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { createType } from "../../type/create_type.ts";
 import { ValidationError } from "../error.ts";
+import { IntType } from "../primitive/int_type.ts";
 
 const RECORD = {
   type: "record",
@@ -43,6 +44,17 @@ describe("Type.fromBytes", () => {
       assertEquals(read, value);
       assertEquals(read, type.fromSyncBuffer(buffer));
     }
+  });
+
+  it("is not used by fromSyncBuffer, as a type may have one of its own", () => {
+    class Custom extends IntType {
+      override fromBytes(bytes: Uint8Array): number {
+        return this.fromSyncBuffer(bytes.slice().buffer);
+      }
+    }
+    const type = new Custom();
+    assertEquals(type.fromSyncBuffer(type.toSyncBuffer(5)), 5);
+    assertEquals(type.fromBytes(new Uint8Array(type.toSyncBuffer(5))), 5);
   });
 
   it("returns bytes and fixed values as views", () => {
