@@ -54,13 +54,17 @@ export function stringifyProtocol(
 ): string {
   const scope = new SchemaJSONScope();
   scope.namespace = namespaceOf(protocol.getName());
+  // What the messages would define if the types had nothing else.
+  const used = new SchemaJSONScope();
+  used.namespace = scope.namespace;
   const types: JSONType[] = [];
   const define = (type: Type) => {
     const named = getNamedType(type);
     // One that is defined inside another type is written there, as is one that
-    // another type has used before.
+    // another type or a message has used before.
     if (
-      named && !isNestedType(type) && !scope.defined.has(named.getFullName())
+      named && !isNestedType(type) &&
+      ![scope, used].some(({ defined }) => defined.has(named.getFullName()))
     ) {
       types.push(type.schemaJSON(scope));
     }
@@ -71,12 +75,15 @@ export function stringifyProtocol(
   declared.filter((type) =>
     type instanceof NamedType && (type.getNamespace() || !scope.namespace)
   ).forEach(define);
+  // Those that no message uses come here too, as the types are before the
+  // messages in the text: what both use has to be defined in the types.
+  scope.defined.forEach((type, name) => used.defined.set(name, type));
+  protocol.getMessages().forEach((message) => message.messageJSON(used));
+  declared.forEach(define);
   const messages = new Map<string, unknown>();
   for (const [name, message] of protocol.getMessages()) {
     messages.set(name, message.messageJSON(scope));
   }
-  // What is left is not used by any message.
-  declared.forEach(define);
   return JSON.stringify({
     protocol: protocol.getName(),
     types: types.length ? types : undefined,

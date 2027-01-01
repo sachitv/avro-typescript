@@ -124,6 +124,20 @@ describe("the text of a protocol", () => {
     );
   });
 
+  it("defines what an unused type and a message share in the first", () => {
+    // The types come before the messages. This one is written after the others,
+    // as messages cannot refer to it.
+    const unused = {
+      name: "Unused",
+      namespace: "",
+      type: "record",
+      fields: [{ name: "at", type: POINT }],
+    };
+    const messages = { where: { request: [], response: "geo.Point" } };
+    const definition = { protocol: "geo.P", types: [unused], messages };
+    assertEquals(roundTrip(definition), definition);
+  });
+
   it("refers to a recursive type inside it", () => {
     const tree = {
       name: "a.Tree",
