@@ -4,7 +4,9 @@ import type {
   SyncReadableTapLike,
   SyncWritableTapLike,
 } from "../serialization/tap_sync.ts";
+import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
+import { checkIsUint8Array } from "../serialization/internal/check_is_uint8_array.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError, ValidationError } from "./error.ts";
@@ -45,7 +47,7 @@ export abstract class Type<T = unknown> {
   /** Controls whether write operations validate values before serialization. */
   protected readonly validateWrites: boolean;
 
-  /** Kept between calls to `toSyncBuffer`, which would often need a new one. */
+  /** Kept between calls that encode, which would often need a new one. */
   #spareTap?: DirectSyncWritableTap;
 
   /** Creates a new Type instance. */
@@ -248,6 +250,52 @@ export abstract class Type<T = unknown> {
    * @returns The serialized ArrayBuffer.
    */
   public toSyncBuffer(value: T): ArrayBuffer {
+    const tap = this.#encode(value);
+    const { buffer } = tap.toUint8Array();
+    this.#keepSpareTap(tap);
+    return buffer;
+  }
+
+  /**
+   * Serializes a value into a byte array that you supply, such as one that you
+   * reuse or send in pieces, instead of a new buffer for each value.
+   *
+   * If this throws, `target` is as it was.
+   * @param value The value to serialize.
+   * @param target The array to write to. The rest of it stays as it was.
+   * @param offset Where in `target` the value starts.
+   * @returns How many bytes were written.
+   * @throws RangeError when the value does not fit, or `offset` is not a
+   * position in `target`.
+   * @throws ValidationError when the value is not valid for the schema.
+   * @throws TypeError when `target` is not a `Uint8Array`.
+   */
+  public encodeInto(value: T, target: Uint8Array, offset = 0): number {
+    checkIsUint8Array(target, "The target");
+    if (!Number.isInteger(offset) || offset < 0 || offset > target.length) {
+      throw new RangeError(
+        `Offset ${offset} is not a position in a target of ${target.length} bytes`,
+      );
+    }
+    const tap = this.#encode(value);
+    const { length } = tap;
+    const fits = length <= target.length - offset;
+    if (fits) {
+      tap.copyTo(target, offset);
+    }
+    this.#keepSpareTap(tap);
+    if (!fits) {
+      throw new RangeError(
+        `The value takes ${length} bytes, but only ${
+          target.length - offset
+        } are left in the target after offset ${offset}`,
+      );
+    }
+    return length;
+  }
+
+  /** Serializes a value into a tap, to give to `#keepSpareTap` after use. */
+  #encode(value: T): DirectSyncWritableTap {
     // Taken while in use, so that a nested call (from a getter on the value,
     // say) does not write into the same tap.
     const tap = this.#spareTap ?? new DirectSyncWritableTap();
@@ -258,11 +306,43 @@ export abstract class Type<T = unknown> {
     } else {
       this.writeSyncUnchecked(tap, value);
     }
-    const { buffer } = tap.toUint8Array();
+    return tap;
+  }
+
+  #keepSpareTap(tap: DirectSyncWritableTap): void {
     if (tap.capacity <= MAX_SPARE_CAPACITY) {
       this.#spareTap = tap;
     }
-    return buffer;
+  }
+
+  /**
+   * Deserializes a value from a byte array, which may be a view of part of a
+   * larger buffer, such as one message in a network frame. The bytes are not
+   * copied first, as they have to be for {@link fromSyncBuffer}.
+   *
+   * `bytes` and `fixed` values are views of the given array, so do not change
+   * it while they are in use, or copy them with `slice()` first.
+   *
+   * Array items that take no bytes, such as nulls, can make at most 10 million
+   * values, as a wrong count could otherwise use up all memory.
+   * @param bytes The bytes of exactly one value.
+   * @returns The deserialized value.
+   * @throws Error when bytes are missing, or left over after the value.
+   * @throws TypeError when `bytes` is not a `Uint8Array`.
+   */
+  public fromBytes(bytes: Uint8Array): T {
+    // For a Node.js Buffer, values would be Buffers too. Callers may copy a value
+    // with `slice()`, which does not copy a Buffer.
+    checkIsUint8Array(bytes, "The bytes to read");
+    const plain = bytes.constructor === Uint8Array
+      ? bytes
+      : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+    const tap = new DirectSyncReadableTap(plain);
+    const value = this.readSync(tap);
+    if (tap.pos !== bytes.length) {
+      throw new Error("Extra data after value");
+    }
+    return value;
   }
 
   /**
