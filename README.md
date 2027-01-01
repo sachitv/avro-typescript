@@ -312,11 +312,17 @@ Writer options (`AvroWriterOptions`) allow you to provide:
 - `codec`: `"null"` (default), `"deflate"`, or custom codecs via
   `EncoderRegistry`.
   - `AvroWriter` and `AvroReader` compress and decompress with the web standards
-    `CompressionStream` and `DecompressionStream`. These have no synchronous
-    form, so `SyncAvroWriter` and `SyncAvroReader` use `node:zlib`, which Node
-    (from 22.3), Deno and Bun have built in. Browsers do not have it: there, use
-    `AvroWriter` and `AvroReader`, or pass your own `"deflate"` codec in
-    `encoders` and `decoders`.
+    `CompressionStream` and `DecompressionStream`. Only in Node (from 22.3) do
+    they use `node:zlib`, which is faster there. Each block is then compressed
+    or decompressed on the calling thread.
+  - The streams have no synchronous form, so `SyncAvroWriter` and
+    `SyncAvroReader` use `node:zlib`, which Node (from 22.3), Deno and Bun have
+    built in. Browsers do not have it: there, use `AvroWriter` and `AvroReader`,
+    or pass your own `"deflate"` codec in `encoders` and `decoders`.
+  - Known difference in Node: `AvroReader` ignores extra bytes after the
+    compressed data of a block there, as `node:zlib` does. In other runtimes it
+    refuses them, as the streams do. `SyncAvroReader` always ignores them. Files
+    from Apache's Python library have such bytes.
 - `metadata`: attach arbitrary metadata key/value pairs to the container file.
   Keys that start with `avro.` are reserved by the Avro specification, and the
   writer refuses them.
