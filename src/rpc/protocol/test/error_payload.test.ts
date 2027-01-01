@@ -23,6 +23,7 @@ describe("errorToPayload", () => {
       string: "boom",
     });
     assertEquals(errorToPayload(null, ERRORS), null);
+    assertEquals(errorToPayload(new RpcError("null", null), ERRORS), null);
   });
 
   it("makes a string of everything else", () => {
@@ -37,6 +38,7 @@ describe("errorToPayload", () => {
         [new RpcError("a.Other", { code: 7 }), "a.Other"],
         [new RpcError("a.Bad", { code: "x" }), "a.Bad"],
         [new RpcError("string", 7), "7"],
+        [new RpcError("null", 7), "null"],
       ]
     ) {
       assertEquals(errorToPayload(thrown, ERRORS), { string });

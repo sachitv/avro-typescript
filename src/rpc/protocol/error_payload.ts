@@ -11,7 +11,7 @@ import { RpcError } from "../definitions/rpc_error.ts";
  * string that describes it.
  */
 export function errorToPayload(err: unknown, errorType: UnionType): unknown {
-  const value = err instanceof RpcError ? { [err.type]: err.data } : err;
+  const value = err instanceof RpcError ? wrap(err) : err;
   if (errorType.isValid(value)) {
     return value;
   }
@@ -20,13 +20,18 @@ export function errorToPayload(err: unknown, errorType: UnionType): unknown {
   };
 }
 
+/** The opposite of {@link payloadToError}. */
+function wrap({ type, data }: RpcError): unknown {
+  // A union only has a value that is not wrapped for null.
+  return type === "null" && data === null ? null : { [type]: data };
+}
+
 /**
  * Converts a value of a message's union of errors to an error to throw.
  * @param payload The value, wrapped in the name of its type.
  * @returns The error.
  */
 export function payloadToError(payload: unknown): RpcError {
-  // A union only has a value that is not wrapped for null.
   const [[type, data]] = Object.entries(payload ?? { null: null });
   return new RpcError(type, data);
 }
