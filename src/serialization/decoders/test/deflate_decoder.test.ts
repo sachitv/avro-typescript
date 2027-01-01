@@ -5,17 +5,12 @@ import {
   assertRejects,
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { stub } from "@std/testing/mock";
 import { Buffer } from "node:buffer";
-import process from "node:process";
 import zlib from "node:zlib";
+import { NODE, stubUserAgent } from "../../internal/test/user_agent.ts";
 import { DeflateDecoder } from "../deflate_decoder.ts";
 
 const text = new TextEncoder().encode("some text, some text, some text");
-
-/** Makes the decoder find no `node:zlib`, as in a browser. */
-const hideNodeZlib = () =>
-  stub(process, "getBuiltinModule", () => undefined as never);
 
 async function compressWithStream(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([new Uint8Array(data)]).stream()
@@ -24,8 +19,8 @@ async function compressWithStream(data: Uint8Array): Promise<Uint8Array> {
 }
 
 const runtimes = [
-  { name: "with node:zlib", setUp: () => undefined },
-  { name: "without node:zlib", setUp: hideNodeZlib },
+  { name: "in Node", setUp: () => stubUserAgent(NODE) },
+  { name: "in another runtime", setUp: () => undefined },
 ];
 
 for (const { name, setUp } of runtimes) {
@@ -79,7 +74,8 @@ for (const { name, setUp } of runtimes) {
 }
 
 describe("DeflateDecoder", () => {
-  it("gives the message of node:zlib, and its error as the cause", async () => {
+  it("gives the error of node:zlib as the cause, in Node", async () => {
+    using _ = stubUserAgent(NODE);
     const error = await assertRejects(
       () => new DeflateDecoder().decode(new Uint8Array()),
       TypeError,
@@ -90,21 +86,24 @@ describe("DeflateDecoder", () => {
     assertEquals(error.message, cause.message);
   });
 
-  it("ignores bytes after the end of the data, as the sync reader does", async () => {
+  it("ignores bytes after the end of the data in Node only", async () => {
     const compressed = zlib.deflateRawSync(text);
     const data = new Uint8Array([...compressed, 1, 2, 3]);
+    await assertRejects(() => new DeflateDecoder().decode(data), TypeError);
+    using _ = stubUserAgent(NODE);
+    // As the sync decoder does in every runtime.
     assertEquals(await new DeflateDecoder().decode(data), text);
   });
 
-  it("returns a plain Uint8Array, whose slice() is a copy", async () => {
+  it("returns a plain Uint8Array, whose slice() is a copy, in Node", async () => {
+    using _ = stubUserAgent(NODE);
     const result = await new DeflateDecoder().decode(zlib.deflateRawSync(text));
     assertEquals(Buffer.isBuffer(result), false);
     result.slice().fill(0);
     assertEquals(result, text);
   });
 
-  it("needs node:zlib or a DecompressionStream", async () => {
-    using _ = hideNodeZlib();
+  it("needs a DecompressionStream, except in Node", async () => {
     const original = globalThis.DecompressionStream;
     delete (globalThis as { DecompressionStream?: unknown })
       .DecompressionStream;
@@ -114,6 +113,9 @@ describe("DeflateDecoder", () => {
         Error,
         "Deflate codec not supported",
       );
+      using _ = stubUserAgent(NODE);
+      const compressed = zlib.deflateRawSync(text);
+      assertEquals(await new DeflateDecoder().decode(compressed), text);
     } finally {
       globalThis.DecompressionStream = original;
     }

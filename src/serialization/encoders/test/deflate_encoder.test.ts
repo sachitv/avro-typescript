@@ -1,16 +1,11 @@
 import { assertEquals, assertInstanceOf, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { stub } from "@std/testing/mock";
 import { Buffer } from "node:buffer";
-import process from "node:process";
 import zlib from "node:zlib";
+import { NODE, stubUserAgent } from "../../internal/test/user_agent.ts";
 import { DeflateEncoder } from "../deflate_encoder.ts";
 
 const text = new TextEncoder().encode("some text, some text, some text");
-
-/** Makes the encoder find no `node:zlib`, as in a browser. */
-const hideNodeZlib = () =>
-  stub(process, "getBuiltinModule", () => undefined as never);
 
 async function decompressWithStream(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([new Uint8Array(data)]).stream()
@@ -19,8 +14,8 @@ async function decompressWithStream(data: Uint8Array): Promise<Uint8Array> {
 }
 
 const runtimes = [
-  { name: "with node:zlib", setUp: () => undefined },
-  { name: "without node:zlib", setUp: hideNodeZlib },
+  { name: "in Node", setUp: () => stubUserAgent(NODE) },
+  { name: "in another runtime", setUp: () => undefined },
 ];
 
 for (const { name, setUp } of runtimes) {
@@ -54,15 +49,15 @@ for (const { name, setUp } of runtimes) {
 }
 
 describe("DeflateEncoder", () => {
-  it("returns a plain Uint8Array, whose slice() is a copy", async () => {
+  it("returns a plain Uint8Array, whose slice() is a copy, in Node", async () => {
+    using _ = stubUserAgent(NODE);
     const result = await new DeflateEncoder().encode(text);
     assertEquals(Buffer.isBuffer(result), false);
     result.slice().fill(0);
     assertEquals(new Uint8Array(zlib.inflateRawSync(result)), text);
   });
 
-  it("needs node:zlib or a CompressionStream", async () => {
-    using _ = hideNodeZlib();
+  it("needs a CompressionStream, except in Node", async () => {
     const original = globalThis.CompressionStream;
     delete (globalThis as { CompressionStream?: unknown }).CompressionStream;
     try {
@@ -71,13 +66,15 @@ describe("DeflateEncoder", () => {
         Error,
         "Deflate codec not supported",
       );
+      using _ = stubUserAgent(NODE);
+      const compressed = await new DeflateEncoder().encode(text);
+      assertEquals(new Uint8Array(zlib.inflateRawSync(compressed)), text);
     } finally {
       globalThis.CompressionStream = original;
     }
   });
 
   it("passes on the errors of a CompressionStream", async () => {
-    using _ = hideNodeZlib();
     const original = globalThis.CompressionStream;
     (globalThis as { CompressionStream: unknown }).CompressionStream = class {
       constructor() {

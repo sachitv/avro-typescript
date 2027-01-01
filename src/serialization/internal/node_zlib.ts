@@ -31,6 +31,19 @@ export function findNodeZlib(): NodeZlib | undefined {
 }
 
 /**
+ * Returns `node:zlib` in Node only, for the asynchronous codec, which can also
+ * use the web streams. In Node, those take long to set up for each block. In
+ * Deno and Bun they are about as fast as `node:zlib`, which would only keep the
+ * calling thread busy.
+ */
+export function findZlibInNode(): NodeZlib | undefined {
+  const { navigator } = globalThis as { navigator?: { userAgent?: string } };
+  return navigator?.userAgent?.startsWith("Node.js/")
+    ? findNodeZlib()
+    : undefined;
+}
+
+/**
  * Like {@link findNodeZlib}, for code that cannot do without it.
  * @throws Error when the runtime does not have it.
  */
