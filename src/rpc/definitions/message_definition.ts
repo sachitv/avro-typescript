@@ -36,7 +36,7 @@ export class Message {
    * Creates a new Message definition.
    * @param name The name of the message.
    * @param attrs The message attributes from the protocol definition.
-   * @param opts Options for creating types (namespace, registry).
+   * @param opts Options for creating types.
    */
   constructor(
     name: string,
@@ -52,9 +52,13 @@ export class Message {
     }
     this.responseType = createType(attrs.response, opts);
 
-    const errors = attrs.errors ? attrs.errors.slice() : [];
-    errors.unshift("string");
-    this.errorType = createType(errors, opts) as UnionType;
+    // Which error it is always has to be clear, so this union stays wrapped. The
+    // errors themselves are as the options say.
+    const errors: SchemaLike[] = ["string", ...attrs.errors ?? []];
+    this.errorType = createType(
+      errors.map((error) => createType(error, opts)),
+      { ...opts, wrapUnions: "always" },
+    ) as UnionType;
 
     this.oneWay = !!attrs["one-way"];
     if (this.oneWay) {

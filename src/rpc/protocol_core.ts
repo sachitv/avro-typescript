@@ -85,6 +85,7 @@ export class Protocol implements ProtocolLike {
     // As for a schema, a name with dots in it says what the namespace is.
     const namespace = namespaceOf(name);
     const createOpts: CreateTypeOptions = {
+      ...opts,
       namespace,
       registry,
     };

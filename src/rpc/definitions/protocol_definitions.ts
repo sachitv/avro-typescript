@@ -38,7 +38,9 @@ export interface MessageDefinition {
 }
 
 /**
- * Options for creating protocol types, extending CreateTypeOptions.
+ * Options for creating a protocol. They apply to all types in it: parameters,
+ * responses, errors and named types. Only the union of a message's errors is
+ * always wrapped, whatever `wrapUnions` is.
  */
 export interface ProtocolOptions extends CreateTypeOptions {}
 
