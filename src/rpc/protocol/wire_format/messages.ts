@@ -148,7 +148,7 @@ export interface CallResponseMessage<TResponse, TError> {
    * The decoded response or error payload data. It is undefined when the match
    * of the handshake is `NONE`, as the server has then not read the request.
    */
-  payload: TResponse | TError;
+  payload: TResponse | TError | undefined;
 }
 
 /**
@@ -333,9 +333,9 @@ export async function decodeCallResponse<TResponse, TError>(
   const envelope = await decodeCallResponseEnvelope(buffer, {
     expectHandshake,
   });
-  let payload: TResponse | TError;
+  let payload: TResponse | TError | undefined;
   if (envelope.handshake?.match === "NONE") {
-    payload = undefined as TResponse;
+    payload = undefined;
   } else {
     payload = envelope.isError
       ? await errorType.read(envelope.bodyTap)
