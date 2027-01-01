@@ -14,6 +14,8 @@ import { createFetchTransport } from "../protocol/transports/fetch.ts";
 import { createInMemoryTransportPair } from "../protocol/transports/in_memory.ts";
 import type {
   BinaryDuplexLike,
+  BinaryReadable,
+  BinaryWritable,
   StatelessTransportFactory,
 } from "../protocol/transports/transport_helpers.ts";
 
@@ -91,6 +93,57 @@ describe("the time limit of a listener", () => {
     await listener.waitForClose();
     assertEquals((reason as Error).message, "request timeout");
     assert(closed);
+  });
+
+  it("stops waiting for a client that does not take the response", async () => {
+    const protocol = Protocol.create(DEFINITION).on("get", () => 7);
+    for (const hanging of ["write", "close"]) {
+      const pair = createInMemoryTransportPair();
+      const signal = AbortSignal.timeout(50);
+      const call = callOver(pair.clientFactory, { signal });
+      const failed = hanging === "write"
+        ? assertRejects(() => call, DOMException)
+        : call;
+      const server = await pair.accept();
+      const writable = server.writable as BinaryWritable;
+      const listener = protocol.createListener({
+        readable: server.readable,
+        writable: {
+          write: (chunk) =>
+            hanging === "write" ? never() : writable.write(chunk),
+          close: never,
+        },
+      }, { requestTimeout: 20 });
+      const errors: string[] = [];
+      listener.addEventListener("error", (event) => {
+        errors.push((event as ErrorEvent).error.message);
+      });
+      await listener.waitForClose();
+      assertEquals(errors, ["The client did not take the response in time."]);
+      await failed;
+    }
+  });
+
+  it("cancels what follows the request", async () => {
+    const protocol = Protocol.create(DEFINITION).on("get", () => 7);
+    const pair = createInMemoryTransportPair();
+    const call = callOver(pair.clientFactory);
+    const server = await pair.accept();
+    const readable = server.readable as BinaryReadable;
+    let cancelled = false;
+    const listener = protocol.createListener({
+      readable: {
+        read: () => readable.read(),
+        cancel: () => {
+          cancelled = true;
+          return Promise.resolve();
+        },
+      },
+      writable: server.writable,
+    });
+    assertEquals(await call, 7);
+    await listener.waitForClose();
+    assert(cancelled);
   });
 
   it("does not matter to a call that is in time", async () => {
@@ -251,6 +304,22 @@ describe("the transport of a call that is stopped", () => {
     assertEquals(reasons, ["cancel: stop", "abort: stop"]);
   });
 
+  it("is closed when the emitter is destroyed", async () => {
+    const { duplex, reasons } = createSilent();
+    const protocol = Protocol.create(DEFINITION);
+    const emitter = protocol.createEmitter(() => Promise.resolve(duplex));
+    const call = protocol.emit("get", {}, emitter);
+    const failed = assertRejects(() => call, Error, "emitter destroyed");
+    await new Promise((resolve) => setTimeout(resolve));
+    emitter.destroy();
+    await failed;
+    await Promise.resolve();
+    assertEquals(reasons, [
+      "cancel: emitter destroyed",
+      "abort: emitter destroyed",
+    ]);
+  });
+
   it("is also closed when it opens later, and nothing is sent", async () => {
     const { duplex, reasons } = createSilent();
     let sent = false;
@@ -289,13 +358,33 @@ describe("the transport of a call that is stopped", () => {
   });
 });
 
+describe("the signal in the options of fetch", () => {
+  it("still stops the request", async () => {
+    const controller = new AbortController();
+    const factory = createFetchTransport("http://example.com", {
+      init: { signal: controller.signal },
+      fetch: (_url, init) =>
+        new Promise((_, reject) => {
+          const signal = init!.signal!;
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }),
+    });
+    const call = callOver(factory);
+    setTimeout(() => controller.abort(new Error("stop")), 5);
+    await assertRejects(() => call, Error, "stop");
+  });
+});
+
 describe("metadata", () => {
   const bytes = (...values: number[]) => new Uint8Array(values);
 
   it("goes from the caller to the handler, and back", async () => {
     let received: Map<string, Uint8Array> | undefined;
     const { call } = connect((_request, _listener, context) => {
-      received = context.metadata;
+      received = structuredClone(context.metadata);
+      // This is the handler's own map.
+      context.metadata.get("id")!.fill(5);
+      context.metadata.delete("id");
       context.responseMetadata.set("cost", bytes(2)).set("id", bytes(9));
       return 7;
     });

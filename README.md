@@ -1277,8 +1277,8 @@ await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
 });
 ```
 
-Both fail the call with a `TimeoutError`, and close its connection. The server
-can still have handled the request.
+Both fail the call with a `TimeoutError`, or with the reason of another signal,
+and close its connection. The server can still have handled the request.
 
 #### Metadata
 

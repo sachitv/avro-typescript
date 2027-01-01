@@ -23,7 +23,7 @@ import type {
   BinaryWritable,
 } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
-import { abandon, abortAfter, untilAborted } from "./abort.ts";
+import { abandon, abortAfter, untilAborted, withTimeLimit } from "./abort.ts";
 import { MessageEndpoint } from "./base.ts";
 import { decodeCallRequestEnvelope } from "../protocol/wire_format/messages.ts";
 import { readRequestPayload } from "./helpers.ts";
@@ -124,10 +124,12 @@ export class StatelessListener extends MessageListener {
     try {
       const request = await this.#readRequest(duplex.readable, timeout.signal);
       await this.#handleRequest(request, duplex, timeout.signal);
-      await duplex.writable.close();
+      // There can be more data, which nobody reads.
+      abandon({ readable: duplex.readable, writable: {} }, undefined);
     } catch (err) {
       this.dispatchError(err);
-      await abandon({
+      // Not awaited, as a client that is gone can also make this take forever.
+      abandon({
         readable: duplex.readable,
         // Closing instead of aborting tells the client that nothing will come.
         writable: { abort: () => duplex.writable.close() },
@@ -185,8 +187,9 @@ export class StatelessListener extends MessageListener {
       return;
     }
     const responseMetadata: MetadataMap = new Map();
+    // A copy, as the handler gets the same map.
+    const id = envelope.metadata.get("id")?.slice();
     const getMetadata = () => {
-      const id = envelope.metadata.get("id");
       return id ? new Map([...responseMetadata, ["id", id]]) : responseMetadata;
     };
     if (envelope.messageName === "") {
@@ -262,11 +265,22 @@ export class StatelessListener extends MessageListener {
     );
   }
 
+  /** Writes the response, and closes the transport. */
   async #respond(
     payload: Uint8Array,
     { writable }: { writable: BinaryWritable },
   ): Promise<void> {
-    await writable.write(frameMessage(payload, { frameSize: this.frameSize }));
+    const respond = async () => {
+      await writable.write(
+        frameMessage(payload, { frameSize: this.frameSize }),
+      );
+      await writable.close();
+    };
+    await withTimeLimit(
+      respond(),
+      this.#requestTimeout,
+      () => new Error("The client did not take the response in time."),
+    );
   }
 
   /** Decides whether the listener can read the client's request. */

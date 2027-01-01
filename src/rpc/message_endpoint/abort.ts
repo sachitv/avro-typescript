@@ -21,6 +21,9 @@ export function untilAborted<T>(
     const stop = () => reject(signal.reason);
     if (signal.aborted) {
       stop();
+      // Nobody is interested in this any more, also if it fails.
+      promise.catch(() => {});
+      return;
     }
     signal.addEventListener("abort", stop, { once: true });
     promise.then(resolve, reject).finally(() =>
@@ -47,6 +50,27 @@ export function abortAfter(
   }
   const timer = setTimeout(() => controller.abort(createReason()), delay);
   return () => clearTimeout(timer);
+}
+
+/**
+ * Waits for a promise, but not longer than some time.
+ * @param promise What to wait for.
+ * @param delay The time in milliseconds, like that of `abortAfter`.
+ * @param createReason Makes the error for when the time is over.
+ * @returns The value of the promise.
+ */
+export async function withTimeLimit<T>(
+  promise: Promise<T>,
+  delay: number,
+  createReason: () => unknown,
+): Promise<T> {
+  const controller = new AbortController();
+  const stopTimer = abortAfter(controller, delay, createReason);
+  try {
+    return await untilAborted(promise, controller.signal);
+  } finally {
+    stopTimer();
+  }
 }
 
 /**

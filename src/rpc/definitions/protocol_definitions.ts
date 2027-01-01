@@ -94,6 +94,7 @@ export interface MessageTransportOptions {
    * For a listener it is the time to read the request and to handle it, 30000 by
    * default. When it is over, the client gets an error, and the `signal` in the
    * context of the handler is aborted. The listener cannot stop the handler.
+   * Sending the response can take as long again.
    *
    * For an emitter it is the time of a whole call, and there is no limit by
    * default. When it is over, the call fails with a `TimeoutError`.

@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { FakeTime } from "@std/testing/time";
-import { abandon, abortAfter, untilAborted } from "../abort.ts";
+import { abandon, abortAfter, untilAborted, withTimeLimit } from "../abort.ts";
 
 const STOP = new Error("stop");
 
@@ -42,6 +42,30 @@ describe("untilAborted", () => {
     await untilAborted(Promise.resolve(), signal);
     await untilAborted(Promise.reject(STOP), signal).catch(() => {});
     assertEquals(listeners, 0);
+
+    const aborted = AbortSignal.abort(STOP);
+    aborted.addEventListener = () => listeners++;
+    await untilAborted(new Promise(() => {}), aborted).catch(() => {});
+    assertEquals(listeners, 0);
+  });
+});
+
+describe("withTimeLimit", () => {
+  const limit = <T>(promise: Promise<T>, delay: number) =>
+    withTimeLimit(promise, delay, () => new Error("too late"));
+
+  it("gives what the promise gives, and stops the timer", async () => {
+    using time = new FakeTime();
+    assertEquals(await limit(Promise.resolve(7), 10), 7);
+    await assertRejects(() => limit(Promise.reject(STOP), 10), Error, "stop");
+    assertEquals(time.next(), false);
+  });
+
+  it("fails after the time", async () => {
+    using time = new FakeTime();
+    const result = limit(new Promise(() => {}), 10);
+    time.tick(10);
+    await assertRejects(() => result, Error, "too late");
   });
 });
 
