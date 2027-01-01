@@ -146,6 +146,16 @@ export class Source {
     return name;
   }
 
+  /**
+   * Adds a constructor of plain objects and returns its name. Nothing about
+   * these objects tells that they have one.
+   */
+  declareConstructor(parameters: string, body: string): string {
+    const name = this.declare(parameters, body);
+    this.#functions.push(`${name}.prototype = Object.prototype;`);
+    return name;
+  }
+
   /** Returns the code that makes the function out of the objects. */
   finish(parameters: string, body: string): string {
     return `"use strict";\n${
@@ -162,6 +172,38 @@ export class Source {
 /** Writes a name from the schema as a string in the source. */
 function quote(name: string): string {
   return JSON.stringify(name);
+}
+
+/**
+ * Like {@link objectLiteral}, for objects of which a caller is likely to keep
+ * many: the records of an array, and the wrappers of union values.
+ *
+ * It calls a constructor, which makes the same object as a literal would. V8
+ * keeps count of how long the objects of each literal live, and when it takes
+ * them for long-lived, it puts them where they cost far more to clean up. That
+ * made reading up to twice as slow, in about half of all runs. Single records
+ * are literals all the same, as a call for each makes reading files slower.
+ */
+function newObject(
+  properties: [name: string, value: string][],
+  source: Source,
+): string {
+  const names = properties.map(([name]) => name);
+  if (names.length === 0 || names.some(isInheritedName)) {
+    return objectLiteral(properties);
+  }
+  const parameters = names.map((_, i) => `p${i}`);
+  const literal = objectLiteral(names.map((name, i) => [name, parameters[i]!]));
+  const values = properties.map(([, value]) => value);
+  return `new ${
+    source.declareConstructor(
+      parameters.join(", "),
+      // An assignment could run into a setter that was added to all objects.
+      `if (${inheritsAny(names)}) return ${literal};\n` +
+        names.map((name, i) => `this[${quote(name)}] = ${parameters[i]};`)
+          .join("\n"),
+    )
+  }(${values.join(", ")})`;
 }
 
 /** Writes an object with these properties, given as names and expressions. */
@@ -210,20 +252,21 @@ function readExpression(type: Type, source: Source): string {
   return `${source.bind(type)}.readSync(t)`;
 }
 
-function recordExpression(
+/** Returns the fields of a record and the expressions that read them. */
+function readFields(
   { fieldNames, fieldTypes }: RecordReaderContext,
   source: Source,
-): string {
-  return objectLiteral(
-    fieldNames.map((name, i) => [name, readExpression(fieldTypes[i]!, source)]),
-  );
+): [name: string, value: string][] {
+  return fieldNames.map((name, i) => {
+    return [name, readExpression(fieldTypes[i]!, source)];
+  });
 }
 
 function unionReaderBody(type: UnionType, source: Source): string {
   const cases = type.getBranches().map(({ name, isNull, type }, index) => {
     const value = isNull
       ? "null"
-      : objectLiteral([[name, readExpression(type, source)]]);
+      : newObject([[name, readExpression(type, source)]], source);
     return `case ${index}: return ${value};`;
   });
   return `const index = t.readInt();
@@ -381,6 +424,11 @@ function isInheritedName(name: string): boolean {
   return name in Object.prototype;
 }
 
+/** Returns an expression that tells whether every object has one of these. */
+function inheritsAny(names: string[]): string {
+  return names.map((name) => `${quote(name)} in Object.prototype`).join(" || ");
+}
+
 /**
  * Returns a statement that leaves the record to the shared code while
  * `Object.prototype` has something by the name of a field, which a program or
@@ -531,7 +579,7 @@ class GeneratedReaderStrategy extends CompiledReaderStrategy {
       ? undefined
       : this.#codegen.generate<CompiledSyncReader>(
         "t",
-        (source) => `return ${recordExpression(context, source)};`,
+        (source) => `return ${objectLiteral(readFields(context, source))};`,
       );
     return generated ?? super.assembleSyncRecordReader(context, fieldReaders);
   }
@@ -546,7 +594,7 @@ class GeneratedReaderStrategy extends CompiledReaderStrategy {
         "t, result, start, count",
         (source) =>
           `for (let i = start; i < start + count; i++) {
-result[i] = ${recordExpression(context, source)};
+result[i] = ${newObject(readFields(context, source), source)};
 }`,
       );
     return generated ?? this.createSyncRecordBlockReader(context, fieldReaders);

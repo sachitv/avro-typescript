@@ -507,6 +507,88 @@ describe("generated code", () => {
     }
   });
 
+  it("reads plain objects, whatever all objects have", () => {
+    const fields = (...names: string[]) =>
+      names.map((name) => ({ name, type: "int" }));
+    const inner = record("Inner", fields("id", "admin"));
+    // Of these, all objects have the last three from the start.
+    const names = ["a", "b", "toString", "constructor", "__proto__"];
+    const schema = record("Outer", [
+      { name: "one", type: inner },
+      { name: "union", type: ["null", "Inner"] },
+      { name: "list", type: { type: "array", items: "Inner" } },
+      { name: "empty", type: { type: "array", items: record("Empty", []) } },
+      ...fields(...names),
+    ]);
+    const evolved = record("Inner", [
+      ...fields("admin"),
+      { name: "added", type: "int", default: 3 },
+      ...fields("id"),
+    ]);
+    const plain = { id: 1, admin: 2 };
+    const value = {
+      one: plain,
+      union: { Inner: plain },
+      list: [plain, plain],
+      empty: [{}, {}],
+      ...Object.fromEntries(names.map((name, i) => [name, i])),
+    };
+    const codegen = new CountingCodegen();
+    withCodegen(codegen, () => {
+      const type = createType(schema);
+      const bytes = type.toSyncBuffer(value);
+      const innerType = createType(inner);
+      const innerBytes = new Uint8Array(innerType.toSyncBuffer(plain));
+      const resolver = createType(evolved).createResolver(innerType);
+      const check = () => {
+        const read = type.fromSyncBuffer(bytes) as typeof value;
+        const resolved = resolver.readSync(
+          new DirectSyncReadableTap(innerBytes),
+        );
+        // Everything that an object can have, and not only its own values.
+        const describe = (object: object) => [
+          Object.getPrototypeOf(object) === Object.prototype,
+          Object.entries(Object.getOwnPropertyDescriptors(object)).map((
+            [name, { value, ...flags }],
+          ) => [name, typeof value === "object" || value, flags]),
+        ];
+        const literals = [
+          [read, value],
+          [read.one, plain],
+          [read.union, value.union],
+          [read.union.Inner, plain],
+          [read.list[1]!, plain],
+          [read.empty[1]!, {}],
+          [resolved as object, { id: 1, admin: 2, added: 3 }],
+        ] as const;
+        for (const [object, literal] of literals) {
+          assertEquals(describe(object), describe(literal));
+        }
+      };
+      check();
+      // Assigning to these would call the setter, or throw. One at a time, as
+      // each of the fields has to be looked for.
+      const additions: PropertyDescriptor[] = [
+        { set: () => assert(false, "called a setter") },
+        { value: undefined, writable: false },
+      ];
+      for (const name of ["id", "admin", "added", "Inner", "a", "union"]) {
+        for (const addition of additions) {
+          Object.defineProperty(Object.prototype, name, {
+            ...addition,
+            configurable: true,
+          });
+          try {
+            check();
+          } finally {
+            delete (Object.prototype as Record<string, unknown>)[name];
+          }
+        }
+      }
+    });
+    assertEquals(codegen.failures, 0);
+  });
+
   it("notices one such addition, for one field and for several", () => {
     const prototype = Object.prototype as Record<string, unknown>;
     const fields = ["id", "other"].map((name) => ({ name, type: "int" }));
