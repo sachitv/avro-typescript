@@ -175,6 +175,41 @@ describe("a call", () => {
     assertEquals(await second, 7);
   });
 
+  it("fails when an event listener or a callback stops it", async () => {
+    const { call, emitter } = connect(() => 7);
+    const controller = new AbortController();
+    const stop = () => controller.abort(new Error("stop"));
+    const options = { signal: controller.signal, onMetadata: stop };
+    await assertRejects(() => call(options), Error, "stop");
+
+    emitter.addEventListener("handshake", () => emitter.destroy());
+    await assertRejects(() => call(), Error, "emitter destroyed");
+  });
+
+  it("is not sent again when it is stopped after the first request", async () => {
+    const client = Protocol.create(DEFINITION);
+    const server = Protocol.create({
+      ...DEFINITION,
+      types: [{ name: "X", type: "fixed", size: 1 }],
+    }).on("get", () => 7);
+    const pair = createInMemoryTransportPair();
+    let connections = 0;
+    const emitter = client.createEmitter(async () => {
+      connections++;
+      const duplex = await pair.clientFactory();
+      server.createListener(await pair.accept());
+      return duplex;
+    });
+    const controller = new AbortController();
+    emitter.addEventListener("handshake", () => controller.abort());
+    await assertRejects(
+      () => client.emit("get", {}, emitter, { signal: controller.signal }),
+      DOMException,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assertEquals(connections, 1);
+  });
+
   it("fails when the emitter is destroyed", async () => {
     const { call, emitter } = connect(never);
     const calls = [call(), call()];
@@ -273,6 +308,44 @@ describe("metadata", () => {
     const id = bytes(0, 0, 0, 1);
     assertEquals(received, new Map([["trace", bytes(1)], ["id", id]]));
     assertEquals(response, new Map([["cost", bytes(2)], ["id", id]]));
+  });
+
+  it("can be anything that gives entries, also for a second request", async () => {
+    /** Calls a server that does not know the client yet, which takes two requests. */
+    const callNewServer = async (metadata: CallOptions["metadata"]) => {
+      const server = Protocol.create({
+        ...DEFINITION,
+        types: [{ name: "X", type: "fixed", size: 1 }],
+      });
+      let received: unknown;
+      server.on("get", (_request, _listener, { metadata }) => {
+        received = metadata.get("trace");
+        return 7;
+      });
+      const pair = createInMemoryTransportPair();
+      let connections = 0;
+      await callOver(async () => {
+        connections++;
+        const duplex = await pair.clientFactory();
+        server.createListener(await pair.accept());
+        return duplex;
+      }, { metadata });
+      assertEquals(connections, 2);
+      return received;
+    };
+    const entries: [string, Uint8Array][] = [["trace", bytes(1)]];
+    for (
+      const metadata of [
+        entries,
+        new Map(entries),
+        new Map(entries).entries(),
+        Object.fromEntries(entries),
+      ]
+    ) {
+      assertEquals(await callNewServer(metadata), bytes(1));
+    }
+    const wrong = { trace: "1" as unknown as Uint8Array };
+    await assertRejects(() => callNewServer(wrong), TypeError, "trace");
   });
 
   it("also comes with an error", async () => {

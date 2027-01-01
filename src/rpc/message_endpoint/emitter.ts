@@ -1,3 +1,4 @@
+import { toRequiredMetadataMap } from "../protocol/wire_format/metadata.ts";
 import {
   decodeCallResponseEnvelope,
   encodeCallRequest,
@@ -274,7 +275,11 @@ export class StatelessEmitter extends MessageEmitter {
     );
     this.#pending.add(call);
     try {
-      return await this.#performCall(message, request, options, call.signal);
+      // Not only the exchange, as listeners and callbacks can stop a call too.
+      return await untilAborted(
+        this.#performCall(message, request, options, call.signal),
+        call.signal,
+      );
     } finally {
       this.#pending.delete(call);
       stopTimer();
@@ -290,9 +295,11 @@ export class StatelessEmitter extends MessageEmitter {
   async #performCall(
     message: Message,
     request: unknown,
-    { metadata, onMetadata }: CallOptions,
+    { metadata: init, onMetadata }: CallOptions,
     signal: AbortSignal,
   ): Promise<unknown> {
+    // Once, as an iterator has nothing left for a second request.
+    const metadata = toRequiredMetadataMap(init);
     let omitProtocol = true;
     while (true) {
       const handshake = this.buildHandshakeRequest(omitProtocol);
@@ -303,6 +310,7 @@ export class StatelessEmitter extends MessageEmitter {
         request,
         requestType: message.requestType,
       });
+      signal.throwIfAborted();
       const payload = await this.#exchange(encoded, signal);
       const envelope = await decodeCallResponseEnvelope(
         toArrayBuffer(payload),

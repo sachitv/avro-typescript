@@ -1,5 +1,8 @@
 import type { ProtocolLike } from "../../rpc/definitions/protocol_definitions.ts";
-import type { MetadataInit } from "../../rpc/protocol/wire_format/metadata.ts";
+import {
+  type MetadataInit,
+  toRequiredMetadataMap,
+} from "../../rpc/protocol/wire_format/metadata.ts";
 import { SchemaJSONScope } from "../../schemas/schema_json_scope.ts";
 import { NamedType } from "../../schemas/complex/named_type.ts";
 import { getNamedType } from "../../schemas/internal/get_named_type.ts";
@@ -101,20 +104,7 @@ export function metadataWithId(
   id: number,
   base?: MetadataInit | null,
 ): MetadataInit {
-  const map = new Map<string, Uint8Array>();
-  if (base instanceof Map) {
-    for (const [key, value] of base) {
-      map.set(key, value.slice());
-    }
-  } else if (Array.isArray(base)) {
-    for (const [key, value] of base) {
-      map.set(key, value.slice());
-    }
-  } else if (base && typeof base === "object") {
-    for (const [key, value] of Object.entries(base)) {
-      map.set(key, (value as Uint8Array).slice());
-    }
-  }
+  const map = toRequiredMetadataMap(base);
   map.set("id", int32ToBytes(id));
   return map;
 }
