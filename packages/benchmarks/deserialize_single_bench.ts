@@ -22,7 +22,7 @@ import { DirectSyncReadableTap } from "../../src/serialization/direct_tap_sync.t
  * - bytes: avro-typescript uses Uint8Array, avsc/avro-js use Buffer
  * - maps: avro-typescript uses Map, avsc/avro-js use plain objects
  * - unions: avro-typescript uses wrapped {type: value}, avsc/avro-js use unwrapped values
- * - long: avro-typescript uses bigint, avsc/avro-js use number (with precision loss)
+ * - long: avro-typescript uses bigint, avsc/avro-js use number
  */
 
 // =============================================================================

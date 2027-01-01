@@ -18,8 +18,8 @@ import {
   createType,
   SyncAvroReader,
   SyncAvroWriter,
+  SyncReadableTap,
 } from "../../src/mod.ts";
-import { DirectSyncReadableTap } from "../../src/serialization/direct_tap_sync.ts";
 import type { SchemaLike } from "../../src/type/create_type.ts";
 import type { BenchmarkLibrary } from "./library_targets.ts";
 
@@ -149,10 +149,10 @@ const MESSAGE_SCHEMA: SchemaLike = {
     return id + score + added;
   };
   await benchmark("read 1000 records with a newer schema", 999 * 1.25 + 7, [
-    ["avro-typescript", () =>
-      summary(
-        resolver.readSync(new DirectSyncReadableTap(new Uint8Array(encoded))),
-      )],
+    [
+      "avro-typescript",
+      () => summary(resolver.readSync(new SyncReadableTap(encoded))),
+    ],
     ["avsc", () => summary(avscType.fromBuffer(nodeEncoded, avscResolver))],
     [
       "avro-js",

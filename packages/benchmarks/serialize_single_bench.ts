@@ -24,7 +24,7 @@ import {
  * - bytes: avro-typescript uses Uint8Array, avsc/avro-js use Buffer
  * - maps: avro-typescript uses Map, avsc/avro-js use plain objects
  * - unions: avro-typescript uses wrapped {type: value}, avsc/avro-js use unwrapped values
- * - long: avro-typescript uses bigint, avsc/avro-js use number (with precision loss)
+ * - long: avro-typescript uses bigint, avsc/avro-js use number
  */
 
 // =============================================================================
@@ -358,7 +358,7 @@ function createLibraryTypes(schema: SchemaLike): LibraryTypes {
 /**
  * Convert avro-typescript data to avsc/avro-js compatible format
  * - Uint8Array -> Buffer
- * - bigint -> number (with precision loss warning for large values)
+ * - bigint -> number, exact only up to 2^53
  * - Map -> plain object
  * - wrapped union -> unwrapped value
  */
