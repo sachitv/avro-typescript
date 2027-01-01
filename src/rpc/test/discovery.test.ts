@@ -44,6 +44,33 @@ describe("discoverProtocol", () => {
     );
   });
 
+  it("ends the transport when it fails", async () => {
+    const ended: string[] = [];
+    const transport = {
+      readable: {
+        read: () => Promise.resolve(null),
+        cancel: (reason: unknown) => {
+          ended.push(`cancel: ${reason}`);
+          return Promise.resolve();
+        },
+      },
+      writable: {
+        write: () => Promise.reject(new Error("broken")),
+        close: () => Promise.resolve(),
+        abort: (reason: unknown) => {
+          ended.push(`abort: ${reason}`);
+          return Promise.resolve();
+        },
+      },
+    };
+    await assertRejects(
+      () => discoverProtocol(() => Promise.resolve(transport)),
+      Error,
+      "broken",
+    );
+    assertEquals(ended, ["cancel: Error: broken", "abort: Error: broken"]);
+  });
+
   it("handles frameSize option being undefined", async () => {
     // Test that opts.frameSize can be undefined without throwing during frameMessage
     const transportFactory = () =>

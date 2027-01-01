@@ -27,7 +27,7 @@ import type { BinaryDuplexLike } from "../protocol/transports/transport_helpers.
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
 import { PendingCalls } from "./pending_calls.ts";
 import { readPeerProtocol } from "../protocol/peer_protocols.ts";
-import { readResponsePayload, readSingleMessage } from "./helpers.ts";
+import { exchangeMessage, readResponsePayload } from "./helpers.ts";
 
 /**
  * Abstract base class for message emitters in Avro RPC.
@@ -325,13 +325,10 @@ export class StatelessEmitter extends MessageEmitter {
     const opening =
       (async () => toBinaryDuplex(await this.#transportFactory()))();
     const exchange = async () => {
-      const { readable, writable } = await opening;
+      const duplex = await opening;
       signal.throwIfAborted();
-      await writable.write(
-        frameMessage(request, { frameSize: this.frameSize }),
-      );
-      await writable.close();
-      return await readSingleMessage(readable);
+      const framed = frameMessage(request, { frameSize: this.frameSize });
+      return await exchangeMessage(duplex, framed);
     };
     try {
       return await untilAborted(exchange(), signal);

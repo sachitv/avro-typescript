@@ -6,7 +6,8 @@ import {
 } from "./protocol/wire_format/handshake.ts";
 import { ReadableTap } from "../serialization/tap.ts";
 import { metadataWithId, toArrayBuffer } from "./protocol/protocol_helpers.ts";
-import { readSingleMessage } from "./message_endpoint/helpers.ts";
+import { abandon } from "./message_endpoint/abort.ts";
+import { exchangeMessage } from "./message_endpoint/helpers.ts";
 import { toBinaryDuplex } from "./protocol/transports/transport_helpers.ts";
 import type { BinaryDuplexLike } from "./protocol/transports/transport_helpers.ts";
 import type { MessageTransportOptions } from "./definitions/protocol_definitions.ts";
@@ -45,10 +46,13 @@ export async function discoverProtocol(
     requestType: createType("null"),
   });
   const framed = frameMessage(encoded, { frameSize: opts.frameSize });
-  await transport.writable.write(framed);
-  await transport.writable.close();
-
-  const payload = await readSingleMessage(transport.readable);
+  let payload: Uint8Array;
+  try {
+    payload = await exchangeMessage(transport, framed);
+  } catch (error) {
+    abandon(transport, error);
+    throw error;
+  }
   // A server that does not know the client only responds with a handshake.
   const { serverProtocol } = await readHandshakeResponseFromTap(
     new ReadableTap(toArrayBuffer(payload)),
