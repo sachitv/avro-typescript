@@ -396,12 +396,15 @@ await reader.close();
   space in the file, such as nulls and records of nulls. Those can make 10
   million values, or as many as this option when it is higher: a wrong count in
   a tiny file could otherwise use up all memory. Null fields that `readerSchema`
-  drops count towards that as well. This does not make files from untrusted
-  sources safe to read, as a schema can be made to turn little data into very
-  many values in other ways. Read such files in a process of their own, with a
-  memory limit. Fields that `readerSchema` drops count too, except items nested
-  in a dropped block that is stored with its byte size, which is skipped whole.
-  Iterating to a record over the limit throws a `RangeError`.
+  drops from array items count towards that as well, but an array that it drops
+  only counts towards this option, and not towards the 10 million. `ReadableTap`
+  and `SyncReadableTap` have the same limit of 10 million, for all that is read
+  with one tap. This does not make files from untrusted sources safe to read, as
+  a schema can be made to turn little data into very many values in other ways.
+  Read such files in a process of their own, with a memory limit. Fields that
+  `readerSchema` drops count too, except items nested in a dropped block that is
+  stored with its byte size, which is skipped whole. Iterating to a record over
+  the limit throws a `RangeError`.
 - `closeHook`: run cleanup once the reader is closed. A closed reader returns no
   more records, so finish reading first.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.

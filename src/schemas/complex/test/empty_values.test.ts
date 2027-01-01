@@ -93,24 +93,78 @@ describe("countEmptyValues", () => {
   });
 });
 
+/** Counts for items of one type that are read into another. */
+function countResolved(reader: Type, writer: Type): number {
+  return countResolvedEmptyValues(writer, reader.createResolver(writer));
+}
+
 describe("countResolvedEmptyValues", () => {
   const empty = createType(record("Row"));
   const nulls = createType(record("Row", "null", "null"));
+  /** An empty record and a reader that adds one field to it. */
+  const adding = (type: SchemaLike, value: unknown) =>
+    createType({
+      type: "record",
+      name: "Row",
+      fields: [{ name: "added", type, default: value }],
+    } as SchemaLike);
 
   it("counts the fields that the reader adds", () => {
-    assertEquals(countResolvedEmptyValues(nulls, empty), 3);
+    assertEquals(countResolved(adding("null", null), empty), 2);
+    assertEquals(countResolved(adding("string", "text"), empty), 2);
+    // The bytes of a default are one value.
+    assertEquals(countResolved(adding("bytes", "abc"), empty), 2);
+  });
+
+  it("counts what is inside the fields that the reader adds", () => {
+    const inner = record("Inner", "null", "null");
+    const value = { f0: null, f1: null };
+    // The row, the field, and the two nulls in it.
+    assertEquals(countResolved(adding(inner, value), empty), 4);
+    const array = { type: "array", items: inner } as SchemaLike;
+    assertEquals(countResolved(adding(array, [value, value]), empty), 8);
+    const map = { type: "map", values: "int" } as SchemaLike;
+    assertEquals(countResolved(adding(map, { a: 1, b: 2 }), empty), 4);
   });
 
   it("counts the fields that the reader drops", () => {
-    assertEquals(countResolvedEmptyValues(empty, nulls), 3);
+    assertEquals(countResolved(empty, nulls), 3);
   });
 
-  it("counts the fields that a logical type of the reader adds", () => {
-    assertEquals(countResolvedEmptyValues(new WrappedType(nulls), empty), 3);
+  it("counts a default that is too large for the arguments of a call", () => {
+    const items = Array.from({ length: 200_000 }, (_, i) => i);
+    const array = { type: "array", items: "int" } as SchemaLike;
+    assertEquals(countResolved(adding(array, items), empty), 200_002);
+    const map = { type: "map", values: "int" } as SchemaLike;
+    const entries = Object.fromEntries(items.map((i) => [`k${i}`, i]));
+    assertEquals(countResolved(adding(map, entries), empty), 200_002);
+  });
+
+  it("counts what a logical type of the reader makes", () => {
+    class PairType extends WrappedType {
+      protected override fromUnderlying(value: Record<string, unknown>) {
+        return { first: value, second: null };
+      }
+    }
+    // The pair, the record, and the two nulls in them.
+    const pair = new PairType(adding("null", null));
+    assertEquals(countResolved(pair, empty), 4);
+  });
+
+  it("counts a value that contains itself once", () => {
+    const value: Record<string, unknown> = { nothing: null };
+    value.self = value;
+    class EndlessType extends WrappedType {
+      protected override fromUnderlying() {
+        return value;
+      }
+    }
+    // The value, its null, and the value again.
+    assertEquals(countResolved(new EndlessType(empty), empty), 3);
   });
 
   it("counts nothing when the writer's type takes up bytes", () => {
     const writer = createType(record("Row", "int"));
-    assertEquals(countResolvedEmptyValues(nulls, writer), 0);
+    assertEquals(countResolved(writer, writer), 0);
   });
 });
