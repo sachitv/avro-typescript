@@ -1,24 +1,7 @@
-import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { type Block, BlockIterator } from "../block_iterator.ts";
-import { SyncBlockIterator } from "../block_iterator_sync.ts";
-
-/** A block that returns the values, or throws those that are errors. */
-function blockOf(...values: unknown[]): Block {
-  return {
-    get left() {
-      return values.length;
-    },
-    read() {
-      const value = values.shift();
-      if (value instanceof Error) {
-        throw value;
-      }
-      return value;
-    },
-    assertComplete() {},
-  };
-}
+import { blockOf } from "./fixtures.ts";
 
 function iterate(blocks: Block[], repeatsErrors = false): BlockIterator {
   return new BlockIterator(async () => {
@@ -28,17 +11,12 @@ function iterate(blocks: Block[], repeatsErrors = false): BlockIterator {
   }, repeatsErrors);
 }
 
-function iterateSync(blocks: Block[], repeatsErrors = false) {
-  return new SyncBlockIterator(() => blocks.shift(), repeatsErrors);
-}
-
 const DONE = { value: undefined, done: true };
 
 describe("BlockIterator", () => {
   it("goes over the values of all blocks, also after empty ones", async () => {
-    const blocks = () => [blockOf(), blockOf(1, 2), blockOf(), blockOf(3)];
-    assertEquals(await Array.fromAsync(iterate(blocks())), [1, 2, 3]);
-    assertEquals([...iterateSync(blocks())], [1, 2, 3]);
+    const blocks = [blockOf(), blockOf(1, 2), blockOf(), blockOf(3)];
+    assertEquals(await Array.fromAsync(iterate(blocks)), [1, 2, 3]);
   });
 
   it("gives overlapping calls their values in order", async () => {
@@ -142,8 +120,6 @@ describe("BlockIterator", () => {
       records.next(),
     ]);
     assertEquals(results, [{ value: 1, done: false }, DONE, DONE]);
-    const sync = iterateSync([blockOf(1, 2)]);
-    assertEquals([sync.next(), sync.return(), sync.next()], results);
   });
 
   it("can do what a generator can", async () => {
@@ -169,30 +145,6 @@ describe("BlockIterator", () => {
       }
       assertEquals(await used.next(), DONE);
     }
-
-    function* syncGenerator() {
-      for (const value of [1, 2, 3]) {
-        yield value;
-      }
-    }
-    for (const make of [() => iterateSync(values()), syncGenerator]) {
-      const returned = make();
-      returned.next();
-      assertEquals(returned.return(5 as never), { value: 5, done: true });
-      assertEquals(returned.next(), DONE as IteratorResult<number>);
-      const thrown = make();
-      thrown.next();
-      assertThrows(() => thrown.throw(new Error("stop")), Error, "stop");
-      assertEquals(thrown.next(), DONE as IteratorResult<number>);
-      const used = make() as Generator<number>;
-      {
-        using records = used;
-        records.next();
-      }
-      assertEquals(used.next(), DONE as IteratorResult<number>);
-      const mapped = (make() as Generator<number>).map((value) => value * 2);
-      assertEquals(mapped.toArray(), [2, 4, 6]);
-    }
   });
 
   it("is done after an error, or throws it each time", async () => {
@@ -210,14 +162,5 @@ describe("BlockIterator", () => {
     await repeating.next();
     await assertRejects(() => repeating.next(), Error, "bad");
     await assertRejects(() => repeating.next(), Error, "bad");
-
-    const sync = iterateSync(blocks());
-    sync.next();
-    assertThrows(() => sync.next(), Error, "bad");
-    assertEquals(sync.next(), DONE as IteratorResult<unknown>);
-    const syncRepeating = iterateSync(blocks(), true);
-    syncRepeating.next();
-    assertThrows(() => syncRepeating.next(), Error, "bad");
-    assertThrows(() => syncRepeating.next(), Error, "bad");
   });
 });
