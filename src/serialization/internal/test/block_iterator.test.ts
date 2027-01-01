@@ -72,13 +72,26 @@ describe("BlockIterator", () => {
   });
 
   it("does not let a new call overtake one that waits", async () => {
-    const records = iterate([blockOf(1, 2, 3)]);
-    const first = records.next();
-    const second = records.next();
-    // Made when the block has been read, but `second` has not had its turn.
-    const third = first.then(() => records.next());
-    const results = await Promise.all([first, second, third]);
-    assertEquals(results.map(({ value }) => value), [1, 2, 3]);
+    // Once the block has been read, `second` is still waiting for a few turns
+    // of the microtask queue. The new call is made at each of those.
+    for (let turns = 0; turns < 20; turns++) {
+      const blocks = [blockOf(1, 2, 3)];
+      let third: Promise<IteratorResult<unknown>> | undefined;
+      const records = new BlockIterator(async () => {
+        await new Promise((resolve) => setTimeout(resolve));
+        (async () => {
+          for (let i = 0; i < turns; i++) {
+            await undefined;
+          }
+          third = records.next();
+        })();
+        return blocks.shift();
+      }, false);
+      const results = await Promise.all([records.next(), records.next()]);
+      await new Promise((resolve) => setTimeout(resolve));
+      results.push(await third!);
+      assertEquals(results.map(({ value }) => value), [1, 2, 3]);
+    }
   });
 
   it("waits for values that are promises, in turn", async () => {

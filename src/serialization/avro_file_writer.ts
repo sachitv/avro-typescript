@@ -91,6 +91,11 @@ export class AvroFileWriter {
    * that point, so nothing should follow.
    */
   #output?: Promise<void>;
+  /**
+   * How many parts of the file, the header and blocks, are handed over but not
+   * written. At 0, `append()` has nothing to wait for, which saves time.
+   */
+  #unwritten = 1;
   /** Set when a write fails, for calls made after that. */
   #failure?: { error: unknown };
   #closing?: Promise<void>;
@@ -138,20 +143,18 @@ export class AvroFileWriter {
    * Calls may overlap: records are written in the order of the calls. Awaiting
    * each call keeps blocks from piling up in memory when the output is slow.
    */
-  public append(record: unknown): Promise<void> {
-    // Not an async method, which would make more promises for each record. Most
-    // calls return the one for the output so far, which has usually settled.
-    try {
-      this.#ensureOpen();
-      // Encoded at once. Otherwise a call made in the meantime could overtake
-      // this one, or the caller could change the record.
-      this.#writeToBlock(record);
-    } catch (error) {
-      return Promise.reject(error);
+  public async append(record: unknown): Promise<void> {
+    this.#ensureOpen();
+
+    // Encoded before anything is awaited. Otherwise a call made in the meantime
+    // could overtake this one, or the caller could change the record.
+    this.#writeToBlock(record);
+
+    if (this.#block.length >= this.#blockSize) {
+      await this.#writePending();
+    } else if (this.#unwritten > 0) {
+      await this.#startOutput();
     }
-    return this.#block.length >= this.#blockSize
-      ? this.#writePending()
-      : this.#startOutput();
   }
 
   /**
@@ -322,6 +325,7 @@ export class AvroFileWriter {
   async #write(write: () => Promise<void>): Promise<void> {
     try {
       await write();
+      this.#unwritten--;
     } catch (error) {
       this.#failure = { error };
       throw error;
@@ -387,6 +391,7 @@ export class AvroFileWriter {
     // Room for a normal block, which may double in size as it fills up.
     this.#block.clear(4 * this.#blockSize);
     this.#blockCount = 0;
+    this.#unwritten++;
 
     return this.#output = earlier.then(() =>
       this.#write(() => this.#writeBlock(records, count))

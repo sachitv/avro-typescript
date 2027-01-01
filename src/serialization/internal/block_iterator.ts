@@ -19,7 +19,7 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  *
  * It works like an async generator, but that takes several promises and turns of
  * the microtask queue for each value. This only waits between blocks: until a
- * block runs out, `next()` reads a value at once and returns a settled promise.
+ * block runs out, `next()` reads a value at once and waits for nothing.
  */
 export class BlockIterator implements AsyncIterableIterator<unknown> {
   readonly #nextBlock: () => Promise<Block | undefined>;
@@ -46,21 +46,22 @@ export class BlockIterator implements AsyncIterableIterator<unknown> {
   }
 
   /** Returns the next value. Calls may overlap. */
-  next(): Promise<IteratorResult<unknown>> {
+  async next(): Promise<IteratorResult<unknown>> {
     const block = this.#block;
     // Calls that overlap take their turn, so that values stay in order.
     if (this.#pending > 0 || block === undefined || block.left === 0) {
-      return this.#enqueue(() => this.#advance());
+      return await this.#enqueue(() => this.#advance());
     }
+    let value: unknown;
     try {
-      const value = block.read();
-      return isThenable(value)
-        ? this.#enqueue(() => this.#unwrap(value))
-        : Promise.resolve({ value, done: false });
+      value = block.read();
     } catch (error) {
       this.#fail(error);
-      return Promise.reject(error);
+      throw error;
     }
+    return isThenable(value)
+      ? await this.#enqueue(() => this.#unwrap(value))
+      : { value, done: false };
   }
 
   /** Ends the iteration, after the calls that are still waiting. */
