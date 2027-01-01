@@ -732,7 +732,8 @@ describe("generated code", () => {
   });
 
   it("splits the writers of large records without changing them", () => {
-    for (const count of [100, 101, 200, 250]) {
+    // Two more are added below. A function has at most 100.
+    for (const count of [98, 99, 198, 199, 250]) {
       const fields: unknown[] = Array.from({ length: count }, (_, i) => ({
         name: `f${i}`,
         type: ["int", "string", ["null", "int"]][i % 3],
