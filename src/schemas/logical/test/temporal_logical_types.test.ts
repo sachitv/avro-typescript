@@ -281,16 +281,39 @@ describe("Temporal logical types", () => {
       assertEquals(decoded, value);
     });
 
-    it("round-trips the largest safe integers", async () => {
-      for (const value of [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]) {
+    it("round-trips safe integers up to the largest", async () => {
+      const { MIN_SAFE_INTEGER, MAX_SAFE_INTEGER } = Number;
+      for (
+        const value of [
+          MIN_SAFE_INTEGER,
+          MIN_SAFE_INTEGER + 1,
+          -1,
+          0,
+          1,
+          MAX_SAFE_INTEGER - 1,
+          MAX_SAFE_INTEGER,
+        ]
+      ) {
         assertEquals(await type.fromBuffer(await type.toBuffer(value)), value);
         assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
       }
     });
 
-    it("refuses numbers that it could not read back", async () => {
+    it("writes -0 as 0", async () => {
+      assertEquals(new Uint8Array(await type.toBuffer(-0)), new Uint8Array(1));
+      assertEquals(new Uint8Array(type.toSyncBuffer(-0)), new Uint8Array(1));
+    });
+
+    it("refuses values that it could not read back", async () => {
+      const unsafe = [2 ** 53, 2 ** 53 + 2, 2 ** 62, 1e300, Infinity];
       for (
-        const value of [2 ** 53, -(2 ** 53), 2 ** 62, 1e300, 1.5, NaN, Infinity]
+        const value of [
+          ...unsafe,
+          ...unsafe.map((value) => -value),
+          1.5,
+          NaN,
+          1n as unknown as number,
+        ]
       ) {
         assert(!type.isValid(value));
         await assertRejects(() => type.toBuffer(value), ValidationError);
