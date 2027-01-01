@@ -1,4 +1,5 @@
 import { createType } from "../../../type/create_type.ts";
+import { toArrayBuffer } from "../protocol_helpers.ts";
 import type { Type } from "../../../schemas/type.ts";
 import { ReadableTap } from "../../../serialization/tap.ts";
 import { concatUint8Arrays } from "../../../internal/collections/array_utils.ts";
@@ -28,11 +29,12 @@ const STRING_TYPE = createType("string");
 const BOOLEAN_TYPE = createType("boolean");
 
 async function readOptionalHandshake<T>(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   reader: (tap: ReadableTap) => Promise<T>,
   expectHandshake: boolean | undefined,
 ): Promise<{ handshake?: T; tap: ReadableTap }> {
-  const tap = new ReadableTap(buffer);
+  const data = toArrayBuffer(buffer);
+  const tap = new ReadableTap(data);
   if (expectHandshake === false) {
     return { tap };
   }
@@ -45,7 +47,7 @@ async function readOptionalHandshake<T>(
     const handshake = await reader(tap);
     return { handshake, tap };
   } catch {
-    return { tap: new ReadableTap(buffer, initialPos) };
+    return { tap: new ReadableTap(data, initialPos) };
   }
 }
 
@@ -219,7 +221,7 @@ export async function encodeCallRequest<T>(
  * @returns A promise that resolves to the decoded call request message.
  */
 export async function decodeCallRequest<T>(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   options: DecodeCallRequestOptions<T>,
 ): Promise<CallRequestMessage<T>> {
   const { requestType, expectHandshake } = options;
@@ -248,7 +250,7 @@ export async function decodeCallRequest<T>(
  * @returns A promise that resolves to the call request envelope.
  */
 export async function decodeCallRequestEnvelope(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   options: { expectHandshake?: boolean } = {},
 ): Promise<CallRequestEnvelope> {
   const { expectHandshake } = options;
@@ -324,7 +326,7 @@ export async function encodeCallResponse<TResponse, TError>(
  * @returns A promise that resolves to the decoded call response message.
  */
 export async function decodeCallResponse<TResponse, TError>(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   options: DecodeCallResponseOptions<TResponse, TError>,
 ): Promise<CallResponseMessage<TResponse, TError>> {
   const { responseType, errorType, expectHandshake } = options;
@@ -361,7 +363,7 @@ export async function decodeCallResponse<TResponse, TError>(
  * @returns A promise that resolves to the call response envelope.
  */
 export async function decodeCallResponseEnvelope(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   options: { expectHandshake?: boolean } = {},
 ): Promise<CallResponseEnvelope> {
   const { expectHandshake } = options;

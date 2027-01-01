@@ -1,3 +1,4 @@
+import { toArrayBuffer } from "../protocol_helpers.ts";
 import { createType } from "../../../type/create_type.ts";
 import type { Type } from "../../../schemas/type.ts";
 import type { ReadableTap } from "../../../serialization/tap.ts";
@@ -325,10 +326,10 @@ export async function encodeHandshakeRequest(
  * Deserializes the buffer using the predefined Avro schema for handshake requests.
  */
 export async function decodeHandshakeRequest(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
 ): Promise<HandshakeRequestMessage> {
   const record = await HANDSHAKE_REQUEST_TYPE.fromBuffer(
-    buffer,
+    toArrayBuffer(buffer),
   ) as HandshakeRequestRecord;
   return _toHandshakeRequestMessage(record);
 }
@@ -362,10 +363,10 @@ export async function encodeHandshakeResponse(
  * Deserializes the buffer using the predefined Avro schema for handshake responses.
  */
 export async function decodeHandshakeResponse(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
 ): Promise<HandshakeResponseMessage> {
   const record = await HANDSHAKE_RESPONSE_TYPE.fromBuffer(
-    buffer,
+    toArrayBuffer(buffer),
   ) as HandshakeResponseRecord;
   return _toHandshakeResponseMessage(record);
 }

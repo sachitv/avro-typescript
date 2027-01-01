@@ -208,35 +208,56 @@ export { Message } from "./rpc/definitions/message_definition.ts";
 export { RpcError } from "./rpc/definitions/rpc_error.ts";
 
 // RPC - Wire Format
-export type {
-  HandshakeRequestInit,
-  HandshakeRequestMessage,
-  HandshakeResponseInit,
-  HandshakeResponseMessage,
+export {
+  decodeHandshakeRequest,
+  decodeHandshakeResponse,
+  encodeHandshakeRequest,
+  encodeHandshakeResponse,
+  type HandshakeMatch,
+  type HandshakeRequestInit,
+  type HandshakeRequestMessage,
+  type HandshakeResponseInit,
+  type HandshakeResponseMessage,
 } from "./rpc/protocol/wire_format/handshake.ts";
-export type {
-  CallRequestEnvelope,
-  CallRequestInit,
-  CallRequestMessage,
-  CallResponseEnvelope,
-  CallResponseInit,
-  CallResponseMessage,
-  DecodeCallRequestOptions,
-  DecodeCallResponseOptions,
+export {
+  type CallRequestEnvelope,
+  type CallRequestInit,
+  type CallRequestMessage,
+  type CallResponseEnvelope,
+  type CallResponseInit,
+  type CallResponseMessage,
+  decodeCallRequest,
+  decodeCallRequestEnvelope,
+  type DecodeCallRequestOptions,
+  decodeCallResponse,
+  decodeCallResponseEnvelope,
+  type DecodeCallResponseOptions,
+  encodeCallRequest,
+  encodeCallResponse,
 } from "./rpc/protocol/wire_format/messages.ts";
-export type {
-  DecodeFramedMessageOptions,
-  DecodeFramedMessageResult,
-  FrameMessageOptions,
+export {
+  decodeFramedMessage,
+  type DecodeFramedMessageOptions,
+  type DecodeFramedMessageResult,
+  frameMessage,
+  type FrameMessageOptions,
 } from "./rpc/protocol/wire_format/framing.ts";
+export type {
+  MetadataInit,
+  MetadataMap,
+  MetadataValue,
+} from "./rpc/protocol/wire_format/metadata.ts";
 
 // RPC - Transports
 export type {
   BinaryDuplex,
   BinaryDuplexLike,
   BinaryReadable,
+  BinaryReadableLike,
   BinaryWritable,
+  BinaryWritableLike,
   FetchTransportOptions,
+  StatelessTransportFactory,
   WebSocketTransportOptions,
 } from "./rpc/protocol/transports/transport_helpers.ts";
 export type { InMemoryTransportPair } from "./rpc/protocol/transports/in_memory.ts";

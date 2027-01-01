@@ -150,13 +150,16 @@ export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Converts a Uint8Array to an ArrayBuffer by slicing the underlying buffer.
- * @param bytes The Uint8Array to convert.
- * @returns The corresponding ArrayBuffer.
+ * Returns bytes as an ArrayBuffer. Those of a Uint8Array are copied.
+ * @param data The bytes.
+ * @returns The ArrayBuffer.
  */
-export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(
-    bytes.byteOffset,
-    bytes.byteOffset + bytes.byteLength,
+export function toArrayBuffer(data: ArrayBuffer | Uint8Array): ArrayBuffer {
+  if (data instanceof ArrayBuffer) {
+    return data;
+  }
+  return data.buffer.slice(
+    data.byteOffset,
+    data.byteOffset + data.byteLength,
   ) as ArrayBuffer;
 }
