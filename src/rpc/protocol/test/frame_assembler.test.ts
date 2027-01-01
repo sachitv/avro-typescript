@@ -165,4 +165,43 @@ describe("FrameAssembler", () => {
     const result = assembler.push(new Uint8Array(4)); // Zero-length with no frames
     assertEquals(result, [new Uint8Array(0)]); // Returns empty message
   });
+
+  it("knows how much of a message it has, without the framing", () => {
+    const assembler = new FrameAssembler();
+    const states: [number, boolean][] = [];
+    // Two frames, of three bytes and one, and the end.
+    for (const byte of [0, 0, 0, 3, 7, 7, 7, 0, 0, 0, 1, 7, 0, 0, 0, 0]) {
+      assembler.push(new Uint8Array([byte]));
+      states.push([assembler.pendingSize, assembler.isPending]);
+    }
+    assertEquals(states, [
+      // A frame counts as soon as its length is known.
+      ...Array(3).fill([0, true]),
+      ...Array(7).fill([3, true]),
+      ...Array(5).fill([4, true]),
+      [0, false],
+    ]);
+  });
+
+  it("does not keep the chunks, as they can be used again", () => {
+    const assembler = new FrameAssembler();
+    const chunk = new Uint8Array([0, 0, 0, 1, 7, 0, 0, 0, 0]);
+    const [message] = assembler.push(chunk);
+    chunk.fill(9);
+    assertEquals(message, new Uint8Array([7]));
+  });
+
+  it("collects a message in many small parts", () => {
+    const assembler = new FrameAssembler();
+    const size = 100_000;
+    const framed = new Uint8Array(size + 8).map((_, i) => i % 251);
+    new DataView(framed.buffer).setUint32(0, size);
+    framed.fill(0, size + 4);
+    const messages: Uint8Array[] = [];
+    for (let i = 0; i < framed.length; i++) {
+      messages.push(...assembler.push(framed.subarray(i, i + 1)));
+    }
+    assertEquals(messages.length, 1);
+    assertEquals(messages[0], framed.subarray(4, size + 4));
+  });
 });

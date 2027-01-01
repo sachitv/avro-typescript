@@ -1,4 +1,5 @@
 import type {
+  PeerProtocol,
   ProtocolDefinition,
   ProtocolFactory,
   ProtocolLike,
@@ -36,11 +37,37 @@ export function readPeerProtocol(
   return factory(JSON.parse(text) as ProtocolDefinition);
 }
 
-interface Peer {
-  protocol: ProtocolLike;
-  /** The length of its text. */
-  length: number;
-  resolvers: Map<string, ResolverEntry>;
+type CreateResolvers = (
+  messageName: string,
+  peer: ProtocolLike,
+) => ResolverEntry;
+
+/** A protocol of a peer, and how to read its messages. */
+class Peer implements PeerProtocol {
+  /** The length of the protocol's text. */
+  readonly length: number;
+  readonly #protocol: ProtocolLike;
+  readonly #createResolvers: CreateResolvers;
+  readonly #resolvers = new Map<string, ResolverEntry>();
+
+  constructor(protocol: ProtocolLike, createResolvers: CreateResolvers) {
+    this.length = protocol.toString().length;
+    this.#protocol = protocol;
+    this.#createResolvers = createResolvers;
+  }
+
+  isOneWay(messageName: string): boolean {
+    return this.#protocol.getMessage(messageName)?.oneWay ?? false;
+  }
+
+  getResolvers(messageName: string): ResolverEntry {
+    let resolvers = this.#resolvers.get(messageName);
+    if (!resolvers) {
+      resolvers = this.#createResolvers(messageName, this.#protocol);
+      this.#resolvers.set(messageName, resolvers);
+    }
+    return resolvers;
+  }
 }
 
 /**
@@ -50,10 +77,7 @@ interface Peer {
 export class PeerProtocols {
   /** With the one that was used last at the end. */
   readonly #peers = new Map<string, Peer>();
-  readonly #createResolvers: (
-    messageName: string,
-    peer: ProtocolLike,
-  ) => ResolverEntry;
+  readonly #createResolvers: CreateResolvers;
   readonly #limit: number;
   readonly #maxLength: number;
   /** The length of all texts together. */
@@ -69,7 +93,7 @@ export class PeerProtocols {
    * that was added last is always kept.
    */
   constructor(
-    createResolvers: (messageName: string, peer: ProtocolLike) => ResolverEntry,
+    createResolvers: CreateResolvers,
     limit = Infinity,
     maxLength = Infinity,
   ) {
@@ -88,8 +112,8 @@ export class PeerProtocols {
     if (this.#peers.has(hashKey)) {
       return;
     }
-    const { length } = protocol.toString();
-    this.#length += length;
+    const added = new Peer(protocol, this.#createResolvers);
+    this.#length += added.length;
     for (const [oldest, peer] of this.#peers) {
       if (this.#peers.size < this.#limit && this.#length <= this.#maxLength) {
         break;
@@ -97,29 +121,19 @@ export class PeerProtocols {
       this.#peers.delete(oldest);
       this.#length -= peer.length;
     }
-    this.#peers.set(hashKey, { protocol, length, resolvers: new Map() });
+    this.#peers.set(hashKey, added);
   }
 
   /**
-   * Returns the resolvers for a message of a peer.
-   * @returns The resolvers, or undefined if the peer's protocol is not known.
-   * @throws Error when the peer's message does not exist or is not compatible.
+   * Returns the protocol with this hash. It keeps working when it is forgotten.
+   * @returns The protocol, or undefined if it is not known.
    */
-  getResolvers(
-    hashKey: string,
-    messageName: string,
-  ): ResolverEntry | undefined {
+  get(hashKey: string): PeerProtocol | undefined {
     const peer = this.#peers.get(hashKey);
-    if (!peer) {
-      return undefined;
+    if (peer) {
+      this.#peers.delete(hashKey);
+      this.#peers.set(hashKey, peer);
     }
-    this.#peers.delete(hashKey);
-    this.#peers.set(hashKey, peer);
-    let resolvers = peer.resolvers.get(messageName);
-    if (!resolvers) {
-      resolvers = this.#createResolvers(messageName, peer.protocol);
-      peer.resolvers.set(messageName, resolvers);
-    }
-    return resolvers;
+    return peer;
   }
 }

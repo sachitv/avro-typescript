@@ -817,8 +817,9 @@ flowchart TB
 
 ## Using the TypeScript RPC API
 
-All runtime helpers focus on the stateless binary structure of handshake frames,
-call requests, call responses, and framed messages.
+The helpers below work with single handshakes, call requests, call responses,
+and framed messages. To call or serve a protocol you do not need them: see the
+[Protocol API](#eventtarget-based-protocol-api).
 
 ### Handshake helpers
 
@@ -921,9 +922,9 @@ an empty iterable to send the zero-length map described by the specification.
 
 The specification permits both bidirectional (request/response) and one-way
 messages. The diagrams below illustrate the full sequence of events for each
-mode over a stateless transport (handshakes precede every request). Stateful
-transports perform the initial handshake once per connection before exchanging
-bare payloads.
+mode over a stateless transport (handshakes precede every request). A
+[connection that stays open](#connections-that-stay-open) has one handshake
+before the first request.
 
 ##### Bidirectional RPC
 
@@ -1000,8 +1001,9 @@ flowchart LR
 
 When a response carries `isError = true`, the payload is decoded using the
 provided error union type; otherwise the response type is applied. Both
-functions accept an `expectHandshake` flag to model stateless transports where
-handshakes precede every frame.
+functions accept an `expectHandshake` flag. Set it to `true` for a stateless
+transport, where a handshake precedes every message, and to `false` where there
+is none. Without it, that is guessed from the data, which can be wrong.
 
 ### Message framing
 
@@ -1250,6 +1252,80 @@ For anything else, pass `createEmitter` a function that returns a new pair of
 streams for each request. The emitter writes the request, closes the writable
 side, and then reads the response.
 
+#### Connections that stay open
+
+Pass `createEmitter` a connection instead of a function to use it for all calls.
+There is one handshake when it is created, and calls can overlap. The listener
+needs `mode: "stateful"`. `createWebSocketDuplex` makes a connection from a
+WebSocket, on both ends:
+
+```typescript ignore
+import { createWebSocketDuplex } from "jsr:@sachitv/avro-typescript";
+
+// Server, here with Deno
+Deno.serve((request) => {
+  const { socket, response } = Deno.upgradeWebSocket(request);
+  const listener = catalog.createListener(createWebSocketDuplex(socket), {
+    mode: "stateful",
+  });
+  listener.addEventListener("error", console.error);
+  return response;
+});
+
+// Client
+const emitter = catalog.createEmitter(
+  createWebSocketDuplex(new WebSocket("wss://example.com/rpc")),
+);
+const [first, second] = await Promise.all([
+  catalog.emit("lookup", { sku: "ABC-123" }, emitter),
+  catalog.emit("lookup", { sku: "ABC-124" }, emitter),
+]);
+emitter.destroy();
+```
+
+Any other pair of a readable and a writable stream of bytes works too, such as a
+`Deno.TcpConn`.
+
+- **The emitter does not connect again.** When the connection ends, all calls
+  that are not done fail, `emitter.destroyed` is true, and later calls fail too.
+  Create a new emitter then.
+- **A one-way message has no response.** The call is done when the message is
+  written, and does not tell you whether the server could handle it. What its
+  handler throws is in the `error` event of the listener.
+- **Responses come as soon as they are ready**, and the `id` in the metadata
+  tells which call they are for. If a request has no `id` of four bytes, the
+  listener responds in the order of the requests. The emitter expects that order
+  from a server that does not send the `id` back, and no response to one-way
+  messages, as the specification says.
+- **Limits are for each request**, and not for the connection: `requestTimeout`
+  and `maxRequestSize`. Receiving a request, handling it and sending the
+  response can each take as long as `requestTimeout`. A listener handles at most
+  100 requests of a connection at the same time, and does not read from it
+  before one is done. A connection without requests stays open.
+- `listener.destroy()` answers the requests that it has, and then closes the
+  connection. `listener.destroy(true)` answers them with an error. To wait for
+  that, use `listener.waitForClose()`.
+- **A server that accepts a WebSocket but never answers** keeps calls waiting,
+  as there is no limit by default. Set one with
+  `createWebSocketDuplex(socket, { connectTimeoutMs: 10_000 })`, or with the
+  `requestTimeout` of the emitter.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest + request without a message name
+    Server-->>Client: HandshakeResponse (match=BOTH/CLIENT) + empty response
+    Client->>Server: Request 1
+    Client->>Server: Request 2
+    Server-->>Client: Response 2
+    Client->>Server: One-way request 3
+    Server-->>Client: Response 1
+```
+
+The specification does not say how to do this over WebSockets, so this is made
+for two ends that use this library.
+
 #### Time limits and stopping a call
 
 A listener gives a request 30 seconds. Change that with `requestTimeout`, where
@@ -1277,8 +1353,10 @@ await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
 });
 ```
 
-Both fail the call with a `TimeoutError`, or with the reason of another signal,
-and close its connection. The server can still have handled the request.
+Both fail the call with a `TimeoutError`, or with the reason of another signal.
+They also close its connection, unless that is
+[used for other calls](#connections-that-stay-open). The server can still have
+handled the request.
 
 #### Metadata
 
@@ -1314,7 +1392,8 @@ requests and responses like the schemas of a file. This happens on its own:
   remembers the last 100, or fewer if their texts are longer than 4 MiB
   together. The others have to send theirs again.
 - A call with a one-way message also waits for the server's response, because
-  only that tells whether the server has accepted it.
+  only that tells whether the server has accepted it. This is not so on a
+  connection that stays open.
 
 `discoverProtocol` reads the protocol of a server without having one:
 

@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertInstanceOf,
   assertStrictEquals,
   assertThrows,
 } from "@std/assert";
@@ -9,6 +10,9 @@ import { StatelessListener } from "../message_endpoint/listener.ts";
 import { StatelessEmitter } from "../message_endpoint/emitter.ts";
 import { SyncReadableTap } from "../../serialization/tap_sync.ts";
 import { createType } from "../../type/create_type.ts";
+import { StatefulEmitter } from "../message_endpoint/stateful_emitter.ts";
+import { StatefulListener } from "../message_endpoint/stateful_listener.ts";
+import { createInMemoryTransportPair } from "../protocol/transports/in_memory.ts";
 import { Protocol } from "../protocol_core.ts";
 import type { ProtocolDefinition } from "../definitions/protocol_definitions.ts";
 import type { MessageEmitter } from "../message_endpoint/emitter.ts";
@@ -153,18 +157,17 @@ describe("Protocol core", () => {
     }
   });
 
-  it("throws on stateful transport in createEmitter", () => {
+  it("chooses the emitter and the listener for the transport", async () => {
     const protocol = Protocol.create(definition);
-    assertThrows(() => {
-      protocol.createEmitter({} as BinaryDuplexLike);
+    const { clientFactory, accept } = createInMemoryTransportPair();
+    const emitter = protocol.createEmitter(await clientFactory());
+    const listener = protocol.createListener(await accept(), {
+      mode: "stateful",
     });
-  });
-
-  it("throws on stateful mode in createListener", () => {
-    const protocol = Protocol.create(definition);
-    assertThrows(() => {
-      protocol.createListener({} as BinaryDuplexLike, { mode: "stateful" });
-    });
+    assertInstanceOf(emitter, StatefulEmitter);
+    assertInstanceOf(listener, StatefulListener);
+    emitter.destroy();
+    await listener.waitForClose();
   });
 
   it("emits through provided emitter", async () => {
