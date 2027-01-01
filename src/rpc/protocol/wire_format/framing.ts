@@ -86,7 +86,7 @@ export function frameMessage(
  * Concatenates the frame data into the payload.
  */
 export function decodeFramedMessage(
-  buffer: ArrayBuffer,
+  buffer: ArrayBuffer | Uint8Array,
   options: DecodeFramedMessageOptions = {},
 ): DecodeFramedMessageResult {
   const { offset = 0 } = options;
@@ -94,13 +94,13 @@ export function decodeFramedMessage(
     throw new RangeError("offset must be a non-negative integer.");
   }
 
-  const bytes = new Uint8Array(buffer);
+  const bytes = toUint8Array(buffer);
   if (offset > bytes.length) {
     throw new RangeError("offset exceeds buffer length.");
   }
 
   const frames: Uint8Array[] = [];
-  const view = new DataView(buffer);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let cursor = offset;
   let foundTerminator = false;
 

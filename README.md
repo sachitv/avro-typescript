@@ -651,7 +651,7 @@ The TypeScript runtime exposes utilities for composing and parsing Avro RPC
 messages as described in the
 [1.12.0 specification](https://avro.apache.org/docs/1.12.0/specification/#protocol-wire-format).
 This section first summarizes how protocols are defined in the specification and
-then demonstrates how to use the helpers in `internal/rpc`.
+then demonstrates how to use them.
 
 ## Index
 
@@ -831,27 +831,31 @@ while emitting and consuming the union-wrapped Avro representation.
 
 ```typescript
 import {
+  decodeHandshakeRequest,
   decodeHandshakeResponse,
   encodeHandshakeRequest,
-  type HandshakeRequestInit,
+  encodeHandshakeResponse,
+  Protocol,
 } from "jsr:@sachitv/avro-typescript";
 
-const myClientHash = new Uint8Array(16);
-const lastSeenServerHash = null;
-const cachedProtocolString = null;
-const traceBytes = new Uint8Array(0);
-const serverFrame = new Uint8Array(0);
+const protocol = Protocol.create({ protocol: "Ping" });
 
-const request: HandshakeRequestInit = {
-  clientHash: myClientHash,
-  serverHash: lastSeenServerHash,
-  clientProtocol: cachedProtocolString,
-  meta: new Map([["trace-id", traceBytes]]),
-};
+// Client
+const request = await encodeHandshakeRequest({
+  clientHash: protocol.getHashBytes(),
+  clientProtocol: null,
+  serverHash: protocol.getHashBytes(),
+  meta: new Map([["trace-id", new Uint8Array([1])]]),
+});
 
-const handshakeFrame = await encodeHandshakeRequest(request);
-// ...send frame to server and read response...
-const response = await decodeHandshakeResponse(serverFrame);
+// Server
+const { serverHash, meta } = await decodeHandshakeRequest(request);
+console.log(serverHash, meta?.get("trace-id"));
+const response = await encodeHandshakeResponse({ match: "BOTH" });
+
+// Client
+const { match } = await decodeHandshakeResponse(response);
+console.log(match); // BOTH
 ```
 
 ```mermaid
@@ -884,24 +888,29 @@ at the payload for later decoding.
 
 ```typescript
 import {
+  createType,
   decodeCallRequestEnvelope,
   encodeCallRequest,
 } from "jsr:@sachitv/avro-typescript";
 
-const request = null as any;
-const correlationBytes = new Uint8Array(0);
-const pingRequestType = null as any;
-
-const encoded = await encodeCallRequest({
-  handshake: request,
-  metadata: { correlation: correlationBytes },
-  messageName: "ping",
-  request: { id: 42n },
-  requestType: pingRequestType,
+const requestType = createType({
+  type: "record",
+  name: "PingRequest",
+  fields: [{ name: "id", type: "long" }],
 });
 
-const envelope = await decodeCallRequestEnvelope(encoded.buffer);
-const body = await pingRequestType.read(envelope.bodyTap);
+const encoded = await encodeCallRequest({
+  metadata: { correlation: new Uint8Array([1]) },
+  messageName: "ping",
+  request: { id: 42n },
+  requestType,
+});
+
+const envelope = await decodeCallRequestEnvelope(encoded, {
+  expectHandshake: false,
+});
+console.log(envelope.messageName); // ping
+console.log(await requestType.read(envelope.bodyTap)); // { id: 42n }
 ```
 
 ```mermaid
@@ -963,25 +972,27 @@ anchored at the payload bytes.
 
 ```typescript
 import {
+  createType,
   decodeCallResponseEnvelope,
   encodeCallResponse,
 } from "jsr:@sachitv/avro-typescript";
 
-const responseStringType = null as any;
-const errorUnionType = null as any;
+const responseType = createType("string");
+const errorType = createType(["string"]);
 
 const encoded = await encodeCallResponse({
   metadata: new Map([["attempt", new Uint8Array([1])]]),
   isError: false,
   payload: "pong",
-  responseType: responseStringType,
-  errorType: errorUnionType,
+  responseType,
+  errorType,
 });
 
-const envelope = await decodeCallResponseEnvelope(encoded.buffer);
-const body = envelope.isError
-  ? await errorUnionType.read(envelope.bodyTap)
-  : await responseStringType.read(envelope.bodyTap);
+const envelope = await decodeCallResponseEnvelope(encoded, {
+  expectHandshake: false,
+});
+const type = envelope.isError ? errorType : responseType;
+console.log(await type.read(envelope.bodyTap)); // pong
 ```
 
 ```mermaid
@@ -1014,34 +1025,22 @@ by each chunk's bytes and a terminating zero-length frame. The helper accepts an
 optional `frameSize` that controls the maximum chunk size, defaulting to 8 KiB
 to mirror the JavaScript runtime's behavior.
 
+Decoding is symmetric. `decodeFramedMessage` reads one message, and also returns
+the offset where the next one begins. The buffer has to contain the whole
+message.
+
 ```typescript
 import {
   decodeFramedMessage,
   frameMessage,
 } from "jsr:@sachitv/avro-typescript";
 
-const request = null as any;
-const transport = { write: () => {} };
+const message = new Uint8Array(10_000).fill(7);
+const framed = frameMessage(message, { frameSize: 4096 });
 
-const requestPayload = await encodeCallRequest(request);
-const framed = frameMessage(requestPayload, { frameSize: 4096 });
-await transport.write(framed);
-```
-
-Decoding the stream is symmetric. `decodeFramedMessage` consumes one framed
-message at a time and reports both the payload and the next offset inside the
-buffer so callers can advance to the next message without copying the remaining
-bytes.
-
-```typescript
-const buffer = await readIntoBuffer(socket);
-const { payload, nextOffset } = decodeFramedMessage(buffer);
-const message = await decodeCallResponse(payload, {
-  responseType,
-  errorType,
-  expectHandshake: true,
-});
-const maybeMore = buffer.slice(nextOffset);
+const { payload, nextOffset } = decodeFramedMessage(framed);
+console.log(payload.length); // 10000
+console.log(nextOffset === framed.length); // true
 ```
 
 ```mermaid
