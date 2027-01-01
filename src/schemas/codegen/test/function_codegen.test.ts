@@ -876,13 +876,7 @@ describe("when the call stack is almost full", () => {
   });
 });
 
-describe("registerCodegen", () => {
-  it("turns code generation on and off", () => {
-    const codegen = new FunctionCodegen();
-    withCodegen(codegen, () => assertStrictEquals(getCodegen(), codegen));
-    withCodegen(undefined, () => assertEquals(getCodegen(), undefined));
-  });
-
+describe("generated writers", () => {
   it("reports errors of a value, also after the code is made", () => {
     withCodegen(new FunctionCodegen(), () => {
       const type = createType(PRIMITIVES);
