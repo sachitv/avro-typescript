@@ -268,8 +268,10 @@ export abstract class Type<T = unknown> {
    * @throws RangeError when the value does not fit, or `offset` is not a
    * position in `target`.
    * @throws ValidationError when the value is not valid for the schema.
+   * @throws TypeError when `target` is not a `Uint8Array`.
    */
   public encodeInto(value: T, target: Uint8Array, offset = 0): number {
+    checkIsUint8Array(target, "The target");
     if (!Number.isInteger(offset) || offset < 0 || offset > target.length) {
       throw new RangeError(
         `Offset ${offset} is not a position in a target of ${target.length} bytes`,
@@ -331,7 +333,10 @@ export abstract class Type<T = unknown> {
   public fromBytes(bytes: Uint8Array): T {
     // For a Node.js Buffer, values would be Buffers too. Callers may copy a value
     // with `slice()`, which does not copy a Buffer.
-    const plain = bytes.constructor === Uint8Array ? bytes : asPlainView(bytes);
+    checkIsUint8Array(bytes, "The bytes to read");
+    const plain = bytes.constructor === Uint8Array
+      ? bytes
+      : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
     const tap = new DirectSyncReadableTap(plain);
     const value = this.readSync(tap);
     if (tap.pos !== bytes.length) {
@@ -486,11 +491,10 @@ function checkOverridesInPairs(prototype: object): void {
   checkedPrototypes.add(prototype);
 }
 
-/** Returns a view of the same bytes that is not of a subclass. */
-function asPlainView(bytes: Uint8Array): Uint8Array {
-  // Other typed arrays have a length that is not in bytes.
-  if (!isUint8Array(bytes)) {
-    throw new TypeError("The bytes to read must be a Uint8Array");
+/** Refuses other typed arrays, whose length is not in bytes, and buffers. */
+function checkIsUint8Array(value: Uint8Array, name: string): void {
+  // The first test is only there because it is faster.
+  if (value?.constructor !== Uint8Array && !isUint8Array(value)) {
+    throw new TypeError(`${name} must be a Uint8Array`);
   }
-  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
 }

@@ -142,11 +142,40 @@ describe("Type.encodeInto", () => {
     const target = new Uint8Array(100);
     const invalid = { ...VALUE, name: 1 };
     assertThrows(() => type.encodeInto(invalid, target), ValidationError);
-    assertThrows(() => type.encodeInto(VALUE, target, 95), RangeError);
+    assertThrows(
+      () => type.encodeInto(VALUE, target, 95),
+      RangeError,
+      "but only 5 are left in the target after offset 95",
+    );
     assertEquals(target, new Uint8Array(100));
     // And the next value is not affected.
     const length = type.encodeInto(VALUE, target);
     assertEquals(type.fromBytes(target.subarray(0, length)), VALUE);
+  });
+
+  it("refuses targets that are not a Uint8Array", () => {
+    const type = createType("int");
+    for (
+      const target of [
+        new Uint16Array(4),
+        new Int8Array(4),
+        new Float64Array(4),
+        new DataView(new ArrayBuffer(4)),
+        new ArrayBuffer(4),
+        [0, 0, 0, 0],
+        undefined,
+        null,
+      ]
+    ) {
+      assertThrows(
+        () => type.encodeInto(1, target as unknown as Uint8Array),
+        TypeError,
+        "The target must be a Uint8Array",
+      );
+    }
+    const buffer = Buffer.alloc(2);
+    assertEquals(type.encodeInto(1, buffer), 1);
+    assertEquals([...buffer], [2, 0]);
   });
 
   it("refuses offsets that are not in the target", () => {
@@ -172,9 +201,13 @@ describe("Type.encodeInto", () => {
       },
     };
     const target = new Uint8Array(32);
-    const length = type.encodeInto(value, target);
-    assertEquals(type.fromBytes(target.subarray(0, length)), VALUE);
-    assertEquals(inner[0], 16);
+    // The second time, there is a tap of an earlier call to use again.
+    for (let i = 0; i < 2; i++) {
+      inner.fill(0);
+      const length = type.encodeInto(value, target.fill(0));
+      assertEquals(type.fromBytes(target.subarray(0, length)), VALUE);
+      assertEquals(inner[0], 16);
+    }
   });
 
   it("can encode bytes that are in the target", () => {
