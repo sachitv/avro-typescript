@@ -3,7 +3,6 @@ import { describe, it } from "@std/testing/bdd";
 import {
   bytesEqual,
   bytesToHex,
-  errorToPayload,
   int32ToBytes,
   metadataWithId,
   namespaceOf,
@@ -46,12 +45,6 @@ describe("protocol helpers", () => {
     const bytes = new Uint8Array([1, 2, 3, 4]);
     const view = toArrayBuffer(bytes);
     assertEquals(view.byteLength, 4);
-  });
-
-  it("converts errors to payloads", () => {
-    assertEquals(errorToPayload("boom"), { string: "boom" });
-    assertEquals(errorToPayload(new Error("boom")), { string: "boom" });
-    assertEquals(errorToPayload(123), { string: "123" });
   });
 
   it("throws on missing protocol name", () => {

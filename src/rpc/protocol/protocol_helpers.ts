@@ -170,18 +170,3 @@ export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
     bytes.byteOffset + bytes.byteLength,
   ) as ArrayBuffer;
 }
-
-/**
- * Converts an error or unknown value to a payload object with a string property.
- * @param err The error or value to convert.
- * @returns An object with a 'string' property containing the error message or string representation.
- */
-export function errorToPayload(err: unknown): { string: string } {
-  if (err instanceof Error) {
-    return { string: err.message };
-  }
-  if (typeof err === "string") {
-    return { string: err };
-  }
-  return { string: String(err) };
-}

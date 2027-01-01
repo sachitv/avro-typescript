@@ -201,6 +201,7 @@ export type {
   ResolverEntry,
 } from "./rpc/definitions/protocol_definitions.ts";
 export { Message } from "./rpc/definitions/message_definition.ts";
+export { RpcError } from "./rpc/definitions/rpc_error.ts";
 
 // RPC - Wire Format
 export type {

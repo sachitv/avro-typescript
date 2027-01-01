@@ -127,6 +127,9 @@ export interface MessageListener {
 
 /**
  * Function type for handling incoming messages.
+ *
+ * It returns the response. To fail with an error that the message declares, it
+ * throws an `RpcError`. Anything else that it throws is sent as a string.
  */
 export type MessageHandler = (
   request: unknown,
@@ -184,8 +187,8 @@ export interface ProtocolLike {
   ensureListenerResolvers(hashKey: string, emitterProtocol: ProtocolLike): void;
   /**
    * Retrieves resolvers for the specified message of the server with the given
-   * hash key, or undefined if its protocol is not known. Throws when the server
-   * has no compatible message.
+   * hash key, or undefined if its protocol is not known. Reading one of them
+   * throws when that part of the server's message is not compatible.
    */
   getEmitterResolvers(
     hashKey: string,

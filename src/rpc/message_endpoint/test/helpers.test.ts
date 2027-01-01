@@ -5,6 +5,7 @@ import type {
   CallRequestEnvelope,
   CallResponseEnvelope,
 } from "../../protocol/wire_format/messages.ts";
+import { RpcError } from "../../definitions/rpc_error.ts";
 import type { Message } from "../../definitions/message_definition.ts";
 import type { ResolverEntry } from "../../definitions/protocol_definitions.ts";
 import type { Resolver } from "../../../schemas/resolver.ts";
@@ -83,7 +84,7 @@ describe("helpers", () => {
 
   describe("readResponsePayload", () => {
     const mockResponseType = { read: () => Promise.resolve("test") };
-    const mockErrorType = { read: () => Promise.resolve("test") };
+    const mockErrorType = { read: () => Promise.resolve({ string: "test" }) };
     const mockMessage = {
       name: "test",
       requestType: createType({
@@ -97,7 +98,7 @@ describe("helpers", () => {
       toJSON: () => ({}),
     } as Message;
 
-    it("reads error payload when isError is true and resolver has error", async () => {
+    it("throws error payload when isError is true and resolver has error", async () => {
       const tap = new ReadableTap(new ArrayBuffer(0));
       const envelope: CallResponseEnvelope = {
         isError: true,
@@ -107,15 +108,18 @@ describe("helpers", () => {
       const resolver: ResolverEntry = {
         error: {
           readerType: mockErrorType,
-          read: () => Promise.resolve("error payload"),
+          read: () => Promise.resolve({ string: "error payload" }),
         } as unknown as Resolver<unknown>,
       };
 
-      const result = await readResponsePayload(envelope, mockMessage, resolver);
-      assertEquals(result, "error payload");
+      await assertRejects(
+        () => readResponsePayload(envelope, mockMessage, resolver),
+        RpcError,
+        "error payload",
+      );
     });
 
-    it("reads error payload when isError is true and no resolver error", async () => {
+    it("throws error payload when isError is true and no resolver error", async () => {
       const buffer = new ArrayBuffer(4);
       new DataView(buffer).setUint32(0, 4, false); // length
       new TextEncoder().encodeInto("test", new Uint8Array(buffer, 4));
@@ -126,8 +130,11 @@ describe("helpers", () => {
         metadata: new Map(),
       };
 
-      const result = await readResponsePayload(envelope, mockMessage);
-      assertEquals(result, "test");
+      await assertRejects(
+        () => readResponsePayload(envelope, mockMessage),
+        RpcError,
+        "test",
+      );
     });
 
     it("reads response payload when isError is false and resolver has response", async () => {

@@ -44,6 +44,14 @@ const MAX_CLIENT_PROTOCOLS = 100;
  */
 const MAX_CLIENT_PROTOCOLS_LENGTH = 4 * 1024 * 1024;
 
+/** The errors of a message that a server does not have. */
+const UNDECLARED_ERROR = createType(["string"]);
+
+function lazy<T>(create: () => T): () => T {
+  let value: T | undefined;
+  return () => value ??= create();
+}
+
 /**
  * Core Avro RPC protocol representation that validates schemas, hashes the
  * protocol definition, and coordinates message handlers and transports.
@@ -272,6 +280,8 @@ export class Protocol implements ProtocolLike {
    * @param name The name of the message to emit.
    * @param request The request payload.
    * @param emitter The emitter to use.
+   * @returns The response, or undefined for a one-way message.
+   * @throws RpcError when the server responds with an error.
    */
   async emit(
     name: string,
@@ -332,8 +342,8 @@ export class Protocol implements ProtocolLike {
   /**
    * Gets schema resolvers for an emitter (client) given a server hash.
    * @returns The resolvers, or undefined if the server's protocol is not known.
-   * @throws Error when the server does not have the message, or has one that is
-   * not compatible.
+   * Reading the one for responses throws an error when the server does not have
+   * the message, and each does when it is not compatible.
    */
   getEmitterResolvers(
     hashKey: string,
@@ -391,12 +401,24 @@ export class Protocol implements ProtocolLike {
   #createEmitterResolvers(name: string, server: ProtocolLike): ResolverEntry {
     const local = this.#messages.get(name)!;
     const remote = server.getMessage(name);
-    if (!remote) {
-      throw new Error(`missing server message: ${name}`);
-    }
+    // Each is only made when it is used. The error of a server can be read if the
+    // responses are not compatible, or if it does not have the message at all.
+    const response = lazy(() => {
+      if (!remote) {
+        throw new Error(`missing server message: ${name}`);
+      }
+      return local.responseType.createResolver(remote.responseType);
+    });
+    const error = lazy(() =>
+      local.errorType.createResolver(remote?.errorType ?? UNDECLARED_ERROR)
+    );
     return {
-      response: local.responseType.createResolver(remote.responseType),
-      error: local.errorType.createResolver(remote.errorType),
+      get response() {
+        return response();
+      },
+      get error() {
+        return error();
+      },
     };
   }
 

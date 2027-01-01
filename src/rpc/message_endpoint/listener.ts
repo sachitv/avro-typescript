@@ -9,10 +9,12 @@ import { readPeerProtocol } from "../protocol/peer_protocols.ts";
 import {
   bytesEqual,
   bytesToHex,
-  errorToPayload,
   textEncoder,
   toArrayBuffer,
 } from "../protocol/protocol_helpers.ts";
+import { errorToPayload } from "../protocol/error_payload.ts";
+import type { CallRequestEnvelope } from "../protocol/wire_format/messages.ts";
+import type { UnionType } from "../../schemas/complex/union_type.ts";
 import { createType } from "../../type/create_type.ts";
 import type {
   BinaryDuplexLike,
@@ -30,6 +32,9 @@ import type {
 } from "../definitions/protocol_definitions.ts";
 import { FrameAssembler } from "../protocol/frame_assembler.ts";
 import type { Message } from "../definitions/message_definition.ts";
+
+/** The errors of a message that the protocol does not have. */
+const UNDECLARED_ERROR = createType(["string"]) as UnionType;
 
 /**
  * Abstract base class for message listeners.
@@ -176,54 +181,58 @@ export class StatelessListener extends MessageListener {
         isError: false,
         payload: null,
         responseType: createType("null"),
-        errorType: createType(["string"]),
+        errorType: UNDECLARED_ERROR,
       });
       await this.#respond(response, duplex);
       return;
     }
 
-    let message: Message | undefined;
-    let result: unknown;
-    let isError = false;
-    let errorPayload: unknown;
-
-    try {
-      message = this.protocol.getMessages().get(envelope.messageName);
-      if (!message) {
-        throw new Error(`unsupported message: ${envelope.messageName}`);
-      }
-      // Nothing is awaited since the handshake, so the client's protocol cannot
-      // have been forgotten.
-      const resolver = this.protocol.getListenerResolvers(
-        bytesToHex(envelope.handshake.clientHash),
-        message.name,
-      );
-      const requestValue = await readRequestPayload(
-        envelope,
-        message,
-        resolver,
-      );
-      const handler = this.protocol.getHandler(message.name);
-      if (!handler) {
-        throw new Error(`unsupported message: ${message.name}`);
-      }
-      result = await handler(requestValue, this, {
+    const message = this.protocol.getMessage(envelope.messageName);
+    const errorType = message?.errorType ?? UNDECLARED_ERROR;
+    const encode = (isError: boolean, payload: unknown) =>
+      encodeCallResponse({
+        handshake,
         metadata: envelope.metadata,
+        isError,
+        payload,
+        responseType: message?.responseType ?? createType("null"),
+        errorType,
       });
-    } catch (err) {
-      isError = true;
-      errorPayload = errorToPayload(err);
-    }
 
-    const responsePayload = await encodeCallResponse({
-      handshake,
-      metadata: envelope.metadata,
-      isError,
-      payload: isError ? errorPayload : result,
-      responseType: message ? message.responseType : createType("null"),
-      errorType: message ? message.errorType : createType(["string"]),
-    });
-    await this.#respond(responsePayload, duplex);
+    let response: Uint8Array;
+    try {
+      const result = await this.#callHandler(envelope, message);
+      try {
+        // A handler without a result returns undefined.
+        response = await encode(false, result ?? null);
+      } catch (cause) {
+        // The details are for the server, as they can contain any data.
+        const text = `invalid response for message: ${envelope.messageName}`;
+        this.dispatchError(new Error(text, { cause }));
+        throw new Error(text);
+      }
+    } catch (err) {
+      response = await encode(true, errorToPayload(err, errorType));
+    }
+    await this.#respond(response, duplex);
+  }
+
+  async #callHandler(
+    envelope: CallRequestEnvelope,
+    message: Message | undefined,
+  ): Promise<unknown> {
+    const handler = message && this.protocol.getHandler(message.name);
+    if (!handler) {
+      throw new Error(`unsupported message: ${envelope.messageName}`);
+    }
+    // Nothing is awaited since the handshake, so the client's protocol cannot
+    // have been forgotten.
+    const resolver = this.protocol.getListenerResolvers(
+      bytesToHex(envelope.handshake!.clientHash),
+      message.name,
+    );
+    const request = await readRequestPayload(envelope, message, resolver);
+    return await handler(request, this, { metadata: envelope.metadata });
   }
 
   async #respond(

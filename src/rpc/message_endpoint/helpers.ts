@@ -4,6 +4,7 @@ import type {
   CallRequestEnvelope,
   CallResponseEnvelope,
 } from "../protocol/wire_format/messages.ts";
+import { payloadToError } from "../protocol/error_payload.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { ResolverEntry } from "../definitions/protocol_definitions.ts";
 
@@ -33,11 +34,12 @@ export async function readSingleMessage(
 
 /**
  * Reads the payload from a call response envelope in the context of message endpoints.
- * Handles error responses and uses a resolver for schema resolution if provided.
+ * Uses a resolver for schema resolution if provided.
  * @param envelope The call response envelope containing the body tap.
  * @param message The message definition for type information.
  * @param resolver Optional resolver entry for custom schema resolution.
  * @returns A promise that resolves to the deserialized response payload.
+ * @throws RpcError when the response is an error.
  */
 export async function readResponsePayload(
   envelope: CallResponseEnvelope,
@@ -46,10 +48,9 @@ export async function readResponsePayload(
 ): Promise<unknown> {
   const tap = envelope.bodyTap;
   if (envelope.isError) {
-    if (resolver?.error) {
-      return await resolver.error.read(tap);
-    }
-    return await message.errorType.read(tap);
+    throw payloadToError(
+      await (resolver?.error ?? message.errorType).read(tap),
+    );
   }
   if (resolver?.response) {
     return await resolver.response.read(tap);
