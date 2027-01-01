@@ -179,9 +179,8 @@ it could also be a record. If the union has a record with such a field, it is
 written as that record, without an error. Only the defaults in a schema can
 still be wrapped.
 
-A record has to be an ordinary object or an instance of your own class. One that
-is a `Map`, `Date` or `Uint8Array` with the record's fields added to it is only
-valid with wrappers.
+A record that is a `Map`, `Date` or `Uint8Array` with the record's fields added
+to it is only valid with wrappers, as it could also be a value of another type.
 
 `wrapUnions: "never"` throws if values of a union cannot be told apart, where
 `"auto"` keeps the wrappers. The encoded data is the same in all cases.
