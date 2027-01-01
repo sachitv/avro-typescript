@@ -1249,7 +1249,10 @@ const emitter = catalog.createEmitter(
 
 For anything else, pass `createEmitter` a function that returns a new pair of
 streams for each request. The emitter writes the request, closes the writable
-side, and then reads the response.
+side, and then reads the response. After that it cancels the readable side,
+which has to end the connection if the server does not. Closing the writable
+side must not end the connection, which it does for a `Deno.TcpConn`. Use its
+`closeWrite()` for that.
 
 #### Connections that stay open
 

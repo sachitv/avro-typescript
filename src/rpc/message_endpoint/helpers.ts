@@ -1,10 +1,14 @@
 import { FrameAssembler } from "../protocol/frame_assembler.ts";
-import type { BinaryReadable } from "../protocol/transports/transport_helpers.ts";
+import type {
+  BinaryDuplex,
+  BinaryReadable,
+} from "../protocol/transports/transport_helpers.ts";
 import type {
   CallRequestEnvelope,
   CallResponseEnvelope,
 } from "../protocol/wire_format/messages.ts";
 import { payloadToError } from "../protocol/error_payload.ts";
+import { abandon } from "./abort.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { ResolverEntry } from "../definitions/protocol_definitions.ts";
 
@@ -30,6 +34,27 @@ export async function readSingleMessage(
     }
   }
   throw new Error("no framed message received");
+}
+
+/**
+ * Sends a request over a transport of its own, and reads the response.
+ *
+ * It does not wait until the transport is closed after that. If it fails, the
+ * transport is still open.
+ * @param duplex The transport.
+ * @param request The framed request.
+ * @returns The response.
+ */
+export async function exchangeMessage(
+  { readable, writable }: BinaryDuplex,
+  request: Uint8Array,
+): Promise<Uint8Array> {
+  await writable.write(request);
+  await writable.close();
+  const response = await readSingleMessage(readable);
+  // The server does not have to close the connection.
+  abandon({ readable, writable: {} }, undefined);
+  return response;
 }
 
 /**

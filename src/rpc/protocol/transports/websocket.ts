@@ -23,8 +23,14 @@ export function createWebSocketTransport(
         typeof endpoint === "string" ? endpoint : endpoint.toString(),
         options.protocols,
       );
-    const duplex = createWebSocketDuplex(socket);
     socket.binaryType = options.binaryType ?? "arraybuffer";
+    const duplex = {
+      readable: websocketReadable(socket),
+      // A WebSocket cannot close one direction. The end of the writable side is
+      // only that of the request, so the socket stays open for the response.
+      // Cancelling the readable side closes it.
+      writable: websocketWritable(socket, { close: () => {} }),
+    };
     await waitForOpen(socket, options.connectTimeoutMs);
     return duplex;
   };
@@ -48,7 +54,7 @@ export function createWebSocketDuplex(
   socket.binaryType = "arraybuffer";
   return {
     readable: websocketReadable(socket),
-    writable: websocketWritable(socket, options.connectTimeoutMs),
+    writable: websocketWritable(socket, options),
   };
 }
 
@@ -133,19 +139,20 @@ function websocketReadable(socket: WebSocket): ReadableStream<Uint8Array> {
 
 function websocketWritable(
   socket: WebSocket,
-  connectTimeout?: number,
+  { connectTimeoutMs, close = () => socket.close() }: {
+    connectTimeoutMs?: number;
+    close?: () => void;
+  },
 ): WritableStream<Uint8Array> {
   return new WritableStream<Uint8Array>({
-    start: () => waitForOpen(socket, connectTimeout),
+    start: () => waitForOpen(socket, connectTimeoutMs),
     write(chunk) {
       if (socket.readyState !== WebSocket.OPEN) {
         throw new Error("WebSocket is not open.");
       }
       socket.send(chunk);
     },
-    close() {
-      socket.close();
-    },
+    close,
     abort() {
       socket.close();
     },
