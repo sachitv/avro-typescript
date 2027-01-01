@@ -29,7 +29,7 @@
  */
 
 import type { ILockableChunkSource } from "../streams/streams.ts";
-import { isUint8Array } from "./is_uint8_array.ts";
+import { assertByteCount, assertChunk } from "./forward_reader_checks.ts";
 
 const EMPTY = new Uint8Array(0);
 
@@ -293,25 +293,5 @@ export class ForwardReader {
       this.#chunk = EMPTY;
       this.#chunkStart = 0;
     }
-  }
-}
-
-/** Throws unless `count` is a non-negative integer number of bytes. */
-function assertByteCount(method: string, count: number): void {
-  if (!Number.isInteger(count) || count < 0) {
-    throw new RangeError(
-      `${method}(${count}): expected a non-negative integer byte count`,
-    );
-  }
-}
-
-/** Throws unless a source returned bytes, which untyped sources may not. */
-function assertChunk(chunk: unknown): void {
-  if (!isUint8Array(chunk)) {
-    throw new TypeError(
-      `Expected Uint8Array chunks, got ${
-        Object.prototype.toString.call(chunk)
-      }`,
-    );
   }
 }
