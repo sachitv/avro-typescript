@@ -491,7 +491,7 @@ function checkOverridesInPairs(prototype: object): void {
   checkedPrototypes.add(prototype);
 }
 
-/** Refuses other typed arrays, whose length is not in bytes, and buffers. */
+/** Refuses other typed arrays, whose length is not in bytes, and ArrayBuffers. */
 function checkIsUint8Array(value: Uint8Array, name: string): void {
   // The first test is only there because it is faster.
   if (value?.constructor !== Uint8Array && !isUint8Array(value)) {
