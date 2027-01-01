@@ -92,8 +92,10 @@ export class AvroFileWriter {
    */
   #output?: Promise<void>;
   /**
-   * How many parts of the file, the header and blocks, are handed over but not
-   * written. At 0, `append()` has nothing to wait for, which saves time.
+   * How many parts of the file still have to be written: the header, and the
+   * blocks handed over so far. It starts at 1 for the header, which every file
+   * has and nothing has written yet. At 0, `append()` has nothing to wait for,
+   * which saves time.
    */
   #unwritten = 1;
   /** Set when a write fails, for calls made after that. */
