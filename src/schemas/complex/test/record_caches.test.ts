@@ -8,7 +8,11 @@ import { ReadableTap } from "../../../serialization/tap.ts";
 import { TestTap } from "../../../serialization/test/test_tap.ts";
 import { createType } from "../../../type/create_type.ts";
 import type { CheckedSyncWriter } from "../../codegen/codegen.ts";
-import { CompiledWriterStrategy } from "../record_writer_strategy.ts";
+import { ValidationError } from "../../error.ts";
+import {
+  CompiledWriterStrategy,
+  type RecordWriterStrategy,
+} from "../record_writer_strategy.ts";
 
 const ENDLESS = {
   type: "record",
@@ -70,5 +74,27 @@ describe("a strategy that cannot make a checked writer", () => {
     );
     type.toSyncBuffer({ i: 1 });
     assertEquals(calls, 2);
+  });
+});
+
+describe("a strategy without a prototype", () => {
+  it("writes records", () => {
+    const base = new CompiledWriterStrategy();
+    const strategy: RecordWriterStrategy = Object.assign(Object.create(null), {
+      compileFieldWriter: base.compileFieldWriter,
+      compileSyncFieldWriter: base.compileSyncFieldWriter,
+      assembleRecordWriter: base.assembleRecordWriter,
+      assembleSyncRecordWriter: base.assembleSyncRecordWriter,
+    });
+    const type = createType({
+      type: "record",
+      name: "R",
+      fields: [{ name: "i", type: "int" }],
+    }, { writerStrategy: strategy });
+    assertEquals(
+      new Uint8Array(type.toSyncBuffer({ i: 1 })),
+      new Uint8Array([2]),
+    );
+    assertThrows(() => type.toSyncBuffer({ i: "x" }), ValidationError);
   });
 });

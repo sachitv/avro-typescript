@@ -130,10 +130,9 @@ export interface RecordWriterStrategy {
 export function canCheckWhileWriting(
   strategy: RecordWriterStrategy,
 ): strategy is Required<RecordWriterStrategy> {
-  return Object.hasOwn(
-    Object.getPrototypeOf(strategy),
-    "assembleCheckedSyncRecordWriter",
-  );
+  const prototype: object | null = Object.getPrototypeOf(strategy);
+  return prototype !== null &&
+    Object.hasOwn(prototype, "assembleCheckedSyncRecordWriter");
 }
 
 /**

@@ -84,6 +84,13 @@ const MAX_FIELDS_TO_WRITE = 500;
 const MAX_BRANCHES = 500;
 
 /**
+ * How many fields one function writes. V8 never optimizes functions above some
+ * size, which makes them about five times slower. Depending on the types, that
+ * is the size of 300 fields or more.
+ */
+const MAX_FIELDS_PER_FUNCTION = 100;
+
+/**
  * How many records inside each other are made at once. Any further ones are made
  * when a value first gets there, so that a schema which is nested very deeply
  * does not exceed the call stack.
@@ -587,6 +594,19 @@ class GeneratedWriterStrategy extends CompiledWriterStrategy {
   }
 }
 
+/** Joins the statements that write fields, in several functions if needed. */
+function joinFieldWrites(statements: string[], source: Source): string {
+  if (statements.length <= MAX_FIELDS_PER_FUNCTION) {
+    return statements.join("\n");
+  }
+  const calls: string[] = [];
+  for (let i = 0; i < statements.length; i += MAX_FIELDS_PER_FUNCTION) {
+    const part = statements.slice(i, i + MAX_FIELDS_PER_FUNCTION).join("\n");
+    calls.push(`${source.declare("t, record", part)}(t, record);`);
+  }
+  return calls.join("\n");
+}
+
 function checkedRecordBody(
   context: RecordWriterContext,
   source: Source,
@@ -599,6 +619,8 @@ function checkedRecordBody(
   ) => CompiledWriterStrategy.writeCheckedField(context, tap, record, index));
   const statements = fieldNames.map((name, i) => {
     // For a field that is missing, and so may have a default, or is invalid.
+    // Reading the value before looking for the field is up to twice as fast.
+    // Only a Proxy that returns or throws something for it could tell.
     const other = `${writeField}(t, record, ${i});`;
     return isInheritedName(name)
       ? other
@@ -609,7 +631,7 @@ function checkedRecordBody(
   return `if (typeof record !== "object" || record === null || Array.isArray(record)) {
 ${source.bind(throwInvalidError)}([], record, ${source.bind(recordType)});
 }
-${statements.join("\n")}`;
+${joinFieldWrites(statements, source)}`;
 }
 
 function uncheckedRecordBody(
@@ -619,7 +641,7 @@ function uncheckedRecordBody(
 ): string {
   const { fieldNames, fieldTypes, fieldDefaultGetters } = context;
   const hasDefaults = fieldDefaultGetters.some((getter) => getter);
-  return fieldNames.map((name, i) => {
+  const statements = fieldNames.map((name, i) => {
     const value = `record[${quote(name)}]`;
     const getDefault = fieldDefaultGetters[i];
     const isMissing = `!${source.bind(hasField)}(record, ${quote(name)})`;
@@ -640,5 +662,6 @@ function uncheckedRecordBody(
       (isRecordType(type)
         ? `${source.bind(fieldWriters[i])}(t, v${i});`
         : uncheckedWrite(type, `v${i}`, source));
-  }).join("\n");
+  });
+  return joinFieldWrites(statements, source);
 }

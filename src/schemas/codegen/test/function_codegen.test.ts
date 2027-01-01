@@ -517,6 +517,30 @@ describe("generated code", () => {
     }
   });
 
+  it("splits the writers of large records without changing them", () => {
+    for (const count of [100, 101, 200, 250]) {
+      const fields: unknown[] = Array.from({ length: count }, (_, i) => ({
+        name: `f${i}`,
+        type: ["int", "string", ["null", "int"]][i % 3],
+      }));
+      const value: Record<string, unknown> = Object.fromEntries(
+        fields.map((_, i) => [`f${i}`, [i, `${i}`, { int: i }][i % 3]]),
+      );
+      // The last function has defaults, and a name that every object has.
+      fields.push({ name: "d", type: "int", default: 7 });
+      fields.push({ name: "toString", type: "int", default: 8 });
+      const { [`f${count - 1}`]: _, ...missing } = value;
+      assertSame(record("Large", fields), [
+        value,
+        { ...value, d: 1, toString: 2 },
+        { ...value, d: "x" },
+        { ...value, [`f${count - 1}`]: true },
+        { ...value, f0: true },
+        missing,
+      ]);
+    }
+  });
+
   it("calls the methods of subclasses", () => {
     class Shouting extends StringType {
       public override readSync(tap: DirectSyncReadableTap): string {
