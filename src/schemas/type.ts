@@ -6,7 +6,7 @@ import type {
 } from "../serialization/tap_sync.ts";
 import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
-import { isUint8Array } from "../serialization/internal/is_uint8_array.ts";
+import { checkIsUint8Array } from "../serialization/internal/check_is_uint8_array.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError, ValidationError } from "./error.ts";
@@ -489,12 +489,4 @@ function checkOverridesInPairs(prototype: object): void {
     }
   }
   checkedPrototypes.add(prototype);
-}
-
-/** Refuses other typed arrays, whose length is not in bytes, and ArrayBuffers. */
-function checkIsUint8Array(value: Uint8Array, name: string): void {
-  // The first test is only there because it is faster.
-  if (value?.constructor !== Uint8Array && !isUint8Array(value)) {
-    throw new TypeError(`${name} must be a Uint8Array`);
-  }
 }
