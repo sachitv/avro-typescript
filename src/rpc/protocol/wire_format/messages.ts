@@ -136,7 +136,10 @@ export interface CallResponseMessage<TResponse, TError> {
   metadata: MetadataMap;
   /** Flag indicating whether this response represents an error. */
   isError: boolean;
-  /** The decoded response or error payload data. */
+  /**
+   * The decoded response or error payload data. It is undefined when the match
+   * of the handshake is `NONE`, as the server has then not read the request.
+   */
   payload: TResponse | TError;
 }
 
@@ -319,9 +322,14 @@ export async function decodeCallResponse<TResponse, TError>(
   const envelope = await decodeCallResponseEnvelope(buffer, {
     expectHandshake,
   });
-  const payload = envelope.isError
-    ? await errorType.read(envelope.bodyTap)
-    : await responseType.read(envelope.bodyTap);
+  let payload: TResponse | TError;
+  if (envelope.handshake?.match === "NONE") {
+    payload = undefined as TResponse;
+  } else {
+    payload = envelope.isError
+      ? await errorType.read(envelope.bodyTap)
+      : await responseType.read(envelope.bodyTap);
+  }
 
   return {
     handshake: envelope.handshake,
@@ -336,7 +344,8 @@ export async function decodeCallResponse<TResponse, TError>(
  *
  * This function is useful for inspecting message metadata and error status before
  * deciding whether to parse the full response or error payload. The payload data
- * remains in the bodyTap for later reading.
+ * remains in the bodyTap for later reading. There is none when the match of the
+ * handshake is `NONE`, as the server has then not read the request.
  *
  * @param buffer - The binary data containing the encoded call response.
  * @param options - Options specifying whether to expect handshake data.
@@ -356,6 +365,11 @@ export async function decodeCallResponseEnvelope(
     );
   const handshake: HandshakeResponseMessage | undefined = handshakeResult;
   const tap = handshakeTap;
+
+  if (handshake?.match === "NONE") {
+    // The server has not read the request, so there is nothing after this.
+    return { handshake, metadata: new Map(), isError: false, bodyTap: tap };
+  }
 
   const metadataMap = await MAP_OF_BYTES_TYPE.read(tap) as MetadataMap;
   const metadata = cloneMetadataMap(metadataMap);

@@ -16,13 +16,14 @@ import type {
   MessageTransportOptions,
   ProtocolFactory,
   ProtocolLike,
+  ResolverEntry,
 } from "../definitions/protocol_definitions.ts";
 import { MessageEndpoint } from "./base.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { BinaryDuplexLike } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
-import { readResponsePayload } from "./helpers.ts";
-import { drainReadable, readSingleMessage } from "./helpers.ts";
+import { readPeerProtocol } from "../protocol/peer_protocols.ts";
+import { readResponsePayload, readSingleMessage } from "./helpers.ts";
 
 interface PendingCall {
   resolve(value: unknown): void;
@@ -37,14 +38,22 @@ export abstract class MessageEmitter extends MessageEndpoint {
   #serverHash: Uint8Array;
   #serverHashKey: string;
   #destroyed = false;
+  readonly #protocolFactory?: ProtocolFactory;
 
   /**
    * Initializes the emitter with protocol and options, setting initial server hash.
    * @param protocol The Avro protocol.
    * @param opts Transport options.
+   * @param protocolFactory Creates the protocols that servers send. Without it,
+   * the emitter can only talk to a server with the same protocol.
    */
-  protected constructor(protocol: ProtocolLike, opts: MessageTransportOptions) {
+  protected constructor(
+    protocol: ProtocolLike,
+    opts: MessageTransportOptions,
+    protocolFactory?: ProtocolFactory,
+  ) {
     super(protocol, opts);
+    this.#protocolFactory = protocolFactory;
     this.#serverHash = protocol.getHashBytes();
     this.#serverHashKey = protocol.hashKey;
   }
@@ -107,35 +116,74 @@ export abstract class MessageEmitter extends MessageEndpoint {
   }
 
   /**
-   * Finalizes the handshake by dispatching events, handling errors, and determining retry.
-   * Updates server hash if provided and checks for protocol mismatches.
+   * Finalizes the handshake by dispatching its event and remembering the
+   * server's protocol, if it came with the response.
    * @param request The handshake request.
    * @param response The handshake response.
-   * @returns Object indicating if retry is needed and the server hash.
+   * @returns Whether to send the request again with the client's protocol, and
+   * the hash of the protocol that the server used for its response.
+   * @throws Error when the server refuses the client's protocol, or when the
+   * server's protocol is not valid.
    */
   protected finalizeHandshake(
     request: HandshakeRequestInit,
     response: HandshakeResponseMessage,
   ): { retry: boolean; serverHash: Uint8Array } {
     this.dispatchHandshake(request, response);
-    if (response.match === "NONE") {
+    const { match, serverHash, serverProtocol } = response;
+    const retry = match === "NONE";
+    if (retry && request.clientProtocol) {
       const reason = response.meta?.get("error");
-      if (reason) {
-        throw new Error(new TextDecoder().decode(reason));
-      }
+      throw new Error(
+        reason
+          ? new TextDecoder().decode(reason)
+          : "The server did not accept the client's protocol.",
+      );
     }
-    if (!response.serverHash) {
-      return { retry: false, serverHash: this.#serverHash };
+    if (!serverHash) {
+      // The one in the request was right. The emitter's own can have changed
+      // since, when calls overlap.
+      return { retry, serverHash: request.serverHash };
     }
-    this.updateServerHash(response.serverHash);
-    let retry = false;
-    if (response.match === "NONE" && request.clientProtocol === null) {
-      retry = true;
+    const hashKey = bytesToHex(serverHash);
+    if (
+      serverProtocol && this.#protocolFactory && !this.#isKnownServer(hashKey)
+    ) {
+      this.protocol.ensureEmitterResolvers(
+        hashKey,
+        readPeerProtocol(serverProtocol, serverHash, this.#protocolFactory),
+      );
     }
-    return {
-      retry,
-      serverHash: response.serverHash,
-    };
+    // A server only sends its protocol when it gets another hash than its own.
+    // So the emitter cannot use this hash before it has the protocol.
+    if (this.#isKnownServer(hashKey)) {
+      this.updateServerHash(serverHash);
+    }
+    return { retry, serverHash };
+  }
+
+  /**
+   * Returns how to read the server's response to a message.
+   * @param serverHash The hash from `finalizeHandshake`.
+   * @param message The message.
+   * @returns The resolvers, or undefined if the server has the same protocol.
+   * @throws Error when the server's protocol is not known, or has no compatible
+   * message.
+   */
+  protected getResponseResolvers(
+    serverHash: Uint8Array,
+    message: Message,
+  ): ResolverEntry | undefined {
+    const hashKey = bytesToHex(serverHash);
+    if (!this.#isKnownServer(hashKey)) {
+      throw new Error("The server has another protocol, but did not send it.");
+    }
+    return this.protocol.getEmitterResolvers(hashKey, message.name);
+  }
+
+  #isKnownServer(hashKey: string): boolean {
+    return hashKey === this.protocol.hashKey ||
+      this.protocol.hasEmitterResolvers(hashKey);
   }
 
   /**
@@ -156,7 +204,6 @@ export class StatelessEmitter extends MessageEmitter {
   #transportFactory: () => Promise<BinaryDuplexLike>;
   #pending = new Set<PendingCall>();
   #nextId = 1;
-  #protocolFactory: ProtocolFactory;
 
   /**
    * Initializes the stateless emitter with protocol, transport factory, options, and protocol factory.
@@ -171,9 +218,8 @@ export class StatelessEmitter extends MessageEmitter {
     opts: MessageTransportOptions,
     protocolFactory: ProtocolFactory,
   ) {
-    super(protocol, opts);
+    super(protocol, opts, protocolFactory);
     this.#transportFactory = transportFactory;
-    this.#protocolFactory = protocolFactory;
   }
 
   /**
@@ -191,23 +237,17 @@ export class StatelessEmitter extends MessageEmitter {
   }
 
   /**
-   * Sends an RPC message, handling one-way and request-response calls.
-   * For one-way calls, performs the call and returns undefined.
-   * For request-response, tracks the pending call and returns the result.
+   * Sends an RPC message and waits for the response. There is also one for a
+   * one-way message, as only that tells whether the server has accepted it.
    * @param message The message to send.
    * @param request The request data.
-   * @returns Promise resolving to response or undefined.
+   * @returns Promise resolving to the response, or undefined for a one-way message.
    */
   async send(message: Message, request: unknown): Promise<unknown> {
     if (this.destroyed) {
       throw new Error("emitter destroyed");
     }
-    if (message.oneWay) {
-      await this.#performCall(message, request, true);
-      return undefined;
-    }
-    const promise = this.#performCall(message, request, false);
-    return await this.#trackPending(promise);
+    return await this.#trackPending(this.#performCall(message, request));
   }
 
   /**
@@ -240,26 +280,20 @@ export class StatelessEmitter extends MessageEmitter {
   }
 
   /**
-   * Performs the actual RPC call by creating transport, encoding request, handshaking, and decoding response.
-   * Retries on handshake failure if needed.
+   * Performs the actual RPC call. Sends the request again, with the client's
+   * protocol, to a server that does not know it yet.
    * @param message The RPC message.
    * @param request The request payload.
-   * @param oneWay Whether this is a one-way call.
    * @returns Promise resolving to response payload or undefined for one-way.
    */
-  async #performCall(
-    message: Message,
-    request: unknown,
-    oneWay: boolean,
-  ): Promise<unknown> {
+  async #performCall(message: Message, request: unknown): Promise<unknown> {
     let omitProtocol = true;
     while (true) {
       const transport = toBinaryDuplex(await this.#transportFactory());
-      const metadata = metadataWithId(this.#nextId++);
       const handshake = this.buildHandshakeRequest(omitProtocol);
       const encoded = await encodeCallRequest({
         handshake,
-        metadata,
+        metadata: metadataWithId(this.#nextId++),
         messageName: message.name,
         request,
         requestType: message.requestType,
@@ -268,44 +302,26 @@ export class StatelessEmitter extends MessageEmitter {
       await transport.writable.write(framed);
       await transport.writable.close();
 
-      if (oneWay) {
-        await drainReadable(transport.readable);
-        return undefined;
-      }
-
       const payload = await readSingleMessage(transport.readable);
       const envelope = await decodeCallResponseEnvelope(
         toArrayBuffer(payload),
         { expectHandshake: true },
       );
-      const handshakeResponse = envelope.handshake!;
-      const outcome = this.finalizeHandshake(handshake, handshakeResponse);
-
-      if (handshakeResponse.serverProtocol) {
-        const remote = this.#protocolFactory(
-          JSON.parse(handshakeResponse.serverProtocol),
-        );
-        this.protocol.ensureEmitterResolvers(
-          bytesToHex(outcome.serverHash),
-          remote,
-        );
-      }
-
-      if (outcome.retry) {
+      const { retry, serverHash } = this.finalizeHandshake(
+        handshake,
+        envelope.handshake!,
+      );
+      if (retry) {
         omitProtocol = false;
         continue;
       }
-
-      const resolvers = this.protocol.getEmitterResolvers(
-        bytesToHex(outcome.serverHash),
-        message.name,
-      );
-      const payloadValue = await readResponsePayload(
-        envelope,
-        message,
-        resolvers,
-      );
-      return payloadValue;
+      if (message.oneWay) {
+        return undefined;
+      }
+      // Nothing is awaited since the handshake, so the server's protocol cannot
+      // have been forgotten.
+      const resolvers = this.getResponseResolvers(serverHash, message);
+      return await readResponsePayload(envelope, message, resolvers);
     }
   }
 }

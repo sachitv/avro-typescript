@@ -14,7 +14,6 @@ import { createType } from "../../../type/create_type.ts";
 import type { RecordType } from "../../../schemas/complex/record_type.ts";
 import type { UnionType } from "../../../schemas/complex/union_type.ts";
 import {
-  drainReadable,
   readRequestPayload,
   readResponsePayload,
   readSingleMessage,
@@ -79,30 +78,6 @@ describe("helpers", () => {
 
       const result = await readSingleMessage(readable);
       assertEquals(result, frame);
-    });
-  });
-
-  describe("drainReadable", () => {
-    it("drains all data from readable", async () => {
-      let callCount = 0;
-      const readable: BinaryReadable = {
-        read: () => {
-          callCount++;
-          if (callCount <= 3) return Promise.resolve(new Uint8Array([1, 2, 3]));
-          return Promise.resolve(null);
-        },
-      };
-
-      await drainReadable(readable);
-      assertEquals(callCount, 4); // 3 data reads + 1 null read
-    });
-
-    it("handles empty readable", async () => {
-      const readable: BinaryReadable = {
-        read: () => Promise.resolve(null),
-      };
-
-      await drainReadable(readable);
     });
   });
 

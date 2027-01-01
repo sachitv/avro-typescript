@@ -192,7 +192,7 @@ describe("Protocol core", () => {
     assert(listener instanceof StatelessListener);
   });
 
-  it("builds emitter resolvers and rejects missing messages", () => {
+  it("builds emitter resolvers and rejects missing messages when used", () => {
     const local = Protocol.create(definition);
     const remote = Protocol.create(definition);
     local.ensureEmitterResolvers(remote.hashKey, remote);
@@ -202,9 +202,12 @@ describe("Protocol core", () => {
     assertEquals(resolver !== undefined, true);
     assertEquals(local.hasEmitterResolvers(remote.hashKey), true);
     const other = Protocol.create({ protocol: "Other" });
-    assertThrows(() => {
-      local.ensureEmitterResolvers(other.hashKey, other);
-    });
+    local.ensureEmitterResolvers(other.hashKey, other);
+    assertThrows(
+      () => local.getEmitterResolvers(other.hashKey, "add"),
+      Error,
+      "missing server message: add",
+    );
   });
 
   it("builds listener resolvers", () => {
@@ -218,13 +221,12 @@ describe("Protocol core", () => {
     assertEquals(server.hasListenerResolvers(client.hashKey), true);
   });
 
-  it("throws when client missing messages during listener resolver setup", () => {
+  it("throws when client missing messages when they are used", () => {
     const server = Protocol.create(definition);
     const client = Protocol.create(emptyDefinition);
+    server.ensureListenerResolvers(client.hashKey, client);
     assertThrows(
-      () => {
-        server.ensureListenerResolvers(client.hashKey, client);
-      },
+      () => server.getListenerResolvers(client.hashKey, "add"),
       Error,
       "missing client message: add",
     );
