@@ -1,5 +1,5 @@
 import { FloatType } from "../primitive/float_type.ts";
-import { LongType } from "../primitive/long_type.ts";
+import { isLong } from "../primitive/safe_long_type.ts";
 import { LogicalType } from "../logical/logical_type.ts";
 import type { Type } from "../type.ts";
 import { ArrayType } from "./array_type.ts";
@@ -62,7 +62,7 @@ export class DefaultMatcher {
       // the default is an error, and not a value of a later type.
       return this.matches(type.getUnderlyingType(), value);
     }
-    if (type instanceof LongType) {
+    if (isLong(type)) {
       // Also if it is too large to be exact in JSON. The type then refuses it,
       // while going on would make it a float or a double. JSON.parse rounds the
       // largest long to 2 ** 63.

@@ -16,7 +16,7 @@ export { AvroWriter } from "./avro_writer.ts";
 export { SyncAvroReader } from "./avro_reader_sync.ts";
 export { SyncAvroWriter } from "./avro_writer_sync.ts";
 export { createType } from "./type/create_type.ts";
-export type { ValueOptions } from "./type/create_type.ts";
+export type { LongEncoding, ValueOptions } from "./type/create_type.ts";
 
 // Schema types
 export { Type } from "./schemas/type.ts";
@@ -34,6 +34,7 @@ export {
 export { BooleanType } from "./schemas/primitive/boolean_type.ts";
 export { IntType } from "./schemas/primitive/int_type.ts";
 export { LongType } from "./schemas/primitive/long_type.ts";
+export { SafeLongType } from "./schemas/primitive/safe_long_type.ts";
 export { FloatType } from "./schemas/primitive/float_type.ts";
 export { DoubleType } from "./schemas/primitive/double_type.ts";
 export { BytesType } from "./schemas/primitive/bytes_type.ts";

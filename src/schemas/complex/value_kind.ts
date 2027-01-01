@@ -18,6 +18,7 @@ import { DoubleType } from "../primitive/double_type.ts";
 import { FloatType } from "../primitive/float_type.ts";
 import { IntType } from "../primitive/int_type.ts";
 import { LongType } from "../primitive/long_type.ts";
+import { SafeLongType } from "../primitive/safe_long_type.ts";
 import { NullType } from "../primitive/null_type.ts";
 import { StringType } from "../primitive/string_type.ts";
 import type { Type } from "../type.ts";
@@ -51,6 +52,7 @@ function getKinds(): Map<unknown, ValueKind> {
     [BooleanType, "boolean"],
     [IntType, "number"],
     [LongType, "bigint"],
+    [SafeLongType, "number"],
     [FloatType, "number"],
     [DoubleType, "number"],
     [StringType, "string"],

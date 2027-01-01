@@ -126,6 +126,8 @@ is consumed throughout the reader and writer layers.
   - `namespace`: override or set the namespace used when resolving named types.
   - `wrapUnions`: whether values of unions are wrapped in the name of their type
     (see [Unions without wrappers](#unions-without-wrappers)).
+  - `longEncoding`: whether values of a `long` are bigints or numbers (see
+    [`long` values as numbers](#long-values-as-numbers)).
   - `registry`: reuse a shared `Map<string, Type>` to keep named type instances
     in sync (useful for recursive schema graphs or schema evolution).
 
@@ -163,7 +165,8 @@ values. In `["int", "double"]` both are numbers, so such a union keeps the
 wrappers. These types look the same as each other:
 
 - `int`, `float`, `double`, `date`, `time-millis` and `local-timestamp-millis`
-- `long`, `decimal`, and the timestamps and times in micros or nanos
+- `long` (unless `longEncoding` is `"number"`, which puts it in the first
+  group), `decimal`, and the timestamps and times in micros or nanos
 - `string`, enums and `uuid`
 - `bytes` and `fixed`
 - records and `duration`
@@ -189,6 +192,23 @@ used, like other mistakes in the fields of a record. When you read files that
 others write, give a `readerSchema` and use `"auto"`, so that the values follow
 your schema and not that of each file. With `"never"`, a union in the file's own
 schema that needs wrappers is an error, even with a `readerSchema`.
+
+### `long` values as numbers
+
+By default, the values of a `long` are bigints, as a JavaScript number is only
+exact up to 9,007,199,254,740,991. If yours are smaller than that, which
+includes timestamps in milliseconds or microseconds, `longEncoding: "number"` is
+faster and works with `JSON.stringify()`:
+
+```typescript
+const long = createType("long", { longEncoding: "number" });
+long.toSyncBuffer(1_700_000_000_000);
+```
+
+Reading or writing a larger `long` throws an error, so a value never changes
+without notice. The encoded data is the same. Logical types keep the values that
+they have: `timestamp-millis` is still a `Date` and `timestamp-micros` a bigint.
+Readers and writers of files accept the option too.
 
 ### Missing record fields are written with their default
 

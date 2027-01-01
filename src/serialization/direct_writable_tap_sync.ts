@@ -118,12 +118,29 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
     if (typeof value !== "bigint") {
       throw new TypeError(`Avro long must be a bigint, got ${typeof value}`);
     }
-    let pos = this.#reserve(MAX_LONG_BYTES);
     const number = Number(value);
     if (number <= -EXACT_LONG_LIMIT || number >= EXACT_LONG_LIMIT) {
-      this.#writeBigLong(pos, value);
+      this.#writeBigLong(this.#reserve(MAX_LONG_BYTES), value);
       return;
     }
+    this.#writeExactLong(number);
+  }
+
+  /** Writes a long that is given as a number, which must be a safe integer. */
+  writeSafeLong(value: number): void {
+    if (!Number.isSafeInteger(value)) {
+      throw new RangeError(`Value ${value} is not a safe integer`);
+    }
+    if (value > -EXACT_LONG_LIMIT && value < EXACT_LONG_LIMIT) {
+      this.#writeExactLong(value);
+    } else {
+      this.#writeBigLong(this.#reserve(MAX_LONG_BYTES), BigInt(value));
+    }
+  }
+
+  /** Writes an integer within the exact range as a long. */
+  #writeExactLong(number: number): void {
+    let pos = this.#reserve(MAX_LONG_BYTES);
     let rest = number < 0 ? -2 * number - 1 : 2 * number;
     // Bitwise operators only work on 32 bits, so divide until the rest fits.
     while (rest > 0xffffffff) {

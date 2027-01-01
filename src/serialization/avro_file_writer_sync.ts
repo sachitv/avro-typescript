@@ -93,6 +93,7 @@ export class SyncAvroFileWriter {
     this.#tap = new SyncWritableTap(buffer);
     this.#schemaType = createType(options.schema, {
       wrapUnions: options.wrapUnions,
+      longEncoding: options.longEncoding,
     });
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);

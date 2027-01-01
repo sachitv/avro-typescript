@@ -122,6 +122,7 @@ export class AvroFileWriter {
     this.#tap = new WritableTap(buffer);
     this.#schemaType = createType(options.schema, {
       wrapUnions: options.wrapUnions,
+      longEncoding: options.longEncoding,
     });
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);
