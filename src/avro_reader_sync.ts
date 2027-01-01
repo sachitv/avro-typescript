@@ -60,46 +60,9 @@ export interface SyncAvroReaderInstance {
   iterRecords(): IterableIterator<unknown>;
 }
 
-/**
- * Iterates over records, and once that fails, throws the same error each time.
- *
- * The parser produces records with a generator. In JavaScript, a generator
- * that throws is finished: every later `next()` returns `{ done: true }`. As
- * `iterRecords()` always returns the same iterator, a caller that tries again
- * after an error would see a normal end of file, and miss the remaining records.
- */
-class SyncRecordIterator implements IterableIterator<unknown> {
-  #records: IterableIterator<unknown>;
-  #failure: { error: unknown } | undefined;
-
-  constructor(records: IterableIterator<unknown>) {
-    this.#records = records;
-  }
-
-  next(): IteratorResult<unknown> {
-    if (this.#failure) {
-      throw this.#failure.error;
-    }
-    try {
-      return this.#records.next();
-    } catch (error) {
-      this.#failure = { error };
-      throw error;
-    }
-  }
-
-  return(): IteratorResult<unknown> {
-    return this.#records.return!();
-  }
-
-  [Symbol.iterator](): this {
-    return this;
-  }
-}
-
 class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
   #parser: SyncAvroFileParser;
-  #records: SyncRecordIterator;
+  #records: IterableIterator<unknown>;
   #closeHook?: () => void;
   #release?: () => void;
   #closed = false;
@@ -115,7 +78,7 @@ class SyncAvroReaderInstanceImpl implements SyncAvroReaderInstance {
     release?: () => void,
   ) {
     this.#parser = parser;
-    this.#records = new SyncRecordIterator(parser.iterRecords());
+    this.#records = parser.iterRecordsRepeatingErrors();
     this.#closeHook = closeHook;
     this.#release = release;
   }

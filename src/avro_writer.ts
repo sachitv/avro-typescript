@@ -47,8 +47,8 @@ class AvroWriterInstanceImpl implements AvroWriterInstance {
     this.#closeHooks = closeHooks;
   }
 
-  async append(record: unknown): Promise<void> {
-    await this.#writer.append(record);
+  append(record: unknown): Promise<void> {
+    return this.#writer.append(record);
   }
 
   async flushBlock(): Promise<void> {

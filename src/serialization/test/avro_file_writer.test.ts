@@ -557,6 +557,54 @@ describe("AvroFileWriter", () => {
       await closing;
     });
 
+    it("waits in append() until all earlier blocks are written", async () => {
+      const buffer = new CollectingWritableBuffer();
+      const gates = [0, 1].map(() => Promise.withResolvers<void>());
+      const written: number[] = [];
+      let encoded = 0;
+      const writer = new AvroFileWriter(buffer, {
+        schema: "int",
+        codec: "slow",
+        encoders: {
+          slow: {
+            encode: async (data) => {
+              await gates[encoded++]?.promise;
+              return data;
+            },
+          },
+        },
+        onBlock: () => written.push(written.length),
+      });
+      // Enough turns for everything that can go on by itself.
+      const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+      await writer.append(1);
+      const flushes = [writer.flushBlock()];
+      const second = writer.append(2);
+      flushes.push(writer.flushBlock());
+      let isDone = false;
+      // This one only goes into the block that is being filled.
+      const third = writer.append(3).then(() => {
+        isDone = true;
+      });
+
+      await settle();
+      assertEquals([written.length, isDone], [0, false]);
+      gates[0]!.resolve();
+      await settle();
+      assertEquals([written.length, isDone], [1, false]);
+      gates[1]!.resolve();
+      await third;
+      assertEquals(written.length, 2);
+      await Promise.all([...flushes, second]);
+
+      // With nothing left to write, it does not wait for a next block.
+      await writer.append(4);
+      assertEquals(written.length, 2);
+      await writer.close();
+      assertEquals(written.length, 3);
+    });
+
     it("writes nothing more after the header failed", async () => {
       const buffer = new CollectingWritableBuffer();
       let failures = 1;

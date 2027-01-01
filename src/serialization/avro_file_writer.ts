@@ -91,6 +91,13 @@ export class AvroFileWriter {
    * that point, so nothing should follow.
    */
   #output?: Promise<void>;
+  /**
+   * How many parts of the file still have to be written: the header, and the
+   * blocks handed over so far. It starts at 1 for the header, which every file
+   * has and nothing has written yet. At 0, `append()` has nothing to wait for,
+   * which saves time.
+   */
+  #unwritten = 1;
   /** Set when a write fails, for calls made after that. */
   #failure?: { error: unknown };
   #closing?: Promise<void>;
@@ -147,7 +154,7 @@ export class AvroFileWriter {
 
     if (this.#block.length >= this.#blockSize) {
       await this.#writePending();
-    } else {
+    } else if (this.#unwritten > 0) {
       await this.#startOutput();
     }
   }
@@ -320,6 +327,7 @@ export class AvroFileWriter {
   async #write(write: () => Promise<void>): Promise<void> {
     try {
       await write();
+      this.#unwritten--;
     } catch (error) {
       this.#failure = { error };
       throw error;
@@ -385,6 +393,7 @@ export class AvroFileWriter {
     // Room for a normal block, which may double in size as it fills up.
     this.#block.clear(4 * this.#blockSize);
     this.#blockCount = 0;
+    this.#unwritten++;
 
     return this.#output = earlier.then(() =>
       this.#write(() => this.#writeBlock(records, count))

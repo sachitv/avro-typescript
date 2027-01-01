@@ -1,3 +1,4 @@
+import type { Block } from "../block_iterator.ts";
 import { ChunkSource } from "../../streams/chunk_source.ts";
 import { SyncChunkSource } from "../../streams/chunk_source_sync.ts";
 
@@ -104,4 +105,21 @@ export function syncReusingSource(
 
     close(): void {}
   }();
+}
+
+/** A block that returns the values, or throws those that are errors. */
+export function blockOf(...values: unknown[]): Block {
+  return {
+    get left() {
+      return values.length;
+    },
+    read() {
+      const value = values.shift();
+      if (value instanceof Error) {
+        throw value;
+      }
+      return value;
+    },
+    assertComplete() {},
+  };
 }
