@@ -1314,6 +1314,10 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
   that, use `listener.waitForClose()`.
+- **A request can have at most a million values in array items that take no
+  bytes**, such as `null`s, over HTTP too. A few bytes can claim any number of
+  those, so `maxRequestSize` does not stop them. In a response the limit is 10
+  million.
 - **A server that accepts a WebSocket but never answers** keeps calls waiting,
   as there is no limit by default. Set one with
   `createWebSocketDuplex(socket, { connectTimeoutMs: 10_000 })`, or with the

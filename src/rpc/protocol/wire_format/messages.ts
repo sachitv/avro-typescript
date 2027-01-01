@@ -2,6 +2,7 @@ import { createType } from "../../../type/create_type.ts";
 import { toArrayBuffer } from "../protocol_helpers.ts";
 import type { Type } from "../../../schemas/type.ts";
 import { ReadableTap } from "../../../serialization/tap.ts";
+import { RequestTap } from "./request_tap.ts";
 import { concatUint8Arrays } from "../../../internal/collections/array_utils.ts";
 import {
   cloneMetadataMap,
@@ -32,9 +33,10 @@ async function readOptionalHandshake<T>(
   buffer: ArrayBuffer | Uint8Array,
   reader: (tap: ReadableTap) => Promise<T>,
   expectHandshake: boolean | undefined,
+  Tap = ReadableTap,
 ): Promise<{ handshake?: T; tap: ReadableTap }> {
   const data = toArrayBuffer(buffer);
-  const tap = new ReadableTap(data);
+  const tap = new Tap(data);
   if (expectHandshake === false) {
     return { tap };
   }
@@ -47,7 +49,7 @@ async function readOptionalHandshake<T>(
     const handshake = await reader(tap);
     return { handshake, tap };
   } catch {
-    return { tap: new ReadableTap(data, initialPos) };
+    return { tap: new Tap(data, initialPos) };
   }
 }
 
@@ -243,7 +245,8 @@ export async function decodeCallRequest<T>(
  *
  * This function is useful for inspecting message metadata and headers before
  * deciding whether to parse the full request payload. The request data remains
- * in the bodyTap for later reading.
+ * in the bodyTap for later reading. That tap reads at most a million values in
+ * array items that take no bytes, such as nulls, as a request can be hostile.
  *
  * @param buffer - The binary data containing the encoded call request.
  * @param options - Options specifying whether to expect handshake data.
@@ -260,6 +263,7 @@ export async function decodeCallRequestEnvelope(
       buffer,
       readHandshakeRequestFromTap,
       expectHandshake,
+      RequestTap,
     );
   const handshake = handshakeResult;
   const tap = handshakeTap;
