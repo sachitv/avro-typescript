@@ -16,7 +16,8 @@ const ITEMS: Record<string, { item: (i: number) => unknown; bad: unknown }> = {
   int: { item: (i) => (i - 1500) * 700_001, bad: 0.5 },
   float: { item: (i) => i / 3, bad: "1" },
   double: { item: (i) => i / 3, bad: null },
-  boolean: { item: (i) => i % 3 === 0, bad: 1 },
+  // The last of 1023 and of 3000 items is true, as a 0 may be there anyway.
+  boolean: { item: (i) => i % 3 !== 1, bad: 1 },
 };
 
 describe("arrays that are written in bulk", () => {
@@ -51,14 +52,13 @@ describe("arrays that are written in bulk", () => {
   }
 
   it("write items that are not checked like the item type does", () => {
-    const type = createType({ type: "array", items: "double" }, {
-      validate: false,
-    });
-    const value = [1, "2", 3];
-    assertEquals(
-      new Uint8Array(type.toSyncBuffer(value)),
-      new Uint8Array(type.toSyncBuffer([1, 2, 3])),
-    );
+    for (const items of ["float", "double"]) {
+      const type = createType({ type: "array", items }, { validate: false });
+      assertEquals(
+        new Uint8Array(type.toSyncBuffer([1, "2", 3])),
+        new Uint8Array(type.toSyncBuffer([1, 2, 3])),
+      );
+    }
   });
 
   it("write all other items after one that is not checked", () => {
@@ -120,5 +120,36 @@ describe("arrays that are written in bulk", () => {
         new Uint8Array(type.toSyncBuffer([1, 2])),
       );
     }
+  });
+
+  it("have as many items as the count in front of them says", () => {
+    for (const [items, { item }] of Object.entries(ITEMS)) {
+      const value = [item(0), item(1), item(2)];
+      const expected = writeSeparately(items, value);
+      for (const validate of [true, false]) {
+        const type = createType({ type: "array", items }, { validate });
+        let reads = 0;
+        const shrinking = new Proxy(value, {
+          get(target, key) {
+            if (key === "length") {
+              return reads++ === 0 ? 3 : 1;
+            }
+            return Reflect.get(target, key);
+          },
+        });
+        assertEquals(new Uint8Array(type.toSyncBuffer(shrinking)), expected);
+      }
+    }
+  });
+
+  it("do not check items of other types without validation", () => {
+    const schema = {
+      type: "array",
+      items: { type: "fixed", name: "F", size: 2 },
+    } as const;
+    const value = [new Uint8Array([7])];
+    const type = createType(schema, { validate: false });
+    assertEquals([...new Uint8Array(type.toSyncBuffer(value))], [2, 7, 0]);
+    assertThrows(() => createType(schema).toSyncBuffer(value), ValidationError);
   });
 });

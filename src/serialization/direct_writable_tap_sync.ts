@@ -205,14 +205,19 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
   // The methods below write the items of an array in one loop, which avoids a
   // call for each. They give an item of another type to `writeOther`, and not
   // its index, as an item with a getter can be something else the next time.
+  // The caller gives the count that it wrote in front of them, for the same
+  // reason: the length can change too.
   //
   // What they accept and write has to stay the same as in `writeSyncChecked` of
   // the item type and in the method above for one value. Calling that from the
   // loop would undo the gain. `array_type_bulk_write.test.ts` compares them.
 
   /** Writes all items. Those that are not an int go to `writeOther`. */
-  writeIntItems(items: readonly unknown[], writeOther: WriteItem): void {
-    const count = items.length;
+  writeIntItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * MAX_INT_BYTES);
@@ -238,8 +243,11 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
   }
 
   /** Writes all items. Those that are not a number go to `writeOther`. */
-  writeFloatItems(items: readonly unknown[], writeOther: WriteItem): void {
-    const count = items.length;
+  writeFloatItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * 4);
@@ -261,8 +269,11 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
   }
 
   /** Writes all items. Those that are not a number go to `writeOther`. */
-  writeDoubleItems(items: readonly unknown[], writeOther: WriteItem): void {
-    const count = items.length;
+  writeDoubleItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve((end - i) * 8);
@@ -284,8 +295,11 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
   }
 
   /** Writes all items. Those that are not a boolean go to `writeOther`. */
-  writeBooleanItems(items: readonly unknown[], writeOther: WriteItem): void {
-    const count = items.length;
+  writeBooleanItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
     for (let i = 0; i < count;) {
       const end = Math.min(count, i + ITEMS_PER_RESERVE);
       let pos = this.#reserve(end - i);

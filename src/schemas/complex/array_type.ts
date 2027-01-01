@@ -285,7 +285,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     if (count > 0) {
       tap.writeLength(count);
       const itemsType = this.#itemsType;
-      if (!this.#writeItems(tap, value, this.#writeItemChecked)) {
+      if (!this.#writeItems(tap, value, count, this.#writeItemChecked)) {
         for (let i = 0; i < count; i++) {
           itemsType.writeSyncChecked(tap, value[i]!);
         }
@@ -301,19 +301,20 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     tap: SyncWritableTapLike,
     value: T[],
   ): void {
-    if (value.length > 0) {
+    const count = value.length;
+    if (count > 0) {
       // Use writeInt for block counts that fit in 32-bit range (avoids BigInt overhead)
-      if (value.length <= 0x7FFFFFFF) {
-        tap.writeInt(value.length);
+      if (count <= 0x7FFFFFFF) {
+        tap.writeInt(count);
       } else {
-        tap.writeLong(BigInt(value.length));
+        tap.writeLong(BigInt(count));
       }
       // Without validation it may be any object with a length. The loop refuses
       // those it cannot iterate over.
       if (
         !(tap instanceof DirectSyncWritableTap) ||
         !Array.isArray(value) ||
-        !this.#writeItems(tap, value, this.#writeItemUnchecked)
+        !this.#writeItems(tap, value, count, this.#writeItemUnchecked)
       ) {
         for (const element of value) {
           this.#itemsType.writeSyncUnchecked(tap, element);
@@ -326,26 +327,28 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
 
   /**
    * Writes the items in one go, if they are of a type that allows it.
+   * @param count The number of items, as written in front of them.
    * @param writeOther Writes an item that is not of that type, or throws.
    * @returns Whether it did.
    */
   #writeItems(
     tap: DirectSyncWritableTap,
     items: T[],
+    count: number,
     writeOther: (tap: DirectSyncWritableTap, item: unknown) => void,
   ): boolean {
     switch (this.#getBulkKind()) {
       case "int":
-        tap.writeIntItems(items, writeOther);
+        tap.writeIntItems(items, count, writeOther);
         return true;
       case "float":
-        tap.writeFloatItems(items, writeOther);
+        tap.writeFloatItems(items, count, writeOther);
         return true;
       case "double":
-        tap.writeDoubleItems(items, writeOther);
+        tap.writeDoubleItems(items, count, writeOther);
         return true;
       case "boolean":
-        tap.writeBooleanItems(items, writeOther);
+        tap.writeBooleanItems(items, count, writeOther);
         return true;
       default:
         // Strings and longs take most of their time to convert.
