@@ -8,6 +8,7 @@ import {
 import { describe, it } from "@std/testing/bdd";
 import { SchemaJSONScope } from "../../schema_json_scope.ts";
 
+import { ReadableTap } from "../../../serialization/tap.ts";
 import { TestTap as Tap } from "../../../serialization/test/test_tap.ts";
 import {
   SyncReadableTap,
@@ -196,21 +197,64 @@ describe("EnumType", () => {
       await assertRejects(async () => await type.read(tap));
     });
 
-    it("throws when readSync encounters an invalid index", async () => {
-      const type = createEnum({
-        name: "Letter",
-        symbols: ["A"],
-      });
-      const buffer = new ArrayBuffer(8);
-      const writeTap = new Tap(buffer);
-      await writeTap.writeLong(5n);
-      const encoded = buffer.slice(0, writeTap.getPos());
-      const syncTap = new SyncReadableTap(encoded);
-      assertThrows(
-        () => type.readSync(syncTap),
-        Error,
-        "Invalid enum index",
-      );
+    it("reads the index as an int, which takes at most 5 bytes", async () => {
+      // 1 with extra zero bits, which no writer needs but a varint may have.
+      const padded = (length: number) => {
+        const bytes = new Uint8Array(length).fill(0x80);
+        bytes[0] = 0x82;
+        bytes[length - 1] = 0;
+        return bytes.buffer;
+      };
+      for (
+        const type of [
+          createEnum({ name: "E", symbols: ["A", "B"] }),
+          new IntType(),
+        ]
+      ) {
+        const expected = type instanceof IntType ? 1 : "B";
+        for (const length of [2, 5]) {
+          const buffer = padded(length);
+          assertEquals(await type.fromBuffer(buffer), expected);
+          assertEquals(type.fromSyncBuffer(buffer), expected);
+          assertEquals(type.readSync(new SyncReadableTap(buffer)), expected);
+          assertEquals(await type.read(new ReadableTap(buffer)), expected);
+        }
+        const buffer = padded(6);
+        await assertRejects(() => type.fromBuffer(buffer), RangeError);
+        assertThrows(() => type.fromSyncBuffer(buffer), RangeError);
+        assertThrows(
+          () => type.readSync(new SyncReadableTap(buffer)),
+          RangeError,
+        );
+        await assertRejects(
+          () => type.read(new ReadableTap(buffer)),
+          RangeError,
+        );
+      }
+    });
+
+    it("refuses an index below or above those of the symbols", async () => {
+      const type = createEnum({ name: "Letter", symbols: ["A", "B"] });
+      for (const index of [-1, 2, 5]) {
+        const buffer = new IntType().toSyncBuffer(index);
+        const message = `Invalid enum index ${index} for Letter`;
+        for (
+          const read of [
+            () => type.fromSyncBuffer(buffer),
+            () => type.readSync(new SyncReadableTap(buffer)),
+          ]
+        ) {
+          assertThrows(read, Error, message);
+        }
+        for (
+          const read of [
+            () => type.fromBuffer(buffer),
+            () => type.read(new ReadableTap(buffer)),
+          ]
+        ) {
+          await assertRejects(read, Error, message);
+        }
+      }
     });
   });
 

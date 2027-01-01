@@ -283,6 +283,31 @@ describe("DirectSyncReadableTap", () => {
     });
   });
 
+  describe("floats and doubles in short and long buffers", () => {
+    // Buffers under 64 bytes do not get a DataView.
+    for (const length of [12, 63, 64, 100]) {
+      it(`reads them, and not past the end, in ${length} bytes`, () => {
+        const bytes = new Uint8Array(length);
+        const view = new DataView(bytes.buffer);
+        view.setFloat32(length - 12, -2.5, true);
+        view.setFloat64(length - 8, 0.1, true);
+
+        const tap = new DirectSyncReadableTap(bytes, length - 12);
+        expect(tap.readFloat()).toBe(-2.5);
+        expect(tap.pos).toBe(length - 8);
+        expect(tap.readDouble()).toBe(0.1);
+        expect(tap.pos).toBe(length);
+
+        tap.pos = length - 3;
+        assertThrows(() => tap.readFloat(), ReadBufferError);
+        expect(tap.pos).toBe(length - 3);
+        tap.pos = length - 7;
+        assertThrows(() => tap.readDouble(), ReadBufferError);
+        expect(tap.pos).toBe(length - 7);
+      });
+    }
+  });
+
   describe("readFixed and skipFixed", () => {
     it("reads fixed bytes", () => {
       const tap = createTapWithWrites((t) =>

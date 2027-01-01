@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -53,6 +54,17 @@ export class BytesType extends PrimitiveType<Uint8Array> {
     value: Uint8Array,
   ): Promise<void> {
     await tap.writeBytes(value);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: Uint8Array,
+  ): void {
+    if (!(value instanceof Uint8Array)) {
+      throwInvalidError([], value, this);
+    }
+    tap.writeBytes(value);
   }
 
   /** Writes a byte array synchronously to the tap without validation. */

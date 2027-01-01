@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -120,6 +121,17 @@ export class FixedType extends NamedType<Uint8Array> {
     value: Uint8Array,
   ): Promise<void> {
     await tap.writeFixed(value);
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    tap: DirectSyncWritableTap,
+    value: Uint8Array,
+  ): void {
+    if (!(value instanceof Uint8Array) || value.length !== this.#size) {
+      throwInvalidError([], value, this);
+    }
+    tap.writeFixed(value);
   }
 
   /**

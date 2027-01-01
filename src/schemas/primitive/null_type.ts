@@ -1,3 +1,4 @@
+import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -110,6 +111,16 @@ export class NullType extends FixedSizeBaseType<null> {
    */
   public override readSync(_tap: SyncReadableTapLike): null {
     return null;
+  }
+
+  /** Writes the value, checking it on the way. See {@link Type.writeSyncChecked}. */
+  public override writeSyncChecked(
+    _tap: DirectSyncWritableTap,
+    value: null,
+  ): void {
+    if (value !== null) {
+      throwInvalidError([], value, this);
+    }
   }
 
   /** Writes a null value synchronously to the tap without validation. */

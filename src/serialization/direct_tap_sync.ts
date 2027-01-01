@@ -3,6 +3,7 @@ import type { SyncReadableTapLike } from "./tap_sync.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { bigIntToSafeNumber } from "./conversion.ts";
 import { ReadBufferError } from "./buffers/buffer_error.ts";
+import { doubleAt, floatAt } from "./internal/float_decoding.ts";
 
 /**
  * Powers of 2^7 for number-space varint accumulation. Seven payload bytes
@@ -47,6 +48,12 @@ function throwVarintFifthByte(): never {
     "5th byte of varint has bits above 0x0F set (int32 range exceeded)",
   );
 }
+
+/**
+ * Buffers shorter than this do not get a DataView for floats and doubles.
+ * Making one takes longer than decoding the few values they can hold.
+ */
+const MIN_VIEWED_BYTES = 64;
 
 /** Reports a read outside the buffer as {@link SyncReadableTap} does. */
 function throwOutOfBounds(offset: number, size: number, length: number): never {
@@ -317,7 +324,9 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads a 32-bit little-endian floating point number. */
   readFloat(): number {
-    return this.#getDataView().getFloat32(this.#take(4), true);
+    return this.#buf.length < MIN_VIEWED_BYTES
+      ? floatAt(this.#buf, this.#take(4))
+      : this.#getDataView().getFloat32(this.#take(4), true);
   }
 
   /** Skips a 32-bit floating point value by advancing four bytes. */
@@ -327,7 +336,9 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads a 64-bit little-endian floating point number. */
   readDouble(): number {
-    return this.#getDataView().getFloat64(this.#take(8), true);
+    return this.#buf.length < MIN_VIEWED_BYTES
+      ? doubleAt(this.#buf, this.#take(8))
+      : this.#getDataView().getFloat64(this.#take(8), true);
   }
 
   /** Skips a 64-bit floating point value by advancing eight bytes. */
