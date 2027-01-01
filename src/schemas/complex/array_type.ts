@@ -29,6 +29,9 @@ import { IntType } from "../primitive/int_type.ts";
 import { LongType } from "../primitive/long_type.ts";
 import { StringType } from "../primitive/string_type.ts";
 
+/** What arrays have as their iterator, unless a caller replaces it. */
+const arrayIterator = Array.prototype[Symbol.iterator];
+
 /**
  * Item types whose arrays a direct sync tap can fill in bulk. It can also write
  * them that way, except for longs and strings.
@@ -310,10 +313,11 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
         tap.writeLong(BigInt(count));
       }
       // Without validation it may be any object with a length. The loop refuses
-      // those it cannot iterate over.
+      // those it cannot iterate over, and uses an array's own iterator.
       if (
         !(tap instanceof DirectSyncWritableTap) ||
         !Array.isArray(value) ||
+        value[Symbol.iterator] !== arrayIterator ||
         !this.#writeItems(tap, value, count, this.#writeItemUnchecked)
       ) {
         for (const element of value) {

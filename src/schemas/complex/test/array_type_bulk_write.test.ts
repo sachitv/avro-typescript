@@ -122,6 +122,21 @@ describe("arrays that are written in bulk", () => {
     }
   });
 
+  it("use an iterator of the array's own when not checked", async () => {
+    for (const [items, { item }] of Object.entries(ITEMS)) {
+      const type = createType({ type: "array", items }, { validate: false });
+      const value = Object.assign([item(0), item(1)], {
+        *[Symbol.iterator]() {
+          yield item(2);
+          yield item(0);
+        },
+      });
+      const expected = writeSeparately(items, [item(2), item(0)]);
+      assertEquals(new Uint8Array(type.toSyncBuffer(value)), expected);
+      assertEquals(new Uint8Array(await type.toBuffer(value)), expected);
+    }
+  });
+
   it("have as many items as the count in front of them says", () => {
     for (const [items, { item }] of Object.entries(ITEMS)) {
       const value = [item(0), item(1), item(2)];
