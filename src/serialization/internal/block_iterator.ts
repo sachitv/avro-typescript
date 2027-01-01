@@ -8,6 +8,12 @@ export interface Block {
   assertComplete(): void;
 }
 
+/** Tells whether `await` would wait for `value`, and not just return it. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as PromiseLike<unknown> | null | undefined)?.then ===
+    "function";
+}
+
 /**
  * Iterates over the values of all blocks.
  *
@@ -47,7 +53,10 @@ export class BlockIterator implements AsyncIterableIterator<unknown> {
       return this.#enqueue(() => this.#advance());
     }
     try {
-      return Promise.resolve({ value: block.read(), done: false });
+      const value = block.read();
+      return isThenable(value)
+        ? this.#enqueue(() => this.#unwrap(value))
+        : Promise.resolve({ value, done: false });
     } catch (error) {
       this.#fail(error);
       return Promise.reject(error);
@@ -95,13 +104,31 @@ export class BlockIterator implements AsyncIterableIterator<unknown> {
     try {
       while (!this.#isDone) {
         if (this.#block && this.#block.left > 0) {
-          return { value: this.#block.read(), done: false };
+          const value = this.#block.read();
+          return isThenable(value)
+            ? await this.#unwrap(value)
+            : { value, done: false };
         }
         this.#block?.assertComplete();
         this.#block = await this.#nextBlock();
         this.#isDone = this.#block === undefined;
       }
       return { value: undefined, done: true };
+    } catch (error) {
+      this.#fail(error);
+      throw error;
+    }
+  }
+
+  /**
+   * Waits for a value that is a promise, as a generator does. A logical type of
+   * the caller's own can return one. If it is rejected, reading fails.
+   */
+  async #unwrap(
+    promise: PromiseLike<unknown>,
+  ): Promise<IteratorResult<unknown>> {
+    try {
+      return { value: await promise, done: false };
     } catch (error) {
       this.#fail(error);
       throw error;
