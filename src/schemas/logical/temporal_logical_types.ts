@@ -342,8 +342,8 @@ export class LocalTimestampMillisLogicalType
 
   /** Checks if the value is a valid instance of this logical type. */
   protected override isInstance(value: unknown): value is number {
-    return typeof value === "number" && Number.isFinite(value) &&
-      Number.isInteger(value);
+    // Larger numbers are not exact, so reading them back is an error.
+    return Number.isSafeInteger(value);
   }
 
   /** Converts the logical value to the underlying representation. */
