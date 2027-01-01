@@ -1,11 +1,15 @@
 import { describe, it } from "@std/testing/bdd";
 import { expect } from "@std/expect";
+import { stub } from "@std/testing/mock";
+import { Buffer } from "node:buffer";
+import process from "node:process";
 
 import {
   decode,
   decodeUtf8Range,
   decodeWithFastPath,
   encode,
+  lookUpUtf8Slice,
   utf8ByteLength,
 } from "../text_encoding.ts";
 
@@ -128,7 +132,180 @@ describe("text encoding helpers", () => {
     });
   });
 
+  describe("lookUpUtf8Slice", () => {
+    const returning = (module: unknown) =>
+      stub(process, "getBuiltinModule", () => module as never);
+
+    it("finds the decoder of the runtime", () => {
+      const { utf8Slice } = Buffer.prototype as unknown as {
+        utf8Slice: unknown;
+      };
+      expect(typeof utf8Slice).toBe("function");
+      expect(lookUpUtf8Slice()).toBe(utf8Slice);
+    });
+
+    it("finds nothing in a runtime without node:buffer", () => {
+      using _ = returning(undefined);
+      expect(lookUpUtf8Slice()).toBe(undefined);
+    });
+
+    it("finds nothing when node:buffer has no Buffer or utf8Slice", () => {
+      for (
+        const module of [
+          null,
+          {},
+          { Buffer: {} },
+          { Buffer: { prototype: null } },
+          { Buffer: { prototype: {} } },
+          { Buffer: { prototype: { utf8Slice: "not a function" } } },
+        ]
+      ) {
+        using _ = returning(module);
+        expect(lookUpUtf8Slice()).toBe(undefined);
+      }
+    });
+
+    it("finds nothing when looking it up throws", () => {
+      using _ = stub(process, "getBuiltinModule", () => {
+        throw new Error("not implemented");
+      });
+      expect(lookUpUtf8Slice()).toBe(undefined);
+    });
+
+    it("finds nothing when utf8Slice does something else", () => {
+      const dropsMark = new TextDecoder();
+      const keepsMark = new TextDecoder("utf-8", { ignoreBOM: true });
+      for (
+        const utf8Slice of [
+          () => "",
+          () => {
+            throw new TypeError("argument must be a buffer");
+          },
+          function (this: Uint8Array, start: number, end: number) {
+            return dropsMark.decode(this.subarray(start, end));
+          },
+          // Right for valid data, but leaves out invalid bytes.
+          function (this: Uint8Array, start: number, end: number) {
+            return keepsMark.decode(this.subarray(start, end))
+              .replaceAll("\ufffd", "");
+          },
+          // Ignores where to end.
+          function (this: Uint8Array, start: number) {
+            return keepsMark.decode(this.subarray(start));
+          },
+        ]
+      ) {
+        using _ = returning({ Buffer: { prototype: { utf8Slice } } });
+        expect(lookUpUtf8Slice()).toBe(undefined);
+      }
+    });
+  });
+
+  for (
+    const { name, find } of [
+      { name: "with utf8Slice", find: lookUpUtf8Slice },
+      { name: "without utf8Slice", find: () => undefined },
+    ]
+  ) {
+    describe(`decodeUtf8Range ${name}`, () => {
+      const reference = new TextDecoder("utf-8", { ignoreBOM: true });
+
+      /** Decodes `payload` out of the middle of a view that starts at 3. */
+      function expectSameAsTextDecoder(payload: Uint8Array): void {
+        // The bytes around it would continue a character, or start one.
+        const bytes = new Uint8Array(payload.length + 7).fill(0xbf).subarray(3);
+        bytes.set(payload, 2);
+        bytes[1] = 0xe2;
+        const end = 2 + payload.length;
+        expect(decodeUtf8Range(bytes, 2, end, find))
+          .toBe(reference.decode(payload));
+      }
+
+      it("decodes text of all lengths around the limits", () => {
+        for (const unit of ["a", "é", "€", "🚀"]) {
+          const atUpperLimit = 256 / encode(unit).length;
+          for (
+            const length of [
+              ...Array.from({ length: 71 }, (_, i) => i),
+              ...[-2, -1, 0, 1, 2].map((more) => atUpperLimit + more),
+            ]
+          ) {
+            const bytes = encode(unit.repeat(length));
+            expectSameAsTextDecoder(bytes);
+            // One byte more, and so an odd number of bytes too.
+            expectSameAsTextDecoder(encode("a" + unit.repeat(length)));
+            // Cut off within a character.
+            expectSameAsTextDecoder(bytes.subarray(0, length));
+          }
+        }
+      });
+
+      it("keeps a leading U+FEFF", () => {
+        for (const text of ["\ufeffa", "\ufeff" + "a".repeat(30)]) {
+          const bytes = encode(text);
+          expectSameAsTextDecoder(bytes);
+          expect(decodeUtf8Range(bytes, 0, bytes.length, find)).toBe(text);
+        }
+      });
+
+      it("replaces invalid UTF-8 as TextDecoder does", () => {
+        for (
+          const invalid of [
+            [0xff],
+            [0x80],
+            [0xc0, 0x80], // Overlong.
+            [0xed, 0xa0, 0x80], // A lone surrogate.
+            [0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80], // A surrogate pair.
+            [0xe2, 0x82], // Cut off.
+            [0xf0, 0x9f, 0x98],
+            [0xf4, 0x90, 0x80, 0x80], // Above U+10FFFF.
+          ]
+        ) {
+          for (const before of [0, 5, 14, 15, 16, 60]) {
+            for (const after of [0, 1, 20]) {
+              expectSameAsTextDecoder(
+                new Uint8Array([
+                  ...encode("a".repeat(before)),
+                  ...invalid,
+                  ...encode("b".repeat(after)),
+                ]),
+              );
+            }
+          }
+        }
+      });
+
+      it("only decodes the bytes there are", () => {
+        const text = "é".repeat(20);
+        const bytes = encode(text);
+        expect(decodeUtf8Range(bytes, 0, 1000, find)).toBe(text);
+        expect(decodeUtf8Range(bytes, -5, 40, find)).toBe(text);
+        expect(decodeUtf8Range(bytes, 40, 1000, find)).toBe("");
+      });
+    });
+  }
+
   describe("decodeUtf8Range", () => {
+    it("uses the native decoder only for strings of medium length", () => {
+      const decode = (text: string) => {
+        const bytes = encode(text);
+        return decodeUtf8Range(bytes, 0, bytes.length, () => () => "native");
+      };
+      for (const length of [1, 16, 17, 24, 257, 5000]) {
+        expect(decode("a".repeat(length))).toBe("a".repeat(length));
+      }
+      for (const length of [25, 48, 49, 256]) {
+        expect(decode("a".repeat(length))).toBe("native");
+      }
+      // Two bytes each.
+      for (const length of [1, 8, 129, 2500]) {
+        expect(decode("é".repeat(length))).toBe("é".repeat(length));
+      }
+      for (const length of [9, 24, 128]) {
+        expect(decode("é".repeat(length))).toBe("native");
+      }
+    });
+
     // Surround the encoded payload with sentinel bytes so an off-by-one range
     // would corrupt the decoded value.
     function withPadding(payload: Uint8Array): {
