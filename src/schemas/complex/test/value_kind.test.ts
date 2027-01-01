@@ -3,6 +3,7 @@ import { describe, it } from "@std/testing/bdd";
 import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { NullType } from "../../primitive/null_type.ts";
+import { SafeLongType } from "../../primitive/safe_long_type.ts";
 import {
   kindOfBranch,
   kindOfType,
@@ -55,6 +56,12 @@ describe("kindOfType", () => {
       assertStrictEquals(kindOfType(type), kind, name);
       assertStrictEquals(kindOfValue(type.random()), kind, name);
     }
+  });
+
+  it("is a number for a long that is read as one", () => {
+    const type = new SafeLongType();
+    assertStrictEquals(kindOfType(type), "number");
+    assertStrictEquals(kindOfValue(type.random()), "number");
   });
 
   it("is not known for other classes, also those that extend a type", () => {
