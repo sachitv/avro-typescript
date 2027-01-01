@@ -360,9 +360,8 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   /**
    * Reads a length prefix as a number. Avro encodes lengths as longs; the
    * 32-bit fast path covers varints up to 4 payload bytes (lengths below
-   * 2^27), and wider varints fall back to a full long read from the
-   * unchanged cursor position so valid long lengths decode the same as in
-   * the async path.
+   * 2^27), and wider varints are read again from the unchanged cursor
+   * position so valid long lengths decode the same as in the async path.
    */
   readLength(context: string): number {
     const buf = this.#buf;
@@ -373,13 +372,35 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
     do {
       byte = buf[pos++]!;
       if (shift >= 28) {
-        return bigIntToSafeNumber(this.readLong(), context);
+        return this.#readWideNumber(context);
       }
       result |= (byte & 0x7f) << shift;
       shift += 7;
     } while ((byte & 0x80) !== 0);
     this.#endVarint(pos);
     return (result >>> 1) ^ -(result & 1);
+  }
+
+  /**
+   * Reads a long as a number, which has to be a safe integer. As in
+   * {@link readLong}, up to 7 payload bytes need no bigint.
+   */
+  #readWideNumber(context: string): number {
+    const buf = this.#buf;
+    let pos = this.#pos;
+    let value = 0;
+    let i = 0;
+    let byte: number;
+    do {
+      byte = buf[pos++]!;
+      if (i === 7) {
+        return bigIntToSafeNumber(this.readLong(), context);
+      }
+      value += (byte & 0x7f) * VARINT_POW7[i]!;
+      i++;
+    } while ((byte & 0x80) !== 0);
+    this.#endVarint(pos);
+    return value % 2 === 0 ? value / 2 : -(value + 1) / 2;
   }
 
   /** Reads a length-prefixed byte sequence, returning a view of the buffer. */

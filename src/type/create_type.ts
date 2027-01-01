@@ -10,6 +10,7 @@ import {
 import { FloatType } from "../schemas/primitive/float_type.ts";
 import { IntType } from "../schemas/primitive/int_type.ts";
 import { LongType } from "../schemas/primitive/long_type.ts";
+import { SafeLongType } from "../schemas/primitive/safe_long_type.ts";
 import { MapType } from "../schemas/complex/map_type.ts";
 import {
   type RecordFieldOrder,
@@ -101,12 +102,16 @@ interface CreateTypeContext {
   registry: Map<string, Type>;
   validate: boolean;
   wrapUnions?: UnionWrapping;
+  longEncoding?: LongEncoding;
   writerStrategy?: RecordWriterStrategy;
   /** The types that {@link declareNamedTypes} made, by their definition. */
   declared: Map<unknown, Type>;
   /** What the registry held before, for each name that was registered. */
   replaced: Map<string, Type | undefined>;
 }
+
+/** What the values of a `long` are in JavaScript. */
+export type LongEncoding = "bigint" | "number";
 
 /** Options for how values look in JavaScript. The encoded data is the same. */
 export interface ValueOptions {
@@ -122,6 +127,16 @@ export interface ValueOptions {
    * It has no effect on a schema that is already a `Type`.
    */
   wrapUnions?: UnionWrapping;
+  /**
+   * Whether the values of a `long` are bigints, which is the default, or numbers.
+   *
+   * Numbers are faster and work with `JSON.stringify`, but are only exact up to
+   * `Number.MAX_SAFE_INTEGER`. Reading or writing a `long` beyond that throws,
+   * instead of changing it. Logical types keep their values.
+   *
+   * It has no effect on a schema that is already a `Type`.
+   */
+  longEncoding?: LongEncoding;
 }
 
 /**
@@ -162,7 +177,10 @@ export interface CreateTypeOptions extends ValueOptions {
   writerStrategy?: RecordWriterStrategy;
 }
 
-function createPrimitiveType(name: PrimitiveTypeName, validate: boolean): Type {
+function createPrimitiveType(
+  name: PrimitiveTypeName,
+  { validate, longEncoding }: CreateTypeContext,
+): Type {
   switch (name) {
     case "null":
       return new NullType(validate);
@@ -171,7 +189,9 @@ function createPrimitiveType(name: PrimitiveTypeName, validate: boolean): Type {
     case "int":
       return new IntType(validate);
     case "long":
-      return new LongType(validate);
+      return longEncoding === "number"
+        ? new SafeLongType(validate)
+        : new LongType(validate);
     case "float":
       return new FloatType(validate);
     case "double":
@@ -189,9 +209,16 @@ function createPrimitiveType(name: PrimitiveTypeName, validate: boolean): Type {
  * @throws TypeError when an option has a value that does not exist.
  */
 export function getValueOptions(options: ValueOptions = {}): ValueOptions {
-  const { wrapUnions = "always" } = options;
+  const { wrapUnions = "always", longEncoding = "bigint" } = options;
   checkUnionWrapping(wrapUnions);
-  return { wrapUnions };
+  if (longEncoding !== "bigint" && longEncoding !== "number") {
+    throw new TypeError(
+      `longEncoding must be "bigint" or "number", got ${
+        safeStringify(longEncoding)
+      }`,
+    );
+  }
+  return { wrapUnions, longEncoding };
 }
 
 /**
@@ -296,7 +323,7 @@ function constructNewType(
       return createMapType(schema, context);
     }
     if (isPrimitiveTypeName(type)) {
-      return createPrimitiveType(type, context.validate);
+      return createPrimitiveType(type, context);
     }
     // A reference. "If they do not contain a dot, the namespace is the
     // namespace of the enclosing definition", so its own is not read.
@@ -328,6 +355,16 @@ function isFixedByName(schema: SchemaObject): boolean {
   return typeof type === "string" && type !== "fixed";
 }
 
+const LONG_LOGICAL_TYPES = new Set([
+  "time-micros",
+  "timestamp-millis",
+  "timestamp-micros",
+  "timestamp-nanos",
+  "local-timestamp-millis",
+  "local-timestamp-micros",
+  "local-timestamp-nanos",
+]);
+
 function createLogicalType(
   schema: SchemaObject,
   logicalType: unknown,
@@ -343,7 +380,13 @@ function createLogicalType(
     return buildUnderlying();
   }
 
-  const underlying = buildUnderlying();
+  let underlying = buildUnderlying();
+  if (
+    underlying instanceof SafeLongType && LONG_LOGICAL_TYPES.has(logicalType)
+  ) {
+    // Their values are made from bigints, as some do not fit in a number.
+    underlying = new LongType(context.validate);
+  }
 
   const replaceIfNamed = (logical: Type): Type => {
     // A logical type added to a type's name only applies there. The name still
@@ -468,7 +511,7 @@ function createFromTypeName(
   context: CreateTypeContext,
 ): Type {
   if (isPrimitiveTypeName(name as PrimitiveTypeName)) {
-    return createPrimitiveType(name as PrimitiveTypeName, context.validate);
+    return createPrimitiveType(name as PrimitiveTypeName, context);
   }
 
   const fullName = qualifyReference(name, context.namespace);

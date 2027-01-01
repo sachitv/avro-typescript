@@ -11,6 +11,7 @@ import { PrimitiveType } from "./primitive_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import { IntType } from "./int_type.ts";
+import { SafeLongType } from "./safe_long_type.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 const MIN_LONG = -(1n << 63n);
@@ -131,7 +132,10 @@ export class LongType extends PrimitiveType<bigint> {
         }
       }(this);
     } else {
-      return super.createResolver(writerType);
+      // With numbers as values, the data is the same.
+      return super.createResolver(
+        writerType instanceof SafeLongType ? this : writerType,
+      );
     }
   }
 

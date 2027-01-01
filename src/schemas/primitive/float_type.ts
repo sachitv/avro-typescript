@@ -12,7 +12,7 @@ import { FixedSizeBaseType } from "./fixed_size_base_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { Resolver } from "../resolver.ts";
 import { IntType } from "./int_type.ts";
-import { LongType } from "./long_type.ts";
+import { isLong } from "./safe_long_type.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
 
 /**
@@ -151,7 +151,7 @@ export class FloatType extends FixedSizeBaseType<number> {
           return Math.fround(intValue);
         }
       }(this);
-    } else if (writerType instanceof LongType) {
+    } else if (isLong(writerType)) {
       // Float can promote from long (64-bit to 32-bit float, lossy)
       return new class extends Resolver {
         public override async read(tap: ReadableTapLike): Promise<number> {

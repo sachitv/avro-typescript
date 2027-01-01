@@ -32,6 +32,10 @@ import { FloatType } from "../primitive/float_type.ts";
 import { IntType } from "../primitive/int_type.ts";
 import { LongType } from "../primitive/long_type.ts";
 import { NullType } from "../primitive/null_type.ts";
+import {
+  SAFE_LONG_CONTEXT,
+  SafeLongType,
+} from "../primitive/safe_long_type.ts";
 import { StringType } from "../primitive/string_type.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type { CheckedSyncWriter, Codegen } from "./codegen.ts";
@@ -59,21 +63,40 @@ const CHECKS = new Map<unknown, (v: string, source: Source) => string>([
     LongType,
     (v) => `typeof ${v} === "bigint" && BigInt.asIntN(64, ${v}) === ${v}`,
   ],
+  [SafeLongType, (v) => `Number.isSafeInteger(${v})`],
   [FloatType, (v) => `typeof ${v} === "number"`],
   [DoubleType, (v) => `typeof ${v} === "number"`],
   [BytesType, (v) => `${v} instanceof Uint8Array`],
   [StringType, (v) => `typeof ${v} === "string"`],
 ]);
 
+/** Reads a long as a number. This tap method throws if it is not exact. */
+const READ_SAFE_LONG = `t.readLength("${SAFE_LONG_CONTEXT}")`;
+
 /** Reads `t` as a wider type, by the reader's and then the writer's class. */
 const PROMOTIONS = new Map<unknown, Map<unknown, string>>([
-  [LongType, new Map([[IntType, "BigInt(t.readInt())"]])],
+  [
+    LongType,
+    new Map<unknown, string>([
+      [IntType, "BigInt(t.readInt())"],
+      [SafeLongType, "t.readLong()"],
+    ]),
+  ],
+  [
+    SafeLongType,
+    new Map<unknown, string>([
+      [IntType, "t.readInt()"],
+      [LongType, READ_SAFE_LONG],
+      [SafeLongType, READ_SAFE_LONG],
+    ]),
+  ],
   [FloatType, new Map([[IntType, "Math.fround(t.readInt())"]])],
   [
     DoubleType,
     new Map<unknown, string>([
       [IntType, "t.readInt()"],
       [LongType, "Number(t.readLong())"],
+      [SafeLongType, "Number(t.readLong())"],
       [FloatType, "t.readFloat()"],
     ]),
   ],
@@ -245,6 +268,9 @@ function readExpression(type: Type, source: Source): string {
   if (method) {
     return `t.read${method}()`;
   }
+  if (type.constructor === SafeLongType) {
+    return READ_SAFE_LONG;
+  }
   if (type.constructor === FixedType) {
     return `t.readFixed(${(type as FixedType).getSize()})`;
   }
@@ -337,7 +363,10 @@ function checkedWrite(
   }
   const check = CHECKS.get(type.constructor)?.(v, source);
   if (check) {
-    const method = TAP_METHODS.get(type.constructor)!;
+    // Other taps than the one that this is for have no method for these longs.
+    const method = type.constructor === SafeLongType
+      ? "SafeLong"
+      : TAP_METHODS.get(type.constructor)!;
     return `if (${check}) t.write${method}(${v}); else ${invalid}`;
   }
   if (type.constructor === FixedType) {
