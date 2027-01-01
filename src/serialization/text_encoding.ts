@@ -162,6 +162,14 @@ const MAX_ASCII_BYTES_BEFORE_UTF8_SLICE = 24;
 const MAX_BYTES_BEFORE_UTF8_SLICE = 16;
 
 /**
+ * Longest strings to use `utf8Slice` for. In Deno 2.9.10 the time of `utf8Slice`
+ * more than doubles from 256 to 257 bytes of ASCII, where `TextDecoder` becomes
+ * faster, and at 64 KiB it takes 9 times as long. Node.js has no such limit, and
+ * loses up to 30% for strings above it, less the longer they are.
+ */
+const MAX_UTF8_SLICE_BYTES = 256;
+
+/**
  * Threshold for using fromCharCode ASCII fast-path vs TextDecoder.
  *
  * Originally tuned to 32 when the fast path paid a `subarray` allocation per
@@ -175,8 +183,8 @@ const FROM_CHAR_CODE_THRESHOLD = 48;
 
 /**
  * Decodes a byte range of a Uint8Array into a string, using an ASCII
- * fast-path for small strings, and the runtime's `Buffer` for others if it has
- * one.
+ * fast-path for small strings, and the runtime's `Buffer` for those of medium
+ * length if it has one.
  *
  * Taking the range as (start, end) instead of a pre-sliced view lets hot read
  * paths decode directly out of their backing buffer without allocating a
@@ -215,9 +223,10 @@ export function decodeUtf8Range(
     return "";
   }
 
-  const utf8Slice = len > MAX_BYTES_BEFORE_UTF8_SLICE
-    ? findUtf8Slice()
-    : undefined;
+  const utf8Slice =
+    len > MAX_BYTES_BEFORE_UTF8_SLICE && len <= MAX_UTF8_SLICE_BYTES
+      ? findUtf8Slice()
+      : undefined;
 
   // For small strings, try the ASCII fast-path
   if (

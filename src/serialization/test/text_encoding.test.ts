@@ -197,7 +197,13 @@ describe("text encoding helpers", () => {
 
       it("decodes text of all lengths around the limits", () => {
         for (const unit of ["a", "é", "€", "🚀"]) {
-          for (let length = 0; length <= 70; length++) {
+          const atUpperLimit = 256 / encode(unit).length;
+          for (
+            const length of [
+              ...Array.from({ length: 71 }, (_, i) => i),
+              ...[-2, -1, 0, 1, 2].map((more) => atUpperLimit + more),
+            ]
+          ) {
             const bytes = encode(unit.repeat(length));
             expectSameAsTextDecoder(bytes);
             // One byte more, and so an odd number of bytes too.
@@ -254,6 +260,19 @@ describe("text encoding helpers", () => {
   }
 
   describe("decodeUtf8Range", () => {
+    it("uses the native decoder only for strings of medium length", () => {
+      const lengths: number[] = [];
+      for (const length of [1, 16, 17, 256, 257, 5000]) {
+        const text = "a".repeat(length);
+        const decoded = decodeUtf8Range(encode(text), 0, length, () => {
+          lengths.push(length);
+          return undefined;
+        });
+        expect(decoded).toBe(text);
+      }
+      expect(lengths).toEqual([17, 256]);
+    });
+
     // Surround the encoded payload with sentinel bytes so an off-by-one range
     // would corrupt the decoded value.
     function withPadding(payload: Uint8Array): {
