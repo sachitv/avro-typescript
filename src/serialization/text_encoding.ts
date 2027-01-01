@@ -188,12 +188,14 @@ const FROM_CHAR_CODE_THRESHOLD = 48;
  *
  * Taking the range as (start, end) instead of a pre-sliced view lets hot read
  * paths decode directly out of their backing buffer without allocating a
- * `subarray` wrapper per string; the wrapper is only created for the
- * TextDecoder fallback (non-ASCII or large strings).
+ * `subarray` wrapper per string; the wrapper is only created for TextDecoder.
  *
- * Short ASCII strings (up to FROM_CHAR_CODE_THRESHOLD bytes) decode via
- * String.fromCharCode; longer or non-ASCII strings fall back to TextDecoder,
- * which scales better.
+ * - Short ASCII strings decode via String.fromCharCode: up to
+ *   MAX_ASCII_BYTES_BEFORE_UTF8_SLICE bytes, or FROM_CHAR_CODE_THRESHOLD in a
+ *   runtime without `utf8Slice`.
+ * - Other strings of MAX_BYTES_BEFORE_UTF8_SLICE + 1 to MAX_UTF8_SLICE_BYTES
+ *   bytes decode via `utf8Slice`, if the runtime has it.
+ * - All others decode via TextDecoder.
  *
  * @param bytes The Uint8Array containing the encoded string.
  * @param start The inclusive start offset of the encoded string.

@@ -158,6 +158,7 @@ describe("text encoding helpers", () => {
 
     it("finds nothing when utf8Slice does something else", () => {
       const dropsMark = new TextDecoder();
+      const keepsMark = new TextDecoder("utf-8", { ignoreBOM: true });
       for (
         const utf8Slice of [
           () => "",
@@ -166,6 +167,15 @@ describe("text encoding helpers", () => {
           },
           function (this: Uint8Array, start: number, end: number) {
             return dropsMark.decode(this.subarray(start, end));
+          },
+          // Right for valid data, but leaves out invalid bytes.
+          function (this: Uint8Array, start: number, end: number) {
+            return keepsMark.decode(this.subarray(start, end))
+              .replaceAll("\ufffd", "");
+          },
+          // Ignores where to end.
+          function (this: Uint8Array, start: number) {
+            return keepsMark.decode(this.subarray(start));
           },
         ]
       ) {
@@ -261,16 +271,23 @@ describe("text encoding helpers", () => {
 
   describe("decodeUtf8Range", () => {
     it("uses the native decoder only for strings of medium length", () => {
-      const lengths: number[] = [];
-      for (const length of [1, 16, 17, 256, 257, 5000]) {
-        const text = "a".repeat(length);
-        const decoded = decodeUtf8Range(encode(text), 0, length, () => {
-          lengths.push(length);
-          return undefined;
-        });
-        expect(decoded).toBe(text);
+      const decode = (text: string) => {
+        const bytes = encode(text);
+        return decodeUtf8Range(bytes, 0, bytes.length, () => () => "native");
+      };
+      for (const length of [1, 16, 17, 24, 257, 5000]) {
+        expect(decode("a".repeat(length))).toBe("a".repeat(length));
       }
-      expect(lengths).toEqual([17, 256]);
+      for (const length of [25, 48, 49, 256]) {
+        expect(decode("a".repeat(length))).toBe("native");
+      }
+      // Two bytes each.
+      for (const length of [1, 8, 129, 2500]) {
+        expect(decode("é".repeat(length))).toBe("é".repeat(length));
+      }
+      for (const length of [9, 24, 128]) {
+        expect(decode("é".repeat(length))).toBe("native");
+      }
     });
 
     // Surround the encoded payload with sentinel bytes so an off-by-one range
