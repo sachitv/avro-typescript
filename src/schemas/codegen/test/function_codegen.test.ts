@@ -606,6 +606,73 @@ describe("generated code", () => {
     }
   });
 
+  it("does not run getters that were added to Object.prototype", () => {
+    const names = ["own", "toString"];
+    const fields = names.map((name) => ({
+      name,
+      type: "string",
+      default: "none",
+    }));
+    const values: object[] = [{}, { own: "a", toString: "b" }];
+    for (const validate of [true, false]) {
+      const [generated, shared] = [new FunctionCodegen(), undefined].map(
+        (codegen) =>
+          withCodegen(codegen, () => {
+            const type = createType(record("R", fields), { validate });
+            // The code is made here, before the additions.
+            const before = values.map((value) => type.toSyncBuffer(value));
+            return [
+              before,
+              ...names.map((name) => {
+                const original = Object.getOwnPropertyDescriptor(
+                  Object.prototype,
+                  name,
+                );
+                Object.defineProperty(Object.prototype, name, {
+                  get: () => assert(false, `read ${name}`),
+                  configurable: true,
+                });
+                try {
+                  return values.map((value) => type.toSyncBuffer(value));
+                } finally {
+                  delete (Object.prototype as Record<string, unknown>)[name];
+                  if (original) {
+                    Object.defineProperty(Object.prototype, name, original);
+                  }
+                }
+              }),
+            ];
+          }),
+      );
+      assertEquals(generated, shared);
+      assertEquals(generated, [generated[0], generated[0], generated[0]]);
+    }
+  });
+
+  it("reads a field as often as the shared code, also when it is not valid", () => {
+    for (const name of ["id", "valueOf"]) {
+      for (const validate of [true, false]) {
+        for (const values of [[undefined, 3], ["a", 3], [3, "a"]]) {
+          const [generated, shared] = [new FunctionCodegen(), undefined].map(
+            (codegen) =>
+              withCodegen(codegen, () => {
+                const type = createType(
+                  record("R", [{ name, type: "int", default: 7 }]),
+                  { validate },
+                );
+                let reads = 0;
+                const value = Object.defineProperty({}, name, {
+                  get: () => values[reads++],
+                });
+                return [outcome(() => type.toSyncBuffer(value)), reads];
+              }),
+          );
+          assertEquals(generated, shared);
+        }
+      }
+    }
+  });
+
   it("fails for a mistake in the schema when the shared code does", () => {
     const broken = record("Broken", [{ name: "a", type: "Unknown" }]);
     const union = ["null", "int", broken] as SchemaLike;

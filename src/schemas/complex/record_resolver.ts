@@ -122,8 +122,10 @@ export class RecordResolver extends Resolver<Record<string, unknown>> {
 
   /** Not known sooner, as the mappings are only complete when reading starts. */
   #getMissingFields(): RecordField[] {
-    return this.#missingFields ??= this.#readerFields.filter((_, i) =>
-      !this.#mappings.some(({ readerIndex }) => readerIndex === i)
-    );
+    if (!this.#missingFields) {
+      const mapped = new Set(this.#mappings.map((m) => m.readerIndex));
+      this.#missingFields = this.#readerFields.filter((_, i) => !mapped.has(i));
+    }
+    return this.#missingFields;
   }
 }

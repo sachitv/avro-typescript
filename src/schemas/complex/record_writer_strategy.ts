@@ -316,23 +316,32 @@ export class CompiledWriterStrategy implements RecordWriterStrategy {
    * record does not have it.
    */
   public static writeCheckedField(
-    { fieldNames, fieldTypes, fieldDefaultGetters, recordType }:
-      RecordWriterContext,
+    context: RecordWriterContext,
     tap: DirectSyncWritableTap,
     record: Record<string, unknown>,
     index: number,
   ): void {
-    const name = fieldNames[index]!;
-    const type = fieldTypes[index]!;
+    const name = context.fieldNames[index]!;
+    const type = context.fieldTypes[index]!;
     if (hasField(record, name)) {
       type.writeSyncChecked(tap, record[name]);
       return;
     }
+    CompiledWriterStrategy.writeMissingField(context, tap, index);
+  }
+
+  /** Writes the default of a field that the record does not have. */
+  public static writeMissingField(
+    { fieldNames, fieldTypes, fieldDefaultGetters, recordType }:
+      RecordWriterContext,
+    tap: DirectSyncWritableTap,
+    index: number,
+  ): void {
     const getDefault = fieldDefaultGetters[index];
     if (getDefault === undefined) {
-      throwInvalidError([name], undefined, recordType);
+      throwInvalidError([fieldNames[index]!], undefined, recordType);
     }
-    type.writeSyncUnchecked(tap, getDefault());
+    fieldTypes[index]!.writeSyncUnchecked(tap, getDefault());
   }
 
   static #compileUncheckedWriter(type: Type): CompiledWriter {

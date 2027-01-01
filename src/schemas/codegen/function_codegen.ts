@@ -441,11 +441,10 @@ function pollutionGuard(
   fallback: (tap: DirectSyncWritableTap, record: never) => void,
   source: Source,
 ): string {
-  const tests = names.filter((name) => !isInheritedName(name))
-    .map((name) => `Object.prototype[${quote(name)}] !== undefined`);
-  return tests.length === 0
+  const ownNames = names.filter((name) => !isInheritedName(name));
+  return ownNames.length === 0
     ? ""
-    : `if (${tests.join(" || ")}) return ${
+    : `if (${inheritsAny(ownNames)}) return ${
       source.bind(fallback)
     }(t, record);\n`;
 }
@@ -665,15 +664,30 @@ function checkedRecordBody(
     record: Record<string, unknown>,
     index: number,
   ) => CompiledWriterStrategy.writeCheckedField(context, tap, record, index));
+  // Takes the value, as a getter could return another one the next time.
+  const writeOther = source.bind((
+    tap: Parameters<CheckedSyncWriter>[0],
+    record: Record<string, unknown>,
+    index: number,
+    value: unknown,
+  ) =>
+    hasField(record, fieldNames[index]!)
+      ? fieldTypes[index]!.writeSyncChecked(tap, value)
+      : CompiledWriterStrategy.writeMissingField(context, tap, index)
+  );
   const statements = fieldNames.map((name, i) => {
     // For a field that is missing, and so may have a default, or is invalid.
     // Reading the value before looking for the field is up to twice as fast.
     // Only a Proxy that returns or throws something for it could tell.
-    const other = `${writeField}(t, record, ${i});`;
     return isInheritedName(name)
-      ? other
+      ? `${writeField}(t, record, ${i});`
       : `const v${i} = record[${quote(name)}];\n${
-        checkedWrite(fieldTypes[i]!, `v${i}`, other, source)
+        checkedWrite(
+          fieldTypes[i]!,
+          `v${i}`,
+          `${writeOther}(t, record, ${i}, v${i});`,
+          source,
+        )
       }`;
   });
   return `if (typeof record !== "object" || record === null || Array.isArray(record)) {
@@ -692,18 +706,18 @@ function uncheckedRecordBody(
   const statements = fieldNames.map((name, i) => {
     const value = `record[${quote(name)}]`;
     const getDefault = fieldDefaultGetters[i];
-    const isMissing = `!${source.bind(hasField)}(record, ${quote(name)})`;
-    let statement = `let v${i} = ${value};\n`;
-    if (getDefault) {
+    const isPresent = `${source.bind(hasField)}(record, ${quote(name)})`;
+    const other = getDefault ? `${source.bind(getDefault)}()` : "undefined";
+    let statement: string;
+    if (hasDefaults && isInheritedName(name)) {
+      // Every object has a value by this name, so look for the field first.
+      statement = `const v${i} = ${isPresent} ? ${value} : ${other};\n`;
+    } else if (getDefault) {
       // Looking for the field is only needed when it could be missing.
-      const mayBeMissing = isInheritedName(name)
-        ? ""
-        : `v${i} === undefined && `;
-      statement += `if (${mayBeMissing}${isMissing}) v${i} = ${
-        source.bind(getDefault)
-      }();\n`;
-    } else if (hasDefaults && isInheritedName(name)) {
-      statement += `if (${isMissing}) v${i} = undefined;\n`;
+      statement = `let v${i} = ${value};
+if (v${i} === undefined && !${isPresent}) v${i} = ${other};\n`;
+    } else {
+      statement = `const v${i} = ${value};\n`;
     }
     const type = fieldTypes[i]!;
     return statement +
