@@ -75,6 +75,19 @@ jobs:
             echo "Tag ${{ steps.version.outputs.version }} already exists"
             exit 1
           fi
+      # Built before anything is published, so that a failure stops the release.
+      - name: Setup Node.js
+        if: inputs.publish_npm
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org/
+      - name: Update npm
+        if: inputs.publish_npm
+        run: npm install -g npm@latest
+      - name: Build npm package
+        if: inputs.publish_npm
+        run: deno task npm:build
       - name: Create tag
         if: inputs.release_type != 'skip'
         run: |
@@ -91,18 +104,6 @@ jobs:
       - name: Publish to JSR
         if: inputs.publish_jsr
         run: deno publish
-      - name: Setup Node.js
-        if: inputs.publish_npm
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          registry-url: https://registry.npmjs.org/
-      - name: Update npm
-        if: inputs.publish_npm
-        run: npm install -g npm@latest
-      - name: Build npm package
-        if: inputs.publish_npm
-        run: deno task npm:build
       - name: Publish to npm
         if: inputs.publish_npm
         run: cd npm && npm publish
