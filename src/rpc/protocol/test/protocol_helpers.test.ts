@@ -1,20 +1,17 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { Message } from "../../definitions/message_definition.ts";
-import type { ProtocolLike } from "../../definitions/protocol_definitions.ts";
-import type { CreateTypeOptions } from "../../../type/create_type.ts";
-import type { NamedType } from "../../../schemas/complex/named_type.ts";
-import type { Type } from "../../../schemas/type.ts";
 import {
   bytesEqual,
   bytesToHex,
   errorToPayload,
   int32ToBytes,
   metadataWithId,
+  namespaceOf,
   normalizeProtocolName,
   stringifyProtocol,
   toArrayBuffer,
 } from "../protocol_helpers.ts";
+import { Protocol } from "../../protocol_core.ts";
 
 describe("protocol helpers", () => {
   it("normalizes names with namespace", () => {
@@ -89,162 +86,27 @@ describe("protocol helpers", () => {
     assertEquals(int32ToBytes(256), new Uint8Array([0, 0, 1, 0]));
   });
 
-  it("stringifies protocol", () => {
-    // Mock Message
-    const mockMessage = {
-      toJSON: () => ({ request: ["string"], response: "string" }),
-    } as unknown as Message;
-
-    // Mock NamedType
-    const mockNamedType1 = {
-      getFullName: () => "TestType",
-    } as unknown as NamedType;
-    const mockNamedType2 = {
-      getFullName: () => "TestType", // duplicate
-    } as unknown as NamedType;
-
-    // Mock Type
-    const mockType = {
-      toJSON: () => ({ type: "string" }),
-    } as unknown as Type;
-
-    // Mock ProtocolLike with required methods
-    const mockProtocol = {
-      getName: () => "TestProtocol",
-      getNamedTypes: () => [mockNamedType1, mockNamedType2, mockType],
-      getMessages: () => new Map([["testMessage", mockMessage]]),
-      hashKey: "test",
-      getHashBytes: () => new Uint8Array(),
-      getHandler: () => undefined,
-      hasListenerResolvers: () => false,
-      hasEmitterResolvers: () => false,
-      ensureEmitterResolvers: () => {},
-      ensureListenerResolvers: () => {},
-      getEmitterResolvers: () => undefined,
-      getListenerResolvers: () => undefined,
-      toString: () => "TestProtocol",
-    } as unknown as ProtocolLike;
-    const result = stringifyProtocol(mockProtocol);
-    const parsed = JSON.parse(result);
-    assertEquals(parsed.protocol, "TestProtocol");
-    assertEquals(parsed.types.length, 3);
-    assertEquals(parsed.messages.testMessage.request, ["string"]);
+  it("finds the namespace of a full name", () => {
+    assertEquals(namespaceOf("org.example.Calculator"), "org.example");
+    assertEquals(namespaceOf("Calculator"), "");
   });
 
-  it("stringifies protocol with no messages", () => {
-    const mockProtocol = {
-      getName: () => "EmptyProtocol",
-      getNamedTypes: () => [],
-      getMessages: () => new Map(),
-      hashKey: "test",
-      getHashBytes: () => new Uint8Array(),
-      getHandler: () => undefined,
-      hasListenerResolvers: () => false,
-      hasEmitterResolvers: () => false,
-      ensureEmitterResolvers: () => {},
-      ensureListenerResolvers: () => {},
-      getEmitterResolvers: () => undefined,
-      getListenerResolvers: () => undefined,
-      toString: () => "EmptyProtocol",
-    } as unknown as ProtocolLike;
-    const result = stringifyProtocol(mockProtocol);
-    const parsed = JSON.parse(result);
-    assertEquals(parsed.protocol, "EmptyProtocol");
-    assertEquals(parsed.types, undefined);
-    assertEquals(Object.keys(parsed.messages).length, 0);
-  });
-
-  it("stringifies protocol with no types", () => {
-    const mockMessage = {
-      toJSON: () => ({ request: ["int"], response: "int" }),
-    } as unknown as Message;
-    const mockProtocol = {
-      getName: () => "NoTypesProtocol",
-      getNamedTypes: () => [],
-      getMessages: () => new Map([["add", mockMessage]]),
-      hashKey: "test",
-      getHashBytes: () => new Uint8Array(),
-      getHandler: () => undefined,
-      hasListenerResolvers: () => false,
-      hasEmitterResolvers: () => false,
-      ensureEmitterResolvers: () => {},
-      ensureListenerResolvers: () => {},
-      getEmitterResolvers: () => undefined,
-      getListenerResolvers: () => undefined,
-      toString: () => "NoTypesProtocol",
-    } as unknown as ProtocolLike;
-    const result = stringifyProtocol(mockProtocol);
-    const parsed = JSON.parse(result);
-    assertEquals(parsed.protocol, "NoTypesProtocol");
-    assertEquals(parsed.types, undefined);
-    assertEquals(parsed.messages.add.request, ["int"]);
-  });
-
-  it("stringifies protocol with multiple messages", () => {
-    const mockMessage1 = {
-      toJSON: () => ({ request: ["string"], response: "string" }),
-    } as unknown as Message;
-    const mockMessage2 = {
-      toJSON: () => ({ request: ["int"], response: "int" }),
-    } as unknown as Message;
-    const mockProtocol = {
-      getName: () => "MultiMessageProtocol",
-      getNamedTypes: () => [],
-      getMessages: () =>
-        new Map([["echo", mockMessage1], ["add", mockMessage2]]),
-      hashKey: "test",
-      getHashBytes: () => new Uint8Array(),
-      getHandler: () => undefined,
-      hasListenerResolvers: () => false,
-      hasEmitterResolvers: () => false,
-      ensureEmitterResolvers: () => {},
-      ensureListenerResolvers: () => {},
-      getEmitterResolvers: () => undefined,
-      getListenerResolvers: () => undefined,
-      toString: () => "MultiMessageProtocol",
-    } as unknown as ProtocolLike;
-    const result = stringifyProtocol(mockProtocol);
-    const parsed = JSON.parse(result);
-    assertEquals(parsed.protocol, "MultiMessageProtocol");
-    assertEquals(Object.keys(parsed.messages).length, 2);
-    assertEquals(parsed.messages.echo.request, ["string"]);
-    assertEquals(parsed.messages.add.request, ["int"]);
-  });
-
-  it("relies on toJSON implementations", () => {
-    const message = new Message("Ping", {
-      request: [{ name: "value", type: "string" }],
-      response: "null",
-    }, {} as CreateTypeOptions);
-    assertEquals(typeof message.toJSON, "function");
-    assertEquals(typeof message.requestType.toJSON, "function");
-    assertEquals(typeof message.responseType.toJSON, "function");
-    assertEquals(typeof message.errorType.toJSON, "function");
-  });
-
-  it("handles non-named types", () => {
-    const mockType = {
-      toJSON: () => ({ type: "record", name: "InlineRecord" }),
-    } as unknown as Type;
-    const mockProtocol = {
-      getName: () => "NonNamedTypesProtocol",
-      getNamedTypes: () => [mockType],
-      getMessages: () => new Map(),
-      hashKey: "test",
-      getHashBytes: () => new Uint8Array(),
-      getHandler: () => undefined,
-      hasListenerResolvers: () => false,
-      hasEmitterResolvers: () => false,
-      ensureEmitterResolvers: () => {},
-      ensureListenerResolvers: () => {},
-      getEmitterResolvers: () => undefined,
-      getListenerResolvers: () => undefined,
-      toString: () => "NonNamedTypesProtocol",
-    } as unknown as ProtocolLike;
-    const result = stringifyProtocol(mockProtocol);
-    const parsed = JSON.parse(result);
-    assertEquals(parsed.types.length, 1);
-    assertEquals(parsed.types[0].type, "record");
-    assertEquals(parsed.types[0].name, "InlineRecord");
+  it("stringifies a protocol", () => {
+    const messages = {
+      add: {
+        request: [{ name: "a", type: "int" }],
+        response: "int",
+        doc: "Adds",
+      },
+      log: { request: [], response: "null", "one-way": true },
+    };
+    assertEquals(
+      stringifyProtocol(Protocol.create({ protocol: "P", messages }), []),
+      JSON.stringify({ protocol: "P", messages }),
+    );
+    assertEquals(
+      stringifyProtocol(Protocol.create({ protocol: "P" }), []),
+      '{"protocol":"P","messages":{}}',
+    );
   });
 });

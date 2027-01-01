@@ -611,6 +611,7 @@ function createRecordType(
     fields: buildFields,
     validate: context.validate,
     writerStrategy: context.writerStrategy,
+    isError: schema.type === "error",
   };
   const record = new RecordType(params);
 

@@ -1,6 +1,9 @@
 import type { ProtocolLike } from "../../rpc/definitions/protocol_definitions.ts";
 import type { MetadataInit } from "../../rpc/protocol/wire_format/metadata.ts";
-import type { Message } from "../../rpc/definitions/message_definition.ts";
+import { SchemaJSONScope } from "../../schemas/schema_json_scope.ts";
+import { NamedType } from "../../schemas/complex/named_type.ts";
+import { getNamedType } from "../../schemas/internal/get_named_type.ts";
+import type { JSONType, Type } from "../../schemas/type.ts";
 import { isNestedType } from "../../type/create_type.ts";
 
 /** TextEncoder instance for encoding strings to UTF-8 bytes. */
@@ -28,25 +31,63 @@ export function normalizeProtocolName(
 }
 
 /**
+ * Returns the namespace of a full name: what comes before its last dot.
+ * @param fullName The name to look at.
+ * @returns The namespace, which is empty for a name without one.
+ */
+export function namespaceOf(fullName: string): string {
+  return fullName.slice(0, Math.max(0, fullName.lastIndexOf(".")));
+}
+
+/**
  * Serializes a protocol to a JSON string containing the protocol name, types, and messages.
+ *
+ * Each named type is defined where it comes first, and is only a name after
+ * that. The specification does not permit a second definition.
  * @param protocol The protocol to stringify.
+ * @param declared The types that the protocol defines outside its messages.
  * @returns The JSON string representation of the protocol.
  */
-export function stringifyProtocol(protocol: ProtocolLike): string {
-  // Types defined inside another one are written there.
-  const namedTypes = protocol.getNamedTypes().filter((type) =>
-    !isNestedType(type)
-  );
-  const messages: Record<string, Message> = {};
+export function stringifyProtocol(
+  protocol: ProtocolLike,
+  declared: readonly Type[],
+): string {
+  const scope = new SchemaJSONScope();
+  scope.namespace = namespaceOf(protocol.getName());
+  // What the messages would define if the types had nothing else.
+  const used = new SchemaJSONScope();
+  used.namespace = scope.namespace;
+  const types: JSONType[] = [];
+  const define = (type: Type) => {
+    const named = getNamedType(type);
+    // One that is defined inside another type is written there, as is one that
+    // another type or a message has used before.
+    if (
+      named && !isNestedType(type) &&
+      ![scope, used].some(({ defined }) => defined.has(named.getFullName()))
+    ) {
+      types.push(type.schemaJSON(scope));
+    }
+  };
+  // Messages cannot refer to a type without a namespace if the protocol has one,
+  // so they have to define it themselves. They also define logical types, as
+  // they always have: moving those would change the hash of protocols.
+  declared.filter((type) =>
+    type instanceof NamedType && (type.getNamespace() || !scope.namespace)
+  ).forEach(define);
+  // Those that no message uses come here too, as the types are before the
+  // messages in the text: what both use has to be defined in the types.
+  scope.defined.forEach((type, name) => used.defined.set(name, type));
+  protocol.getMessages().forEach((message) => message.messageJSON(used));
+  declared.forEach(define);
+  const messages = new Map<string, unknown>();
   for (const [name, message] of protocol.getMessages()) {
-    messages[name] = message;
+    messages.set(name, message.messageJSON(scope));
   }
-  // The types/messages already implement toJSON, so JSON.stringify will invoke
-  // their serialization helpers automatically.
   return JSON.stringify({
     protocol: protocol.getName(),
-    types: namedTypes.length ? namedTypes : undefined,
-    messages,
+    types: types.length ? types : undefined,
+    messages: Object.fromEntries(messages),
   });
 }
 
