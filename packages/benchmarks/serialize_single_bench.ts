@@ -24,7 +24,7 @@ import {
  * - bytes: avro-typescript uses Uint8Array, avsc/avro-js use Buffer
  * - maps: avro-typescript uses Map, avsc/avro-js use plain objects
  * - unions: avro-typescript uses wrapped {type: value}, avsc/avro-js use unwrapped values
- * - long: avro-typescript uses bigint, avsc/avro-js use number (with precision loss)
+ * - long: avro-typescript uses bigint, avsc/avro-js use number
  */
 
 // =============================================================================
@@ -358,7 +358,7 @@ function createLibraryTypes(schema: SchemaLike): LibraryTypes {
 /**
  * Convert avro-typescript data to avsc/avro-js compatible format
  * - Uint8Array -> Buffer
- * - bigint -> number (with precision loss warning for large values)
+ * - bigint -> number, exact only up to 2^53
  * - Map -> plain object
  * - wrapped union -> unwrapped value
  */
@@ -585,7 +585,7 @@ function runFullComparisonBenchmark(config: BenchmarkConfig) {
  * Design principles:
  * - Arrays always have 10 elements (large, realistic workload)
  * - Ints use large values (stress varint encoding)
- * - Longs use true bigint values (> 2^31, cannot fit in int32)
+ * - Longs do not fit in an int32, but do in a number, as avsc and avro-js use
  * - Strings are realistic length (not too short)
  */
 const FIXTURES = {
@@ -593,7 +593,9 @@ const FIXTURES = {
   null: null,
   boolean: true,
   int: 1234567890, // Large int value
-  long: 9223372036854775807n, // Max int64 value (true bigint)
+  // The largest that avsc and avro-js write and read. Their limit is one below
+  // Number.MAX_SAFE_INTEGER; above it they throw.
+  long: 9007199254740990n,
   float: 3.14159,
   double: 2.718281828459045,
   bytes: new Uint8Array([
