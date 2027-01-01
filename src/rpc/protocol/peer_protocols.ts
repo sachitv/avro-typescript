@@ -59,11 +59,11 @@ export class PeerProtocols {
    * @param createResolvers Makes the resolvers for a message. It is only called
    * for a message that is used, so the others do not have to be compatible.
    * @param limit How many protocols to remember. The one that has not been used
-   * for the longest time is forgotten first.
+   * for the longest time is forgotten first. There is no limit by default.
    */
   constructor(
     createResolvers: (messageName: string, peer: ProtocolLike) => ResolverEntry,
-    limit: number,
+    limit = Infinity,
   ) {
     this.#createResolvers = createResolvers;
     this.#limit = limit;

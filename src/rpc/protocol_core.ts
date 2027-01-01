@@ -30,11 +30,14 @@ import type {
 } from "./protocol/transports/transport_helpers.ts";
 
 /**
- * How many protocols of clients, and of servers, a protocol remembers. Any
- * client can send new ones, so there has to be a limit. Forgetting one only
- * means that it has to be sent again.
+ * How many protocols of clients a protocol remembers. Any client can send new
+ * ones, so there has to be a limit. Forgetting one only means that the client
+ * has to send it again.
+ *
+ * There is none for servers: a client chooses those, and a server does not send
+ * its protocol again to an emitter that has its hash.
  */
-const MAX_PEER_PROTOCOLS = 100;
+const MAX_CLIENT_PROTOCOLS = 100;
 
 /**
  * Core Avro RPC protocol representation that validates schemas, hashes the
@@ -55,11 +58,10 @@ export class Protocol implements ProtocolLike {
 
   #servers = new PeerProtocols(
     (name, server) => this.#createEmitterResolvers(name, server),
-    MAX_PEER_PROTOCOLS,
   );
   #clients = new PeerProtocols(
     (name, client) => this.#createListenerResolvers(name, client),
-    MAX_PEER_PROTOCOLS,
+    MAX_CLIENT_PROTOCOLS,
   );
 
   private constructor(

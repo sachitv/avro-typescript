@@ -225,6 +225,23 @@ describe("a call to a server with another protocol", () => {
     ]);
   });
 
+  it("works after many other protocols", async () => {
+    const { server } = createServer(NEWER, { id: 7, name: "Cup" });
+    const client = Protocol.create(BASE);
+    const { call, exchanges } = connect(client, server);
+    await call("get", { id: 7 });
+    for (let i = 0; i < 100; i++) {
+      const other = Protocol.create({ protocol: `Other${i}` });
+      client.ensureEmitterResolvers(other.hashKey, other);
+      server.ensureListenerResolvers(other.hashKey, other);
+    }
+    // The server has forgotten the client, which has to send its protocol again.
+    assertEquals(server.hasListenerResolvers(client.hashKey), false);
+    assertEquals(client.hasEmitterResolvers(server.hashKey), true);
+    assertEquals(await call("get", { id: 7 }), { id: 7 });
+    assertEquals(exchanges, [...FIRST, ...FIRST]);
+  });
+
   it("works again after the server is replaced", async () => {
     const pair = createInMemoryTransportPair();
     let { server } = createServer(NEWER, { id: 7, name: "Cup" });
