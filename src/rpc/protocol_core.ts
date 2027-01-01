@@ -5,6 +5,7 @@ import type { Type } from "../schemas/type.ts";
 import { md5FromString } from "../internal/crypto/md5.ts";
 import { Message } from "./definitions/message_definition.ts";
 import type {
+  CallOptions,
   MessageDefinition,
   MessageHandler,
   MessageTransportOptions,
@@ -280,6 +281,7 @@ export class Protocol implements ProtocolLike {
    * @param name The name of the message to emit.
    * @param request The request payload.
    * @param emitter The emitter to use.
+   * @param options Metadata for the request, and ways to stop the call.
    * @returns The response, or undefined for a one-way message.
    * @throws RpcError when the server responds with an error.
    */
@@ -287,6 +289,7 @@ export class Protocol implements ProtocolLike {
     name: string,
     request: unknown,
     emitter: MessageEmitter,
+    options?: CallOptions,
   ): Promise<unknown> {
     const message = this.#messages.get(name);
     if (!message) {
@@ -295,7 +298,7 @@ export class Protocol implements ProtocolLike {
     if (emitter.protocol.hashKey !== this.hashKey) {
       throw new Error("invalid emitter");
     }
-    return await emitter.send(message, request);
+    return await emitter.send(message, request, options);
   }
 
   /**

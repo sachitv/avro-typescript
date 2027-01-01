@@ -8,6 +8,12 @@ export interface BinaryReadable {
    * Returns a Uint8Array if data is available, or null if the stream is ended.
    */
   read(): Promise<Uint8Array | null>;
+  /**
+   * Called when the rest of the data is not needed, for example because a call
+   * is aborted. It can close the connection.
+   * @param reason Why it is not needed.
+   */
+  cancel?(reason?: unknown): Promise<void>;
 }
 
 /**
@@ -24,6 +30,12 @@ export interface BinaryWritable {
    * Closes the writable stream, signaling the end of data transmission.
    */
   close(): Promise<void>;
+  /**
+   * Called instead of `close` when not all data will be written, for example
+   * because a call is aborted. It can close the connection.
+   * @param reason Why it will not be written.
+   */
+  abort?(reason?: unknown): Promise<void>;
 }
 
 /**
@@ -137,6 +149,9 @@ export function toBinaryReadable(source: BinaryReadableLike): BinaryReadable {
         }
       }
     },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
   };
 }
 
@@ -160,6 +175,9 @@ export function toBinaryWritable(target: BinaryWritableLike): BinaryWritable {
     },
     async close() {
       await writer.close();
+    },
+    async abort(reason) {
+      await writer.abort(reason);
     },
   };
 }

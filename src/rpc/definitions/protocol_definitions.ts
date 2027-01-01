@@ -1,5 +1,8 @@
 import type { CreateTypeOptions, SchemaLike } from "../../type/create_type.ts";
-import type { MetadataMap } from "../protocol/wire_format/metadata.ts";
+import type {
+  MetadataInit,
+  MetadataMap,
+} from "../protocol/wire_format/metadata.ts";
 import type { CallRequestEnvelope } from "../protocol/wire_format/messages.ts";
 import type { Resolver } from "../../schemas/resolver.ts";
 import type { NamedType } from "../../schemas/complex/named_type.ts";
@@ -85,8 +88,16 @@ export interface MessageTransportOptions {
    */
   maxRequestSize?: number;
   /**
-   * Timeout in milliseconds for processing a single request. This prevents
-   * resource exhaustion from hanging connections. Defaults to 30000 (30 seconds).
+   * How many milliseconds a request can take. Infinity means that there is no
+   * limit.
+   *
+   * For a listener it is the time to read the request and to handle it, 30000 by
+   * default. When it is over, the client gets an error, and the `signal` in the
+   * context of the handler is aborted. The listener cannot stop the handler.
+   * Sending the response can take as long again.
+   *
+   * For an emitter it is the time of a whole call, and there is no limit by
+   * default. When it is over, the call fails with a `TimeoutError`.
    */
   requestTimeout?: number;
 }
@@ -97,6 +108,34 @@ export interface MessageTransportOptions {
 export interface ProtocolHandlerContext {
   /** Metadata map associated with the message. */
   metadata: MetadataMap;
+  /**
+   * The metadata to send with the response, or with the error. The handler can
+   * add to it. The key `id` is replaced by the one of the request.
+   */
+  responseMetadata: MetadataMap;
+  /** Is aborted when the time for the request is over. */
+  signal: AbortSignal;
+}
+
+/**
+ * Options for a single call.
+ */
+export interface CallOptions {
+  /**
+   * The metadata to send with the request. The key `id` is replaced by the
+   * number of the request.
+   */
+  metadata?: MetadataInit | null;
+  /**
+   * Called with the metadata of the response, before the call is done. It is also
+   * called when the response is an error.
+   */
+  onMetadata?: (metadata: MetadataMap) => void;
+  /**
+   * Stops the call when it is aborted. The call then fails with the reason of the
+   * signal. The server can still have handled the request.
+   */
+  signal?: AbortSignal;
 }
 
 /**

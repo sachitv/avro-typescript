@@ -13,6 +13,7 @@ export const AVRO_CONTENT_TYPE = "avro/binary";
  * The request is sent when the writable side is closed, and the response can be
  * read when all of it has arrived. Closing fails if there is no response, or one
  * with a status that is not OK. An Avro server uses that status for errors too.
+ * Cancelling the readable side stops a request that is still running.
  *
  * @param endpoint The URL to send requests to.
  * @param options Configuration options for the fetch transport.
@@ -24,7 +25,10 @@ export function createFetchTransport(
 ): StatelessTransportFactory {
   const url = typeof endpoint === "string" ? endpoint : endpoint.toString();
 
-  async function exchange(request: Uint8Array): Promise<Uint8Array> {
+  async function exchange(
+    request: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
     const fetchFn = options.fetch ?? fetch;
     const init: RequestInit = { ...(options.init ?? {}) };
     const headers = new Headers(init.headers);
@@ -38,6 +42,7 @@ export function createFetchTransport(
     init.headers = headers;
     // Not a stream: a browser only sends one over HTTP/2, and a server that
     // reads the whole request first would wait for its end forever.
+    init.signal = init.signal ? AbortSignal.any([init.signal, signal]) : signal;
     init.body = request as Uint8Array<ArrayBuffer>;
 
     const response = await fetchFn(url, init);
@@ -53,6 +58,7 @@ export function createFetchTransport(
 
   return () => {
     const chunks: Uint8Array[] = [];
+    const controller = new AbortController();
     let resolve!: (response: Uint8Array) => void;
     let reject!: (error: unknown) => void;
     const promise = new Promise<Uint8Array>((onDone, onError) => {
@@ -63,10 +69,11 @@ export function createFetchTransport(
     promise.catch(() => {});
     return Promise.resolve({
       readable: new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          controller.enqueue(await promise);
-          controller.close();
+        async pull(stream) {
+          stream.enqueue(await promise);
+          stream.close();
         },
+        cancel: (reason) => controller.abort(reason),
       }),
       writable: new WritableStream<Uint8Array>({
         write(chunk) {
@@ -74,7 +81,9 @@ export function createFetchTransport(
         },
         async close() {
           try {
-            resolve(await exchange(concatUint8Arrays(chunks)));
+            resolve(
+              await exchange(concatUint8Arrays(chunks), controller.signal),
+            );
           } catch (error) {
             reject(error);
             throw error;
