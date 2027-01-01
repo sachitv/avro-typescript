@@ -18,11 +18,21 @@ export class PendingCalls {
     return this.#calls.size;
   }
 
-  /** Stops all calls, which then fail with the reason. */
-  abort(reason: unknown): void {
+  /**
+   * Stops calls, which then fail with the reason.
+   * @param reason The reason.
+   * @param keep The signals of calls to leave alone. None by default.
+   * @returns How many calls were stopped.
+   */
+  abort(reason: unknown, keep?: WeakSet<AbortSignal>): number {
+    let stopped = 0;
     for (const call of this.#calls) {
-      call.abort(reason);
+      if (!keep?.has(call.signal)) {
+        call.abort(reason);
+        stopped++;
+      }
     }
+    return stopped;
   }
 
   /**

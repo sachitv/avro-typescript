@@ -1,3 +1,4 @@
+import { frameMessage } from "../../protocol/wire_format/framing.ts";
 import {
   assert,
   assertEquals,
@@ -186,22 +187,24 @@ async function startRawServer(emitterOptions?: MessageTransportOptions) {
     await decodeCallRequestEnvelope((await peer.read())!, {
       expectHandshake: false,
     });
-  const respond = async (
+  const encode = (
     metadata: CallRequestEnvelope["metadata"],
     payload: number,
   ) =>
-    await peer.write(
-      await encodeCallResponse({
-        metadata,
-        isError: false,
-        payload,
-        responseType: INT,
-        errorType: ERRORS,
-      }),
-    );
+    encodeCallResponse({
+      metadata,
+      isError: false,
+      payload,
+      responseType: INT,
+      errorType: ERRORS,
+    });
+  const respond = async (
+    metadata: CallRequestEnvelope["metadata"],
+    payload: number,
+  ) => await peer.write(await encode(metadata, payload));
   const call = (n: number, options = {}) =>
     protocol.emit("twice", { n }, emitter, options);
-  return { call, emitter, peer, protocol, request, respond };
+  return { call, emitter, encode, peer, protocol, request, respond };
 }
 
 /** The metadata of a request or response with this id. */
@@ -419,6 +422,30 @@ describe("StatefulEmitter", () => {
     await Promise.all(failed);
     assertEquals(pending, 2);
     await assertRejects(() => call(3), Error, "closed the connection");
+  });
+
+  it("keeps a response that comes right before the end", async () => {
+    for (const end of ["close", "broken"]) {
+      const { call, emitter, encode, peer, request } = await startRawServer();
+      let pending;
+      emitter.addEventListener("eot", (event) => {
+        pending = (event as CustomEvent).detail.pending;
+      });
+      const answered = call(1);
+      const interrupted = assertRejects(() => call(2), Error);
+      const { metadata } = await request();
+      await request();
+      // In one go, so that the end is there before the call reads its response.
+      peer.writeRaw([...frameMessage(await encode(metadata, 10))]);
+      if (end === "close") {
+        peer.close();
+      } else {
+        peer.writeRaw([...frameMessage(new Uint8Array([2]))]);
+      }
+      assertEquals(await answered, 10);
+      await interrupted;
+      assertEquals(pending, 1);
+    }
   });
 
   it("fails calls when a response cannot be read", async () => {

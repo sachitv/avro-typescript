@@ -48,8 +48,10 @@ export class StatefulEmitter extends MessageEmitter {
    */
   readonly #waiting = new Map<
     number,
-    (response: CallResponseEnvelope) => void
+    { signal: AbortSignal; resolve: (response: CallResponseEnvelope) => void }
   >();
+  /** The calls that have their response, and only have to read it. */
+  readonly #answered = new WeakSet<AbortSignal>();
   #nextId = 1;
   #closeReason: unknown;
 
@@ -79,7 +81,9 @@ export class StatefulEmitter extends MessageEmitter {
    * Destroys the emitter and closes the connection. Calls that are not done fail.
    */
   override destroy(): void {
-    this.#close(new Error("emitter destroyed"));
+    const reason = new Error("emitter destroyed");
+    this.#close(reason);
+    this.#calls.abort(reason);
   }
 
   /**
@@ -117,7 +121,7 @@ export class StatefulEmitter extends MessageEmitter {
       }
       // Added right before writing, so that the order is that of the requests.
       const response = new Promise<CallResponseEnvelope>((resolve) =>
-        this.#waiting.set(id, resolve)
+        this.#waiting.set(id, { signal, resolve })
       );
       this.#write(encoded);
       const envelope = await untilAborted(response, signal);
@@ -198,9 +202,12 @@ export class StatefulEmitter extends MessageEmitter {
     const id = sent?.length === 4
       ? new DataView(sent.buffer, sent.byteOffset).getInt32(0)
       : this.#waiting.keys().next().value;
-    const resolve = this.#waiting.get(id!);
-    this.#waiting.delete(id!);
-    resolve?.(envelope);
+    const call = this.#waiting.get(id!);
+    if (call) {
+      this.#waiting.delete(id!);
+      this.#answered.add(call.signal);
+      call.resolve(envelope);
+    }
   }
 
   /** Closes the emitter because of an error, unless it is closed already. */
@@ -211,13 +218,13 @@ export class StatefulEmitter extends MessageEmitter {
     this.#close(error);
   }
 
+  /** Ends the connection, and all calls that do not have their response yet. */
   #close(reason: unknown): void {
     if (this.destroyed) {
       return;
     }
     this.#closeReason = reason;
-    this.markDestroyed(this.#calls.size);
-    this.#calls.abort(reason);
+    this.markDestroyed(this.#calls.abort(reason, this.#answered));
     this.#waiting.clear();
     this.#reader.stop(reason);
     abandon({
