@@ -645,6 +645,15 @@ two cases:
   The same goes for a logical type of your own on a record or an enum with such
   a name: next to a map or an array, its key is `record` or `enum`.
 
+## UUIDs of every version
+
+The specification names RFC 4122 for the `uuid` logical type, which only has the
+versions 1 to 5. [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) replaces it,
+with newer ones such as version 7. This library accepts any version and variant.
+
+A `uuid` on a `string` keeps upper and lower case as you write it. On a `fixed`,
+it is always read in lower case, as its 16 bytes do not have the case.
+
 # Avro Protocol Wire Format Support
 
 The TypeScript runtime exposes utilities for composing and parsing Avro RPC

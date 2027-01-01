@@ -6,8 +6,11 @@ import { LogicalType } from "./logical_type.ts";
 import type { JSONType, Type } from "../type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
 
-const UUID_REGEX =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
+/**
+ * Any version and variant, also the UUIDs of only zeros or only ones, as other
+ * implementations write all of them: https://www.rfc-editor.org/rfc/rfc9562
+ */
+const UUID_REGEX = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * Logical type for UUID.
@@ -67,6 +70,7 @@ export class UuidLogicalType extends LogicalType<string, string | Uint8Array> {
 
   /**
    * Converts from the underlying type's representation to a UUID string.
+   * From bytes it is in lower case, as they do not have the case.
    * @param value The underlying value.
    * @returns The UUID string.
    */
