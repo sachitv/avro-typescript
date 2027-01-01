@@ -1,5 +1,5 @@
 import type { RecordResolverCache } from "./record_resolver_cache.ts";
-import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
+import { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -29,8 +29,12 @@ import { IntType } from "../primitive/int_type.ts";
 import { LongType } from "../primitive/long_type.ts";
 import { StringType } from "../primitive/string_type.ts";
 
+/** What arrays have as their iterator, unless a caller replaces it. */
+const arrayIterator = Array.prototype[Symbol.iterator];
+
 /**
- * Item types whose arrays a direct sync tap can fill in bulk.
+ * Item types whose arrays a direct sync tap can fill in bulk. It can also write
+ * them that way, except for longs and strings.
  */
 type BulkArrayKind = "int" | "long" | "float" | "double" | "boolean" | "string";
 
@@ -134,6 +138,10 @@ export interface ArrayTypeParams<T> {
 export class ArrayType<T = unknown> extends BaseType<T[]> {
   readonly #itemsType: Type<T>;
   #bulkKind: BulkArrayKind | null | undefined = undefined;
+  readonly #writeItemChecked = (tap: DirectSyncWritableTap, item: unknown) =>
+    this.#itemsType.writeSyncChecked(tap, item as T);
+  readonly #writeItemUnchecked = (tap: DirectSyncWritableTap, item: unknown) =>
+    this.#itemsType.writeSyncUnchecked(tap, item as T);
   #recordBlockReader: CompiledSyncRecordBlockReader | null | undefined =
     undefined;
   #emptyValues: number | undefined;
@@ -280,8 +288,10 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     if (count > 0) {
       tap.writeLength(count);
       const itemsType = this.#itemsType;
-      for (let i = 0; i < count; i++) {
-        itemsType.writeSyncChecked(tap, value[i]!);
+      if (!this.#writeItems(tap, value, count, this.#writeItemChecked)) {
+        for (let i = 0; i < count; i++) {
+          itemsType.writeSyncChecked(tap, value[i]!);
+        }
       }
     }
     tap.writeInt(0);
@@ -294,19 +304,60 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     tap: SyncWritableTapLike,
     value: T[],
   ): void {
-    if (value.length > 0) {
+    const count = value.length;
+    if (count > 0) {
       // Use writeInt for block counts that fit in 32-bit range (avoids BigInt overhead)
-      if (value.length <= 0x7FFFFFFF) {
-        tap.writeInt(value.length);
+      if (count <= 0x7FFFFFFF) {
+        tap.writeInt(count);
       } else {
-        tap.writeLong(BigInt(value.length));
+        tap.writeLong(BigInt(count));
       }
-      for (const element of value) {
-        this.#itemsType.writeSyncUnchecked(tap, element);
+      // Without validation it may be any object with a length. The loop refuses
+      // those it cannot iterate over, and uses an array's own iterator.
+      if (
+        !(tap instanceof DirectSyncWritableTap) ||
+        !Array.isArray(value) ||
+        value[Symbol.iterator] !== arrayIterator ||
+        !this.#writeItems(tap, value, count, this.#writeItemUnchecked)
+      ) {
+        for (const element of value) {
+          this.#itemsType.writeSyncUnchecked(tap, element);
+        }
       }
     }
     // Terminal 0 marker always fits in an int
     tap.writeInt(0);
+  }
+
+  /**
+   * Writes the items in one go, if they are of a type that allows it.
+   * @param count The number of items, as written in front of them.
+   * @param writeOther Writes an item that is not of that type, or throws.
+   * @returns Whether it did.
+   */
+  #writeItems(
+    tap: DirectSyncWritableTap,
+    items: T[],
+    count: number,
+    writeOther: (tap: DirectSyncWritableTap, item: unknown) => void,
+  ): boolean {
+    switch (this.#getBulkKind()) {
+      case "int":
+        tap.writeIntItems(items, count, writeOther);
+        return true;
+      case "float":
+        tap.writeFloatItems(items, count, writeOther);
+        return true;
+      case "double":
+        tap.writeDoubleItems(items, count, writeOther);
+        return true;
+      case "boolean":
+        tap.writeBooleanItems(items, count, writeOther);
+        return true;
+      default:
+        // Strings and longs take most of their time to convert.
+        return false;
+    }
   }
 
   /**

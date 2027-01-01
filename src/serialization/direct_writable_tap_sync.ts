@@ -19,6 +19,15 @@ const EXACT_LONG_LIMIT = 2 ** 52;
  */
 const MAX_COPIED_STRING_LENGTH = 48;
 
+/**
+ * How many array items to make room for at once. Not all of them, as an array
+ * can have a length that is far more than the items it has.
+ */
+const ITEMS_PER_RESERVE = 1024;
+
+/** Writes one array item that has another type than the array says. */
+export type WriteItem = (tap: DirectSyncWritableTap, item: unknown) => void;
+
 /** Longest byte array for which a loop beats `Uint8Array.set`. */
 const MAX_COPIED_BYTES = 32;
 
@@ -191,6 +200,123 @@ export class DirectSyncWritableTap implements SyncWritableTapLike {
       this.#bytes[pos + i] = str.charCodeAt(i);
     }
     this.#length = pos + len;
+  }
+
+  // The methods below write the items of an array in one loop, which avoids a
+  // call for each. They give an item of another type to `writeOther`, and not
+  // its index, as an item with a getter can be something else the next time.
+  // The caller gives the count that it wrote in front of them, for the same
+  // reason: the length can change too.
+  //
+  // What they accept and write has to stay the same as in `writeSyncChecked` of
+  // the item type and in the method above for one value. Calling that from the
+  // loop would undo the gain. `array_type_bulk_write.test.ts` compares them.
+
+  /** Writes all items. Those that are not an int go to `writeOther`. */
+  writeIntItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * MAX_INT_BYTES);
+      let bytes = this.#bytes;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number" || (value | 0) !== value) {
+          this.#length = pos;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * MAX_INT_BYTES);
+          bytes = this.#bytes;
+          continue;
+        }
+        let rest = ((value << 1) ^ (value >> 31)) >>> 0;
+        while (rest > 0x7f) {
+          bytes[pos++] = (rest & 0x7f) | 0x80;
+          rest >>>= 7;
+        }
+        bytes[pos++] = rest;
+      }
+      this.#length = pos;
+    }
+  }
+
+  /** Writes all items. Those that are not a number go to `writeOther`. */
+  writeFloatItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * 4);
+      let view = this.#view;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number") {
+          this.#length = pos;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * 4);
+          view = this.#view;
+          continue;
+        }
+        view.setFloat32(pos, value, true);
+        pos += 4;
+      }
+      this.#length = pos;
+    }
+  }
+
+  /** Writes all items. Those that are not a number go to `writeOther`. */
+  writeDoubleItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve((end - i) * 8);
+      let view = this.#view;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "number") {
+          this.#length = pos;
+          writeOther(this, value);
+          pos = this.#reserve((end - i - 1) * 8);
+          view = this.#view;
+          continue;
+        }
+        view.setFloat64(pos, value, true);
+        pos += 8;
+      }
+      this.#length = pos;
+    }
+  }
+
+  /** Writes all items. Those that are not a boolean go to `writeOther`. */
+  writeBooleanItems(
+    items: readonly unknown[],
+    count: number,
+    writeOther: WriteItem,
+  ): void {
+    for (let i = 0; i < count;) {
+      const end = Math.min(count, i + ITEMS_PER_RESERVE);
+      let pos = this.#reserve(end - i);
+      let bytes = this.#bytes;
+      for (; i < end; i++) {
+        const value = items[i];
+        if (typeof value !== "boolean") {
+          this.#length = pos;
+          writeOther(this, value);
+          pos = this.#reserve(end - i - 1);
+          bytes = this.#bytes;
+          continue;
+        }
+        bytes[pos++] = value ? 1 : 0;
+      }
+      this.#length = pos;
+    }
   }
 
   /** Makes room for `size` more bytes and returns where they go. */
