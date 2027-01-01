@@ -150,10 +150,26 @@ describe("text encoding helpers", () => {
     });
 
     it("finds nothing when node:buffer has no Buffer or utf8Slice", () => {
-      for (const module of [{}, { Buffer: { prototype: {} } }]) {
+      for (
+        const module of [
+          null,
+          {},
+          { Buffer: {} },
+          { Buffer: { prototype: null } },
+          { Buffer: { prototype: {} } },
+          { Buffer: { prototype: { utf8Slice: "not a function" } } },
+        ]
+      ) {
         using _ = returning(module);
         expect(lookUpUtf8Slice()).toBe(undefined);
       }
+    });
+
+    it("finds nothing when looking it up throws", () => {
+      using _ = stub(process, "getBuiltinModule", () => {
+        throw new Error("not implemented");
+      });
+      expect(lookUpUtf8Slice()).toBe(undefined);
     });
 
     it("finds nothing when utf8Slice does something else", () => {

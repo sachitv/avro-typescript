@@ -110,18 +110,23 @@ export type Utf8Slice = (
  * It is looked up, as importing `node:buffer` would break browsers, and taken
  * from the runtime itself, so that a polyfill is not used. As it is not
  * documented, it is tried once on a sample, and not used if the result is wrong.
+ *
+ * A bundler may add a stand-in for `process` or for this module. Whatever that
+ * does, such as throw, this returns undefined and does not throw.
  */
 export function lookUpUtf8Slice(): Utf8Slice | undefined {
   const { process } = globalThis as {
     process?: { getBuiltinModule?: (name: string) => unknown };
   };
-  const module = process?.getBuiltinModule?.("node:buffer") as
-    | { Buffer?: { prototype: { utf8Slice?: unknown } } }
-    | undefined;
-  const utf8Slice = module?.Buffer?.prototype.utf8Slice;
-  return typeof utf8Slice === "function" && canDecode(utf8Slice as Utf8Slice)
-    ? utf8Slice as Utf8Slice
-    : undefined;
+  try {
+    const module = process?.getBuiltinModule?.("node:buffer") as {
+      Buffer: { prototype: { utf8Slice: Utf8Slice } };
+    };
+    const { utf8Slice } = module.Buffer.prototype;
+    return canDecode(utf8Slice) ? utf8Slice : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Tries a decoder on part of a plain array: text, a U+FEFF and invalid bytes. */
@@ -129,12 +134,8 @@ function canDecode(utf8Slice: Utf8Slice): boolean {
   const bytes = encode("-\ufeffaé€🚀-\u0000--");
   bytes[bytes.length - 2] = 0xff;
   const end = bytes.length - 1;
-  try {
-    return utf8Slice.call(bytes, 1, end) ===
-      decoder.decode(bytes.subarray(1, end));
-  } catch {
-    return false;
-  }
+  return utf8Slice.call(bytes, 1, end) ===
+    decoder.decode(bytes.subarray(1, end));
 }
 
 let knownUtf8Slice: Utf8Slice | undefined;
