@@ -27,7 +27,10 @@
     "test:exclude-benchmarks": "deno test --allow-read --ignore=./packages/benchmarks/",
     // The other tests mostly run without generated code; this runs them with it.
     "test:codegen": "deno task test:exclude-benchmarks --preload=./src/mod.ts",
-    "test:ci": "deno task test:exclude-benchmarks --junit-path=test-results.xml --coverage && deno task test:codegen",
+    // And this in a runtime that refuses `new Function`. The file it leaves out
+    // compares generated code with the shared code, so it needs both.
+    "test:codegen:refused": "deno task test:exclude-benchmarks --ignore=./src/schemas/codegen/test/function_codegen.test.ts --preload=./src/schemas/codegen/test/preload_refused.ts --v8-flags=--disallow-code-generation-from-strings",
+    "test:ci": "deno task test:exclude-benchmarks --junit-path=test-results.xml --coverage && deno task test:codegen && deno task test:codegen:refused",
     // This will fail if coverage is ever under 100% based on .denocoveragerc.
     "coverage:check": "deno task coverage && deno task coverage:verify",
     // Checks coverage that has already been collected; CI runs this too.
