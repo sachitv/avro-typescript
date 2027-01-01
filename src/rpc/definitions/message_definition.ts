@@ -36,13 +36,18 @@ export class Message {
    * Creates a new Message definition.
    * @param name The name of the message.
    * @param attrs The message attributes from the protocol definition.
-   * @param opts Options for creating types.
+   * @param options Options for creating types.
    */
   constructor(
     name: string,
     attrs: MessageDefinition,
-    opts: CreateTypeOptions = {},
+    options: CreateTypeOptions = {},
   ) {
+    // Types can be defined in one part of a message, and used in a later one.
+    const opts = {
+      ...options,
+      registry: options.registry ?? new Map<string, Type>(),
+    };
     this.name = name;
     this.doc = attrs.doc;
     this.requestType = createRequestType(name, attrs.request, opts);
@@ -123,7 +128,6 @@ function createRequestType(
   const parameterOpts: CreateTypeOptions = {
     ...opts,
     namespace: names.namespace,
-    registry: opts.registry ?? new Map<string, Type>(),
   };
   return new RecordType({
     ...names,
