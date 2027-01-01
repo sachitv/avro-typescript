@@ -46,6 +46,11 @@ export abstract class MessageListener extends MessageEndpoint {
    * @param noWait If true, does not wait for pending requests to complete (if applicable).
    */
   abstract destroy(noWait?: boolean): void;
+
+  /**
+   * Waits until the listener is done with its transport.
+   */
+  abstract waitForClose(): Promise<void>;
 }
 
 /**
@@ -100,7 +105,7 @@ export class StatelessListener extends MessageListener {
   /**
    * Waits for the listener's main loop to exit.
    */
-  waitForClose(): Promise<void> {
+  override waitForClose(): Promise<void> {
     return this.#runPromise;
   }
 

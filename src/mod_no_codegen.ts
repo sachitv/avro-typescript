@@ -237,6 +237,10 @@ export type {
 } from "./rpc/protocol/transports/transport_helpers.ts";
 export type { InMemoryTransportPair } from "./rpc/protocol/transports/in_memory.ts";
 export { createFetchTransport } from "./rpc/protocol/transports/fetch.ts";
+export {
+  createFetchHandler,
+  type FetchHandlerOptions,
+} from "./rpc/protocol/transports/fetch_handler.ts";
 export { createWebSocketTransport } from "./rpc/protocol/transports/websocket.ts";
 export {
   createInMemoryTransport,

@@ -72,7 +72,7 @@ export type StatelessTransportFactory = () => Promise<BinaryDuplexLike>;
 export interface FetchTransportOptions {
   /** The HTTP method to use for the request (e.g., 'POST'). */
   method?: string;
-  /** Headers to include in the request. */
+  /** Headers to include in the request, in addition to those of `init`. */
   headers?: HeadersInit;
   /** Additional initialization options for the fetch request. */
   init?: RequestInit;

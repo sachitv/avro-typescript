@@ -1167,134 +1167,88 @@ try {
 A response that does not fit its schema also gives the client an error. The
 details are only in the `error` event of the listener.
 
-#### Connecting listeners by runtime
+#### Serving over HTTP
 
-`Protocol#createListener` returns an EventTarget that consumes framed requests
-and writes framed responses. The transport wiring differs slightly per runtime.
-
-##### Service workers / web workers
+`createFetchHandler` makes a function that takes a `Request` and returns a
+`Response`, which is what most runtimes expect:
 
 ```typescript ignore
-// Example for service workers (not runnable in this context)
-addEventListener("fetch", (event) => {
-  event.respondWith((async () => {
-    const upstream = new TransformStream<Uint8Array>();
-    catalog.createListener({
-      readable: event.request.body!,
-      writable: upstream.writable,
-    }, { mode: "stateless" });
-    return new Response(upstream.readable, {
-      headers: { "content-type": "avro/binary" },
-    });
-  })());
+import { createFetchHandler } from "jsr:@sachitv/avro-typescript";
+
+const handler = createFetchHandler(catalog, {
+  onError: (error) => console.error("RPC error", error),
+});
+
+// Deno
+Deno.serve(handler);
+
+// Bun
+Bun.serve({ port: 3000, fetch: handler });
+
+// Cloudflare Workers
+export default { fetch: handler };
+
+// Service workers
+addEventListener("fetch", (event) => event.respondWith(handler(event.request)));
+```
+
+It does not check who sends a request. Wrap it in a function of your own for
+that, and for anything else that the server does:
+
+```typescript ignore
+Deno.serve((request) => {
+  if (request.headers.get("authorization") !== expected) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  return handler(request);
 });
 ```
 
-##### Deno
+All Avro responses have the status 200, including errors. Other than that it
+responds with 405 if the method is not `POST`, 415 if the content type is not
+`avro/binary`, and 400 if it cannot read the request.
+
+For another transport, `Protocol#createListener` takes a pair of streams. It
+reads one framed request, writes one framed response, and closes.
+
+#### Calling over HTTP
 
 ```typescript ignore
-// Example for Deno (not runnable in this context)
-// @ts-ignore
-Deno.serve((req) => {
-  const upstream = new TransformStream<Uint8Array>();
-  catalog.createListener({
-    readable: req.body!,
-    writable: upstream.writable,
-  }, { mode: "stateless" });
-  return new Response(upstream.readable, {
-    headers: { "content-type": "avro/binary" },
-  });
-});
-```
+import { createFetchTransport } from "jsr:@sachitv/avro-typescript";
 
-##### Bun
-
-```typescript ignore
-// Example for Bun (not runnable in this context)
-// @ts-ignore
-Bun.serve({
-  port: 3000,
-  async fetch(req) {
-    const upstream = new TransformStream<Uint8Array>();
-    catalog.createListener({
-      readable: req.body!,
-      writable: upstream.writable,
-    }, { mode: "stateless" });
-    return new Response(upstream.readable, {
-      headers: { "content-type": "avro/binary" },
-    });
-  },
-});
-```
-
-##### Node.js HTTP server
-
-```typescript ignore
-// Example for Node.js (not runnable in this context)
-// @ts-ignore
-import http from "node:http";
-// @ts-ignore
-import { Readable, Writable } from "node:stream";
-// @ts-ignore
-import { TransformStream } from "node:stream/web";
-
-const server = http.createServer((req, res) => {
-  const upstream = new TransformStream<Uint8Array>();
-  catalog.createListener({
-    readable: Readable.toWeb(req),
-    writable: upstream.writable,
-  }, { mode: "stateless" });
-  res.setHeader("content-type", "avro/binary");
-  upstream.readable
-    .pipeTo(Writable.toWeb(res))
-    .catch((err) => {
-      res.destroy(err);
-    });
-});
-
-server.listen(8080);
-```
-
-#### Emitting RPC calls
-
-Emitters use the same transport abstraction. For HTTP-style interactions, pass
-an async factory that returns stream pairs backed by `fetch`:
-
-```typescript
-const emitter = catalog.createEmitter(async () => {
-  const client = new TransformStream<Uint8Array>();
-  // Mock fetch for example
-  const response = { body: new ReadableStream() };
-  return { readable: response.body, writable: client.writable };
-});
+const emitter = catalog.createEmitter(
+  createFetchTransport("https://example.com/rpc", {
+    headers: { authorization: token },
+  }),
+);
 
 const product = await catalog.emit("lookup", { sku: "ABC-123" }, emitter);
 ```
 
-#### Convenience transport helpers
+`createFetchTransport` accepts custom HTTP methods, headers, and `RequestInit`
+overrides (defaulting to `POST` with `content-type: avro/binary`). A call fails
+if the status of the response is not OK.
 
-Convenience helpers are available for common transports:
+Both ends work with other implementations. The tests include calls that were
+recorded with Apache's for Python, as client and as server.
 
-```typescript
-import { createFetchTransport } from "jsr:@sachitv/avro-typescript";
+#### Other transports
+
+`createWebSocketTransport` opens a WebSocket for each call. It supports
+subprotocols, binary modes, connection timeouts, and custom `socketFactory`
+implementations for tests:
+
+```typescript ignore
 import { createWebSocketTransport } from "jsr:@sachitv/avro-typescript";
 
-const httpEmitter = catalog.createEmitter(
-  createFetchTransport("https://example.com/rpc"),
-);
-
-const wsEmitter = catalog.createEmitter(
+const emitter = catalog.createEmitter(
   createWebSocketTransport("wss://example.com/rpc"),
 );
-
-// Example usage
-await catalog.emit("lookup", { sku: "ABC-123" }, httpEmitter);
 ```
 
-`createFetchTransport` accepts custom HTTP methods, headers, and `RequestInit`
-overrides (defaulting to `POST` with `content-type: avro/binary`). The WebSocket
-variant supports additional subprotocols, binary modes, connection timeouts, and
-custom `socketFactory` implementations for tests.
+For anything else, pass `createEmitter` a function that returns a new pair of
+streams for each request. The emitter writes the request, closes the writable
+side, and then reads the response.
 
 #### When client and server have different protocols
 
