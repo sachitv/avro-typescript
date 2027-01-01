@@ -172,7 +172,9 @@ A type of your own, such as a subclass, could look like any other, so a union
 only leaves out the wrappers for it if the other type is `null`.
 
 Without wrappers, a wrapped value such as `{ string: "abc" }` is not valid, as
-it could also be a record. Only the defaults in a schema can still be wrapped.
+it could also be a record. If the union has a record with such a field, it is
+written as that record, without an error. Only the defaults in a schema can
+still be wrapped.
 
 `wrapUnions: "never"` throws for such a union instead. The encoded data is the
 same in all cases. `AvroReader`, `AvroWriter` and their synchronous versions
