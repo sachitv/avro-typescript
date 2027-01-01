@@ -96,25 +96,56 @@ describe("the options of a protocol", () => {
   });
 
   it("do not change the text, or the hash", () => {
-    const text = Protocol.create(DEFINITION).toString();
-    assertEquals(Protocol.create(DEFINITION, PLAIN).toString(), text);
+    const expected = Protocol.create(DEFINITION);
+    for (
+      const options of [
+        PLAIN,
+        { validate: false, writerStrategy: new InterpretedWriterStrategy() },
+      ]
+    ) {
+      const protocol = Protocol.create(DEFINITION, options);
+      assertEquals(protocol.toString(), expected.toString());
+      assertEquals(protocol.hashKey, expected.hashKey);
+    }
   });
 
   it("include validate and the writer strategy", () => {
+    const fields = [{ name: "on", type: "boolean" }];
+    const definition: ProtocolDefinition = {
+      protocol: "Switch",
+      types: [
+        { name: "State", type: "record", fields },
+      ],
+      messages: {
+        set: {
+          request: fields,
+          response: "State",
+          errors: [{ name: "Stuck", type: "error", fields }],
+        },
+      },
+    };
     const writerStrategy = new InterpretedWriterStrategy();
-    const protocol = Protocol.create(DEFINITION, {
-      validate: false,
-      writerStrategy,
-    });
-    const { requestType, responseType } = protocol.getMessage("find")!;
-    for (const type of [requestType, responseType as RecordType]) {
+    const typesOf = (options: ProtocolOptions) => {
+      const protocol = Protocol.create(definition, options);
+      const { requestType, responseType, errorType } = protocol.getMessage(
+        "set",
+      )!;
+      return [
+        requestType,
+        responseType as RecordType,
+        errorType.getTypes()[1] as RecordType,
+        protocol.getType("State") as RecordType,
+      ];
+    };
+
+    // Not a boolean, but it can be written as one.
+    const wrong = { on: "yes" };
+    for (const type of typesOf({ validate: false, writerStrategy })) {
       assertStrictEquals(type.getWriterStrategy(), writerStrategy);
+      assertEquals(type.toSyncBuffer(wrong), Uint8Array.of(1).buffer);
     }
-    // A type that does not validate writes as much as it can of any value.
-    const wrong = { id: 1n, note: null, more: 1 };
-    const unknown = { id: 1, note: null };
-    const checked = Protocol.create(DEFINITION).getMessage("find")!;
-    assertEquals(responseType.toSyncBuffer(wrong).byteLength, 2);
-    assertThrows(() => checked.responseType.toSyncBuffer(unknown));
+    for (const type of typesOf({})) {
+      assertThrows(() => type.toSyncBuffer(wrong), Error, "yes");
+    }
   });
 });
