@@ -283,6 +283,50 @@ describe("DirectSyncReadableTap", () => {
     });
   });
 
+  describe("floats and doubles in buffers too short for a DataView", () => {
+    // Every sign and exponent, with the fractions at the edges and in between.
+    const signAndExponents = (exponents: number) =>
+      Array.from({ length: 2 * exponents }, (_, i) => i);
+
+    it("reads each double as DataView does", () => {
+      const view = new DataView(new ArrayBuffer(8));
+      const bytes = new Uint8Array(view.buffer);
+      for (const top of signAndExponents(2048)) {
+        for (
+          const [high, low] of [
+            [0, 0],
+            [0, 1],
+            [0, 0x80000000],
+            [0x80000, 0],
+            [0x5a5a5, 0xa5a5a5a5],
+            [0xfffff, 0xffffffff],
+          ]
+        ) {
+          view.setUint32(4, top * 2 ** 20 + high, true);
+          view.setUint32(0, low, true);
+          const actual = new DirectSyncReadableTap(bytes).readDouble();
+          if (!Object.is(actual, view.getFloat64(0, true))) {
+            throw new Error(`Got ${actual} for ${bytes}`);
+          }
+        }
+      }
+    });
+
+    it("reads each float as DataView does", () => {
+      const view = new DataView(new ArrayBuffer(4));
+      const bytes = new Uint8Array(view.buffer);
+      for (const top of signAndExponents(256)) {
+        for (const fraction of [0, 1, 0x400000, 0x5a5a5a, 0x7fffff]) {
+          view.setUint32(0, top * 2 ** 23 + fraction, true);
+          const actual = new DirectSyncReadableTap(bytes).readFloat();
+          if (!Object.is(actual, view.getFloat32(0, true))) {
+            throw new Error(`Got ${actual} for ${bytes}`);
+          }
+        }
+      }
+    });
+  });
+
   describe("readFixed and skipFixed", () => {
     it("reads fixed bytes", () => {
       const tap = createTapWithWrites((t) =>

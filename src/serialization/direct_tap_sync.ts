@@ -49,14 +49,64 @@ function throwVarintFifthByte(): never {
 }
 
 /**
- * Buffers shorter than this do not get a DataView of their own for floats and
- * doubles. Making one takes longer than copying the few values they can hold.
+ * Buffers shorter than this do not get a DataView for floats and doubles.
+ * Making one takes longer than decoding the few values they can hold.
  */
 const MIN_VIEWED_BYTES = 64;
 
-// Shared by all taps. No other code can run between filling and reading it.
-const scratchBytes = new Uint8Array(8);
-const scratchView = new DataView(scratchBytes.buffer);
+/**
+ * The power of two that scales the fraction of a double, by its exponent bits.
+ * Only ever read. Looking one up is faster than working it out per value.
+ */
+const FRACTION_SCALES: Readonly<Float64Array> = Float64Array.from(
+  { length: 2047 },
+  (_, exponent) => 2 ** (Math.max(exponent, 1) - 1075),
+);
+
+/** Reads four bytes, which must exist, as a little-endian int32. */
+function int32At(buf: Uint8Array, pos: number): number {
+  return buf[pos]! | buf[pos + 1]! << 8 | buf[pos + 2]! << 16 |
+    buf[pos + 3]! << 24;
+}
+
+/**
+ * Decodes an IEEE 754 float as `DataView.getFloat32` does, without a view.
+ * All steps are exact, as a double holds every float.
+ */
+function floatAt(buf: Uint8Array, pos: number): number {
+  const bits = int32At(buf, pos);
+  const exponent = bits >>> 23 & 0xff;
+  const fraction = bits & 0x7fffff;
+  let value: number;
+  if (exponent === 0xff) {
+    value = fraction === 0 ? Infinity : NaN;
+  } else if (exponent === 0) {
+    value = fraction * 2 ** -149;
+  } else {
+    value = (fraction + 2 ** 23) * FRACTION_SCALES[exponent + 925]!;
+  }
+  return bits < 0 ? -value : value;
+}
+
+/**
+ * Decodes an IEEE 754 double as `DataView.getFloat64` does, without a view.
+ * All steps are exact: the fraction is an integer below 2^53, and it is scaled
+ * by a power of two to a value that is itself a double.
+ */
+function doubleAt(buf: Uint8Array, pos: number): number {
+  const high = int32At(buf, pos + 4);
+  const exponent = high >>> 20 & 0x7ff;
+  const fraction = (high & 0xfffff) * 2 ** 32 + (int32At(buf, pos) >>> 0);
+  let value: number;
+  if (exponent === 0x7ff) {
+    value = fraction === 0 ? Infinity : NaN;
+  } else if (exponent === 0) {
+    value = fraction * FRACTION_SCALES[0]!;
+  } else {
+    value = (fraction + 2 ** 52) * FRACTION_SCALES[exponent]!;
+  }
+  return high < 0 ? -value : value;
+}
 
 /** Reports a read outside the buffer as {@link SyncReadableTap} does. */
 function throwOutOfBounds(offset: number, size: number, length: number): never {
@@ -327,25 +377,9 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Reads a 32-bit little-endian floating point number. */
   readFloat(): number {
-    // The other case is a method of its own to keep this small enough for V8 to
-    // inline, which matters far more in arrays of records.
     return this.#buf.length < MIN_VIEWED_BYTES
-      ? this.#readSmallFloat()
+      ? floatAt(this.#buf, this.#take(4))
       : this.#getDataView().getFloat32(this.#take(4), true);
-  }
-
-  #readSmallFloat(): number {
-    this.#copyToScratch(4);
-    return scratchView.getFloat32(0, true);
-  }
-
-  /** Reads bytes to the start of the scratch array. */
-  #copyToScratch(size: number): void {
-    const buf = this.#buf;
-    const pos = this.#take(size);
-    for (let i = 0; i < size; i++) {
-      scratchBytes[i] = buf[pos + i]!;
-    }
   }
 
   /** Skips a 32-bit floating point value by advancing four bytes. */
@@ -356,13 +390,8 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
   /** Reads a 64-bit little-endian floating point number. */
   readDouble(): number {
     return this.#buf.length < MIN_VIEWED_BYTES
-      ? this.#readSmallDouble()
+      ? doubleAt(this.#buf, this.#take(8))
       : this.#getDataView().getFloat64(this.#take(8), true);
-  }
-
-  #readSmallDouble(): number {
-    this.#copyToScratch(8);
-    return scratchView.getFloat64(0, true);
   }
 
   /** Skips a 64-bit floating point value by advancing eight bytes. */
