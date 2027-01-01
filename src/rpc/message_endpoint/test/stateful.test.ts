@@ -625,6 +625,23 @@ describe("StatefulListener", () => {
     await client.close();
   });
 
+  it("sends nothing for a one-way message after the handshake", async () => {
+    const { client, listener } = await startListener({
+      notify: (n) => {
+        if (n === 2) {
+          throw new Error("not today");
+        }
+      },
+    });
+    await client.request("", 0, new Map(), true);
+    await client.read();
+    await client.request("notify", 1);
+    await client.request("notify", 2, new Map());
+    await client.close();
+    await listener.waitForClose();
+    assertEquals(await client.read(), null);
+  });
+
   it("answers requests without an id in order", async () => {
     const release: (() => void)[] = [];
     const { client, listener } = await startListener({

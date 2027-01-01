@@ -592,6 +592,22 @@ describe("createWebSocketDuplex", () => {
     );
   });
 
+  it("does not wait for a socket that is closed already", async () => {
+    const socket = new MockWebSocket();
+    await Promise.resolve();
+    socket.close();
+    const { readable, writable } = createWebSocketDuplex(socket);
+    assertEquals(await Array.fromAsync(readable as ReadableStream), []);
+    await assertRejects(
+      () =>
+        (writable as WritableStream<Uint8Array>).getWriter().write(
+          new Uint8Array([1]),
+        ),
+      Error,
+      "WebSocket connection failed.",
+    );
+  });
+
   it("keeps the error when the socket closes after it", async () => {
     const socket = new MockWebSocket();
     const reader = readerOf(socket);

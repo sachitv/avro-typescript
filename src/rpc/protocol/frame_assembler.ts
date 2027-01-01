@@ -1,87 +1,75 @@
-import { concatUint8Arrays } from "../../internal/collections/array_utils.ts";
+const HEADER_SIZE = 4;
 
 /**
  * Incrementally collects framed Avro messages from arbitrary binary chunks.
  * Counterpart to the `frameMessage` function in `framing.ts`, which frames messages for sending.
  */
 export class FrameAssembler {
-  #buffer = new Uint8Array(0);
-  #frames: Uint8Array[] = [];
+  /** The length of the next frame, which can come in parts. */
+  readonly #header = new Uint8Array(HEADER_SIZE);
+  #headerSize = 0;
+  /** How many bytes of the current frame have not arrived yet. */
+  #missing = 0;
+  /** The data of the current message. It can have room for more. */
+  #data = new Uint8Array(0);
+  #size = 0;
 
-  /** How many bytes of a message that is not complete it holds. */
-  get pendingSize(): number {
-    return this.#frames.reduce(
-      (size, frame) => size + frame.length,
-      this.#buffer.length,
-    );
+  /** Whether a message has begun and is not complete. */
+  get isPending(): boolean {
+    return this.#headerSize > 0 || this.pendingSize > 0;
   }
 
-  /** Pushes a chunk and returns complete frames */
+  /**
+   * How many bytes the message that is not complete has so far, with all of the
+   * current frame, also if that has not arrived yet.
+   */
+  get pendingSize(): number {
+    return this.#size + this.#missing;
+  }
+
+  /** Pushes a chunk and returns complete messages. They are copies. */
   push(chunk: Uint8Array): Uint8Array[] {
-    if (!chunk.length) {
-      return [];
-    }
-
-    if (!this.#buffer.length) {
-      this.#buffer = chunk.slice();
-    } else {
-      const combined = new Uint8Array(this.#buffer.length + chunk.length);
-      combined.set(this.#buffer, 0);
-      combined.set(chunk, this.#buffer.length);
-      this.#buffer = combined;
-    }
-
     const output: Uint8Array[] = [];
     let offset = 0;
-
-    while (this.#buffer.length - offset >= 4) {
-      const frameLength = this.#readUint32BE(offset);
-      offset += 4;
-
-      if (frameLength === 0) {
-        output.push(this.#flushFrames());
+    while (offset < chunk.length) {
+      if (this.#missing > 0) {
+        const part = chunk.subarray(offset, offset + this.#missing);
+        this.#append(part);
+        this.#missing -= part.length;
+        offset += part.length;
         continue;
       }
-
-      if (offset + frameLength > this.#buffer.length) {
-        offset -= 4; // rewind header, wait for more data
-        break;
+      this.#header[this.#headerSize++] = chunk[offset++];
+      if (this.#headerSize === HEADER_SIZE) {
+        this.#headerSize = 0;
+        this.#missing = new DataView(this.#header.buffer).getUint32(0);
+        if (this.#missing === 0) {
+          output.push(this.#data.subarray(0, this.#size));
+          this.reset();
+        }
       }
-
-      this.#frames.push(this.#buffer.subarray(offset, offset + frameLength));
-      offset += frameLength;
     }
-
-    if (offset > 0) {
-      this.#buffer = this.#buffer.subarray(offset);
-    }
-
     return output;
   }
 
   /** Resets the assembler */
   reset(): void {
-    this.#buffer = new Uint8Array(0);
-    this.#frames = [];
+    this.#headerSize = 0;
+    this.#missing = 0;
+    this.#data = new Uint8Array(0);
+    this.#size = 0;
   }
 
-  #flushFrames(): Uint8Array {
-    if (!this.#frames.length) {
-      return new Uint8Array(0);
+  #append(part: Uint8Array): void {
+    const size = this.#size + part.length;
+    if (size > this.#data.length) {
+      // Twice as much, so that a message in many small parts is not copied for
+      // each of them. Not as much as the frame says, as that can be a lie.
+      const data = new Uint8Array(Math.max(size, 2 * this.#data.length));
+      data.set(this.#data.subarray(0, this.#size));
+      this.#data = data;
     }
-    const payload = this.#frames.length === 1
-      ? this.#frames[0]
-      : concatUint8Arrays(this.#frames);
-    this.#frames = [];
-    return payload;
-  }
-
-  #readUint32BE(offset: number): number {
-    const view = new DataView(
-      this.#buffer.buffer,
-      this.#buffer.byteOffset + offset,
-      4,
-    );
-    return view.getUint32(0, false); // big-endian
+    this.#data.set(part, this.#size);
+    this.#size = size;
   }
 }

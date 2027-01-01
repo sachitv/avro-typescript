@@ -51,6 +51,9 @@ function waitForOpen(socket: WebSocket, timeout?: number): Promise<void> {
   if (socket.readyState === WebSocket.OPEN) {
     return Promise.resolve();
   }
+  if (socket.readyState !== WebSocket.CONNECTING) {
+    return Promise.reject(new Error("WebSocket connection failed."));
+  }
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cleanup = () => {
@@ -84,6 +87,11 @@ function websocketReadable(socket: WebSocket): ReadableStream<Uint8Array> {
   let cleanup: () => void;
   return new ReadableStream<Uint8Array>({
     start(controller) {
+      if (socket.readyState === WebSocket.CLOSED) {
+        // There are no more events.
+        controller.close();
+        return;
+      }
       const handleMessage = (event: MessageEvent) => {
         try {
           controller.enqueue(extractBinary(event.data));

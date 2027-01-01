@@ -48,7 +48,7 @@ export class MessageReader {
     let stopTimer: (() => void) | undefined;
     try {
       while (this.#messages.length === 0) {
-        if (this.#assembler.pendingSize > 0) {
+        if (this.#assembler.isPending) {
           stopTimer ??= abortAfter(
             this.#stop,
             this.#timeout,
@@ -60,7 +60,7 @@ export class MessageReader {
           this.#stop.signal,
         );
         if (chunk === null) {
-          if (this.#assembler.pendingSize > 0) {
+          if (this.#assembler.isPending) {
             throw new Error("The connection ended in the middle of a message.");
           }
           return null;

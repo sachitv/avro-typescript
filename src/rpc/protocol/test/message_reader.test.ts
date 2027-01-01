@@ -65,6 +65,15 @@ describe("MessageReader", () => {
     );
   });
 
+  it("does not count the framing, however the message is split", async () => {
+    const framed = frameMessage(new Uint8Array(20), { frameSize: 7 });
+    for (let i = 1; i < framed.length; i++) {
+      const chunks = [framed.slice(0, i), framed.slice(i)];
+      const reader = new MessageReader(createReadable(chunks), { maxSize: 20 });
+      assertEquals((await reader.next())?.length, 20);
+    }
+  });
+
   it("does not wait for the end of a message that is too large", async () => {
     const reader = new MessageReader(
       createReadable([frameMessage(new Uint8Array(100)).slice(0, 60)], never),

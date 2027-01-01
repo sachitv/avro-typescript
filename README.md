@@ -1295,10 +1295,11 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
 - **Responses come as soon as they are ready**, and the `id` in the metadata
   tells which call they are for. If a request has no `id` of four bytes, the
   listener responds in the order of the requests. The emitter expects that order
-  from a server that does not send the `id` back.
+  from a server that does not send the `id` back, and no response to one-way
+  messages, as the specification says.
 - **Limits are for each request**, and not for the connection: `requestTimeout`
   and `maxRequestSize`. A listener handles at most 100 requests of a connection
-  at the same time, and does not read more before one is done. A connection
+  at the same time, and does not read from it before one is done. A connection
   without requests stays open.
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
