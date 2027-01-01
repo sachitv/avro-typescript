@@ -219,6 +219,35 @@ as it was. `fromBytes()` does not copy the bytes: any `bytes` and `fixed` values
 that it returns are views of the array, so copy them with `slice()` if you are
 going to reuse it.
 
+### Reading values that were written with another schema
+
+When the writer had a different schema, such as an older version of yours, make
+a resolver from both and read with its `fromBytes()`. Keep the resolver, as
+making one takes much longer than reading a value:
+
+```typescript
+const writer = createType({
+  type: "record",
+  name: "User",
+  fields: [{ name: "id", type: "int" }],
+});
+const reader = createType({
+  type: "record",
+  name: "User",
+  fields: [
+    { name: "id", type: "long" },
+    { name: "active", type: "boolean", default: true },
+  ],
+});
+
+const resolver = reader.createResolver(writer);
+const bytes = new Uint8Array(writer.toSyncBuffer({ id: 1 }));
+resolver.fromBytes(bytes); // { id: 1n, active: true }
+```
+
+It treats the array as the `fromBytes()` of a type does. For files, give
+`readerSchema` to the reader instead.
+
 ## Reading Avro Files
 
 `AvroReader` exposes four factory helpers that cater to the most common data

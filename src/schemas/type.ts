@@ -4,9 +4,9 @@ import type {
   SyncReadableTapLike,
   SyncWritableTapLike,
 } from "../serialization/tap_sync.ts";
-import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { DirectSyncWritableTap } from "../serialization/direct_writable_tap_sync.ts";
 import { checkIsUint8Array } from "../serialization/internal/check_is_uint8_array.ts";
+import { decodeBytes } from "../serialization/internal/decode_bytes.ts";
 import type { Resolver } from "./resolver.ts";
 import type { SchemaJSONScope } from "./schema_json_scope.ts";
 import { type ErrorHook, throwInvalidError, ValidationError } from "./error.ts";
@@ -331,18 +331,7 @@ export abstract class Type<T = unknown> {
    * @throws TypeError when `bytes` is not a `Uint8Array`.
    */
   public fromBytes(bytes: Uint8Array): T {
-    // For a Node.js Buffer, values would be Buffers too. Callers may copy a value
-    // with `slice()`, which does not copy a Buffer.
-    checkIsUint8Array(bytes, "The bytes to read");
-    const plain = bytes.constructor === Uint8Array
-      ? bytes
-      : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
-    const tap = new DirectSyncReadableTap(plain);
-    const value = this.readSync(tap);
-    if (tap.pos !== bytes.length) {
-      throw new Error("Extra data after value");
-    }
-    return value;
+    return decodeBytes(this, bytes);
   }
 
   /**
