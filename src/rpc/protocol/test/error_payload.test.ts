@@ -39,9 +39,33 @@ describe("errorToPayload", () => {
         [new RpcError("a.Bad", { code: "x" }), "a.Bad"],
         [new RpcError("string", 7), "7"],
         [new RpcError("null", 7), "null"],
+        [
+          { "a.Bad": { code: "x" } },
+          '{\n  "a.Bad": {\n    "code": "x"\n  }\n}',
+        ],
+        [" boom\n", " boom\n"],
+        [Object.assign(new Error(), { message: 42 }), "42"],
       ]
     ) {
       assertEquals(errorToPayload(thrown, ERRORS), { string });
+    }
+  });
+});
+
+describe("errorToPayload for a value that cannot be read", () => {
+  it("does not fail", () => {
+    const fail = () => {
+      throw new Error("no");
+    };
+    for (
+      const thrown of [
+        new Proxy({}, { ownKeys: fail, get: fail, getPrototypeOf: fail }),
+        Object.defineProperty({}, "a.Bad", { get: fail, enumerable: true }),
+        Object.defineProperty(new Error(), "message", { get: fail }),
+        { toJSON: fail },
+      ]
+    ) {
+      assertEquals(errorToPayload(thrown, ERRORS), { string: "unknown error" });
     }
   });
 });

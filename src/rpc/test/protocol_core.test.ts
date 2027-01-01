@@ -1,7 +1,14 @@
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { StatelessListener } from "../message_endpoint/listener.ts";
 import { StatelessEmitter } from "../message_endpoint/emitter.ts";
+import { SyncReadableTap } from "../../serialization/tap_sync.ts";
+import { createType } from "../../type/create_type.ts";
 import { Protocol } from "../protocol_core.ts";
 import type { ProtocolDefinition } from "../definitions/protocol_definitions.ts";
 import type { MessageEmitter } from "../message_endpoint/emitter.ts";
@@ -203,11 +210,22 @@ describe("Protocol core", () => {
     assertEquals(local.hasEmitterResolvers(remote.hashKey), true);
     const other = Protocol.create({ protocol: "Other" });
     local.ensureEmitterResolvers(other.hashKey, other);
+    const missing = local.getEmitterResolvers(other.hashKey, "add")!;
     assertThrows(
-      () => local.getEmitterResolvers(other.hashKey, "add"),
+      () => missing.response,
       Error,
       "missing server message: add",
     );
+    // That the server does not have it is an error that can be read.
+    assertEquals(
+      missing.error!.readSync(
+        new SyncReadableTap(
+          createType(["string"]).toSyncBuffer({ string: "no" }),
+        ),
+      ),
+      { string: "no" },
+    );
+    assertStrictEquals(missing.error, missing.error);
   });
 
   it("builds listener resolvers", () => {

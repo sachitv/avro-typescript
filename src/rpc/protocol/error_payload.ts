@@ -11,13 +11,21 @@ import { RpcError } from "../definitions/rpc_error.ts";
  * string that describes it.
  */
 export function errorToPayload(err: unknown, errorType: UnionType): unknown {
-  const value = err instanceof RpcError ? wrap(err) : err;
-  if (errorType.isValid(value)) {
-    return value;
+  try {
+    const value = err instanceof RpcError ? wrap(err) : err;
+    return errorType.isValid(value) ? value : { string: describe(err) };
+  } catch {
+    // A handler can throw anything, also an object that throws when it is read.
+    return { string: "unknown error" };
   }
-  return {
-    string: err instanceof Error ? err.message : safeStringify(err).trim(),
-  };
+}
+
+function describe(err: unknown): string {
+  if (typeof err === "string") {
+    return err;
+  }
+  // The message is a string, unless somebody has changed it.
+  return err instanceof Error ? String(err.message) : safeStringify(err).trim();
 }
 
 /** The opposite of {@link payloadToError}. */

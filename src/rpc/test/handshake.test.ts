@@ -16,6 +16,7 @@ import type {
   ProtocolDefinition,
 } from "../definitions/protocol_definitions.ts";
 import { readSingleMessage } from "../message_endpoint/helpers.ts";
+import { RpcError } from "../definitions/rpc_error.ts";
 import { Protocol } from "../protocol_core.ts";
 import { toArrayBuffer } from "../protocol/protocol_helpers.ts";
 import { createInMemoryTransportPair } from "../protocol/transports/in_memory.ts";
@@ -161,8 +162,8 @@ describe("a call to a server with another protocol", () => {
     const { call } = connect(Protocol.create(NEWER), server);
     await assertRejects(
       () => call("count", {}),
-      Error,
-      "missing server message: count",
+      RpcError,
+      "unsupported message: count",
     );
     assertEquals(await call("get", { id: 7, verbose: true }), {
       id: 7,

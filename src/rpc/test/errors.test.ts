@@ -22,6 +22,14 @@ const DEFINITION = {
   types: [BAD],
   messages: {
     get: { request: [], response: "int", errors: ["Bad"] },
+    report: {
+      request: [],
+      response: {
+        name: "Report",
+        type: "record",
+        fields: [{ name: "message", type: "string" }],
+      },
+    },
     nothing: { request: [], response: "null" },
     log: { request: [], response: "null", "one-way": true },
   },
@@ -99,12 +107,34 @@ describe("a handler that throws", () => {
     }, { ...DEFINITION, types: [{ ...BAD, fields }] });
     assertRpcError(error, "a.b.Bad", { code: 7, text: "?" });
   });
+
+  it("gives a client the error if only the responses are not compatible", async () => {
+    const definition = {
+      ...DEFINITION,
+      messages: { get: { ...DEFINITION.messages.get, response: "string" } },
+    };
+    const failed = await call("get", () => {
+      throw new RpcError("a.b.Bad", { code: 7 });
+    }, definition);
+    assertRpcError(failed.error, "a.b.Bad", { code: 7 });
+    const { error } = await call("get", () => 7, definition);
+    assert(error instanceof Error && !(error instanceof RpcError));
+  });
 });
 
 describe("a handler that returns", () => {
   it("does not fail the call, whatever the value looks like", async () => {
-    const { result, error } = await call("get", () => 7);
-    assertEquals([result, error], [7, undefined]);
+    // Each has the one field of the response.
+    for (
+      const value of [
+        new Error("fine"),
+        new RpcError("string", "fine"),
+        { message: "fine" },
+      ]
+    ) {
+      const { result, error } = await call("report", () => value);
+      assertEquals([result, error], [{ message: "fine" }, undefined]);
+    }
   });
 
   it("does not have to return null", async () => {
