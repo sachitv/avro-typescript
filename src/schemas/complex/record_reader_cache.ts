@@ -76,7 +76,7 @@ export class RecordReaderCache {
 
     this.#compiledReader = actualReader;
     impl[0] = actualReader;
-    return placeholder;
+    return actualReader;
   }
 
   /**
@@ -118,7 +118,7 @@ export class RecordReaderCache {
     impl[0] = actualReader;
     this.#compiledSyncFieldReaders = fieldReaders;
     this.#compiledSyncReader = actualReader;
-    return placeholder;
+    return actualReader;
   }
 
   /**

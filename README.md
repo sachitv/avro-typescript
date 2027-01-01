@@ -49,6 +49,29 @@ supports ES2022. For older ones, let your bundler compile it.
 bunx jsr add @sachitv/avro-typescript
 ```
 
+### Runtimes without `new Function`
+
+To read and write faster, the library makes code for each schema while it runs,
+with `new Function`. Some runtimes do not allow that, such as Cloudflare Workers
+and pages whose Content Security Policy has no `unsafe-eval`. There, the library
+notices the first time and uses its ordinary code from then on. The results are
+the same.
+
+It also uses its ordinary code for new types once it has made code for several
+thousand of them, as Deno never frees such code. Keep a type and use it again
+rather than calling `createType` for each message.
+
+To leave this out completely, import `no-codegen` instead. It has the same API,
+and none of its modules contain `new Function`:
+
+```typescript
+import { createType } from "jsr:@sachitv/avro-typescript/no-codegen";
+```
+
+Use it if a security policy should not see even one attempt, or if a check of
+your bundle refuses such code. Import the library this way everywhere: once any
+module imports the main entry point, code generation is on for all of them.
+
 ## Examples
 
 To get started with avro-typescript, check out these example repositories for

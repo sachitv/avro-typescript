@@ -1,3 +1,4 @@
+import type { CheckedSyncWriter } from "../codegen/codegen.ts";
 import type { Type } from "../type.ts";
 import type {
   CompiledSyncWriter,
@@ -19,6 +20,7 @@ export class RecordWriterCache {
   #compiledSyncWriterUnchecked?: CompiledSyncWriter;
   #compiledWriterStrict?: CompiledWriter;
   #compiledWriterUnchecked?: CompiledWriter;
+  #checkedSyncWriter?: CheckedSyncWriter;
   #strategy: RecordWriterStrategy;
 
   /**
@@ -45,6 +47,31 @@ export class RecordWriterCache {
     this.#compiledSyncWriterUnchecked = undefined;
     this.#compiledWriterStrict = undefined;
     this.#compiledWriterUnchecked = undefined;
+    this.#checkedSyncWriter = undefined;
+  }
+
+  /** Returns the writer that checks values, if there is one yet. */
+  public get checkedSyncWriter(): CheckedSyncWriter | undefined {
+    return this.#checkedSyncWriter;
+  }
+
+  /**
+   * Makes the writer that checks values, and keeps it.
+   * @param assemble Makes the writer. A record inside itself asks for the
+   * writer again meanwhile, and then gets one that calls the result.
+   */
+  public createCheckedSyncWriter(
+    assemble: () => CheckedSyncWriter,
+  ): CheckedSyncWriter {
+    const impl: [CheckedSyncWriter | null] = [null];
+    this.#checkedSyncWriter = (tap, value) => impl[0]!(tap, value);
+    try {
+      return this.#checkedSyncWriter = impl[0] = assemble();
+    } catch (error) {
+      // Drops the placeholder with the rest, so that later calls compile again.
+      this.clear();
+      throw error;
+    }
   }
 
   /**
@@ -105,7 +132,7 @@ export class RecordWriterCache {
       this.#compiledWriterUnchecked = actualWriter;
     }
     impl[0] = actualWriter;
-    return placeholder;
+    return actualWriter;
   }
 
   /**
@@ -166,6 +193,6 @@ export class RecordWriterCache {
     } else {
       this.#compiledSyncWriterUnchecked = actualWriter;
     }
-    return placeholder;
+    return actualWriter;
   }
 }

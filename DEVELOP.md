@@ -23,6 +23,11 @@
 - `deno lint`: checks for style and static analysis warnings using the default
   Deno lint rules (customize in `deno.jsonc` if necessary).
 - `deno task test`: executes the test suite.
+- `deno task test:codegen`: executes the test suite with generated code turned
+  on, as it is for users of the main entry point. Most tests import modules
+  directly, and so run without it in `deno task test`. CI runs both.
+- `deno task test:codegen:refused`: the same again in a runtime that refuses
+  `new Function`, where the library has to fall back. CI runs this as well.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.

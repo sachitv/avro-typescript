@@ -1,5 +1,6 @@
 import { createWriterUnionResolver } from "./writer_union_resolver.ts";
 import type { RecordResolverCache } from "./record_resolver_cache.ts";
+import { type CheckedSyncWriter, getCodegen } from "../codegen/codegen.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { NamedType } from "./named_type.ts";
@@ -51,9 +52,13 @@ export interface UnionTypeParams {
   validate?: boolean;
 }
 
-interface BranchInfo {
+/** One of the types of a union. */
+export interface BranchInfo {
+  /** The type itself. */
   readonly type: Type;
+  /** The key of its values. */
   readonly name: string;
+  /** Whether it is the null type, whose value has no key. */
   readonly isNull: boolean;
 }
 
@@ -61,7 +66,7 @@ interface BranchInfo {
  * Returns the one key of a wrapped union value, or undefined when the value is
  * not wrapped properly. Null values are not wrapped, so "null" is not allowed.
  */
-function getWrappedBranchName(value: unknown): string | undefined {
+export function getWrappedBranchName(value: unknown): string | undefined {
   if (!isPlainObject(value)) {
     return undefined;
   }
@@ -189,6 +194,9 @@ export class UnionType extends BaseType<UnionValue> {
   readonly #hasCompiledRecordReaders: boolean;
   #compiledReaders?: Array<CompiledReader | null>;
   #compiledSyncReaders?: Array<CompiledSyncReader | null>;
+  // Made when first used, and null if there is nothing to make them with.
+  #generatedReader?: CompiledSyncReader | null;
+  #generatedWriter?: CheckedSyncWriter | null;
 
   /**
    * Creates a new UnionType.
@@ -264,6 +272,16 @@ export class UnionType extends BaseType<UnionValue> {
    */
   public getTypes(): Type[] {
     return this.#types.slice();
+  }
+
+  /** Gets the branches in order. @internal */
+  public getBranches(): readonly BranchInfo[] {
+    return this.#branches;
+  }
+
+  /** Gets the index of the branch for each key of a value. @internal */
+  public getBranchIndices(): ReadonlyMap<string, number> {
+    return this.#indices;
   }
 
   /**
@@ -363,6 +381,13 @@ export class UnionType extends BaseType<UnionValue> {
     tap: DirectSyncWritableTap,
     value: UnionValue,
   ): void {
+    if (this.#generatedWriter === undefined) {
+      this.#generatedWriter = getCodegen()?.unionWriter(this) ?? null;
+    }
+    if (this.#generatedWriter) {
+      this.#generatedWriter(tap, value);
+      return;
+    }
     const name = value === null ? "null" : getWrappedBranchName(value);
     const index = name === undefined ? undefined : this.#indices.get(name);
     if (index === undefined) {
@@ -424,6 +449,12 @@ export class UnionType extends BaseType<UnionValue> {
    * Delegates synchronous read to the branch resolver.
    */
   public override readSync(tap: SyncReadableTapLike): UnionValue {
+    if (this.#generatedReader === undefined) {
+      this.#generatedReader = getCodegen()?.unionReader(this) ?? null;
+    }
+    if (this.#generatedReader) {
+      return this.#generatedReader(tap) as UnionValue;
+    }
     const index = this.#readBranchIndexSync(tap);
     const branch = this.#branches[index];
     if (branch.isNull) {

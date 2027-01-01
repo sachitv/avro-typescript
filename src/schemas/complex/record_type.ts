@@ -7,7 +7,8 @@ import { NamedType } from "./named_type.ts";
 import { namedTypeJSON, SchemaJSONScope } from "../schema_json_scope.ts";
 import type { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
-import { type ErrorHook, throwInvalidError } from "../error.ts";
+import type { ErrorHook } from "../error.ts";
+import { type CheckedSyncWriter, getCodegen } from "../codegen/codegen.ts";
 import type { ResolvedNames } from "./resolve_names.ts";
 import type {
   SyncReadableTapLike,
@@ -51,9 +52,11 @@ import type { FieldMapping } from "./record_resolver.ts";
 import { hasField } from "./has_field.ts";
 import { RecordResolverCache } from "./record_resolver_cache.ts";
 import {
+  canCheckWhileWriting,
+  checkedSyncRecordWriter,
   type CompiledSyncWriter,
   type CompiledWriter,
-  CompiledWriterStrategy,
+  type RecordWriterContext,
   type RecordWriterStrategy,
 } from "./record_writer_strategy.ts";
 import { defaultWriterStrategy } from "./record_writer_strategy.ts";
@@ -142,10 +145,10 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#fieldHasDefault = [];
     this.#fieldDefaultGetters = [];
     this.#writerCache = new RecordWriterCache(
-      writerStrategy ?? defaultWriterStrategy,
+      writerStrategy ?? getCodegen()?.writerStrategy ?? defaultWriterStrategy,
     );
     this.#readerCache = new RecordReaderCache(
-      readerStrategy ?? defaultReaderStrategy,
+      readerStrategy ?? getCodegen()?.readerStrategy ?? defaultReaderStrategy,
     );
 
     if (typeof fields === "function") {
@@ -173,18 +176,22 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   /** Provides the assembled async reader to composite types. */
   public [compiledRecordReader](): CompiledReader {
     this.#ensureFields();
-    // Initial compilation can return a recursive placeholder; the cache then
-    // exposes the assembled reader on the second lookup.
-    RecordType.#getReader(this);
     return RecordType.#getReader(this);
   }
 
   /** Provides the assembled sync reader to composite types. */
   public [compiledSyncRecordReader](): CompiledSyncReader {
     this.#ensureFields();
-    // Keep the sync path identical to the async recursive-reader protocol.
-    RecordType.#getSyncReader(this);
     return RecordType.#getSyncReader(this);
+  }
+
+  /** Provides the writer that checks values to composite types. */
+  public [checkedSyncRecordWriter](): CheckedSyncWriter {
+    if (this.constructor !== RecordType) {
+      return (tap, value) => this.writeSyncChecked(tap, value as never);
+    }
+    this.#ensureFields();
+    return this.#getOrCreateCheckedSyncWriter();
   }
 
   /** Provides the internal fused block-reader capability to composite types. */
@@ -280,28 +287,33 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     value: Record<string, unknown>,
   ): void {
     this.#ensureFields();
-    if (this.getWriterStrategy().constructor !== CompiledWriterStrategy) {
-      // A custom strategy decides for itself how to write fields.
-      super.writeSyncChecked(tap, value);
-      return;
-    }
-    if (!this.#isRecord(value)) {
-      throwInvalidError([], value, this);
-    }
-    const names = this.#fieldNames;
-    const types = this.#fieldTypes;
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i]!;
-      if (hasField(value, name)) {
-        types[i]!.writeSyncChecked(tap, value[name]);
-        continue;
-      }
-      const getDefault = this.#fieldDefaultGetters[i];
-      if (getDefault === undefined) {
-        throwInvalidError([name], undefined, this);
-      }
-      types[i]!.writeSyncUnchecked(tap, getDefault());
-    }
+    this.#getOrCreateCheckedSyncWriter()(tap, value);
+  }
+
+  #getOrCreateCheckedSyncWriter(): CheckedSyncWriter {
+    return this.#writerCache.checkedSyncWriter ??
+      this.#writerCache.createCheckedSyncWriter(() => {
+        const strategy = this.getWriterStrategy();
+        return canCheckWhileWriting(strategy)
+          ? strategy.assembleCheckedSyncRecordWriter(this.#writerContext(true))
+          // A custom strategy decides for itself how to write fields. This is
+          // `super.writeSyncChecked`, which the build for npm cannot translate
+          // here: it moves private methods out of the class.
+          : (tap, value) =>
+            NamedType.prototype.writeSyncChecked.call(this, tap, value);
+      });
+  }
+
+  #writerContext(validate: boolean): RecordWriterContext {
+    return {
+      fieldNames: this.#fieldNames,
+      fieldTypes: this.#fieldTypes,
+      fieldDefaultGetters: this.#fieldDefaultGetters,
+      fieldHasDefault: this.#fieldHasDefault,
+      validate,
+      recordType: this,
+      isRecord: this.#isRecord.bind(this),
+    };
   }
 
   /**
@@ -321,15 +333,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#ensureFields();
     return this.#writerCache.getOrCreateWriter(
       validate,
-      {
-        fieldNames: this.#fieldNames,
-        fieldTypes: this.#fieldTypes,
-        fieldDefaultGetters: this.#fieldDefaultGetters,
-        fieldHasDefault: this.#fieldHasDefault,
-        validate,
-        recordType: this,
-        isRecord: this.#isRecord.bind(this),
-      },
+      this.#writerContext(validate),
       (type, shouldValidate) => {
         if (RecordType.#isBuiltIn(type)) {
           return type.#getOrCreateCompiledWriter(shouldValidate);
@@ -348,15 +352,7 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     this.#ensureFields();
     return this.#writerCache.getOrCreateSyncWriter(
       validate,
-      {
-        fieldNames: this.#fieldNames,
-        fieldTypes: this.#fieldTypes,
-        fieldDefaultGetters: this.#fieldDefaultGetters,
-        fieldHasDefault: this.#fieldHasDefault,
-        validate,
-        recordType: this,
-        isRecord: this.#isRecord.bind(this),
-      },
+      this.#writerContext(validate),
       (type, shouldValidate) => {
         if (RecordType.#isBuiltIn(type)) {
           return type.#getOrCreateCompiledSyncWriter(shouldValidate);
