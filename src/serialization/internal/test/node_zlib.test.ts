@@ -16,12 +16,13 @@ describe("findNodeZlib", () => {
   });
 
   it("returns undefined for a stand-in that cannot do the work", () => {
-    const inflateRawSync = () => {};
+    const [deflateSync, deflateRawSync] = [() => {}, () => {}];
+    const [inflateSync, inflateRawSync] = [() => {}, () => {}];
     for (
       const lookUp of [
         () => ({}),
-        () => ({ inflateRawSync }),
-        () => ({ deflateRawSync: () => {} }),
+        () => ({ deflateSync, inflateSync, inflateRawSync }),
+        () => ({ inflateSync, deflateSync, deflateRawSync }),
         () => {
           throw new Error("not implemented");
         },

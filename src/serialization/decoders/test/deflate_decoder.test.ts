@@ -1,4 +1,9 @@
-import { assertEquals, assertInstanceOf, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+} from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { stub } from "@std/testing/mock";
 import { Buffer } from "node:buffer";
@@ -74,12 +79,15 @@ for (const { name, setUp } of runtimes) {
 }
 
 describe("DeflateDecoder", () => {
-  it("gives the error of node:zlib as the cause", async () => {
+  it("gives the message of node:zlib, and its error as the cause", async () => {
     const error = await assertRejects(
       () => new DeflateDecoder().decode(new Uint8Array()),
       TypeError,
     );
-    assertEquals((error.cause as { code: string }).code, "Z_BUF_ERROR");
+    const cause = error.cause as Error & { code: string };
+    assertEquals(cause.code, "Z_BUF_ERROR");
+    assert(cause.message.length > 0);
+    assertEquals(error.message, cause.message);
   });
 
   it("ignores bytes after the end of the data, as the sync reader does", async () => {
