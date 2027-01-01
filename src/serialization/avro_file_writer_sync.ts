@@ -1,4 +1,8 @@
-import { createType, type SchemaLike } from "../type/create_type.ts";
+import {
+  createType,
+  type SchemaLike,
+  type ValueOptions,
+} from "../type/create_type.ts";
 import type { Type } from "../schemas/type.ts";
 import type { MetadataInit } from "./avro_file_writer.ts";
 import { BLOCK_TYPE, HEADER_TYPE, MAGIC_BYTES } from "./avro_constants.ts";
@@ -21,7 +25,7 @@ const SYNC_MARKER_SIZE = 16;
 /**
  * Options accepted by {@link SyncAvroFileWriter}.
  */
-export interface SyncAvroWriterOptions {
+export interface SyncAvroWriterOptions extends ValueOptions {
   /** The Avro schema for records to be written. */
   schema: SchemaLike;
   /** The compression codec to use: "null" (default), "deflate" or a custom one. */
@@ -87,7 +91,9 @@ export class SyncAvroFileWriter {
     }
 
     this.#tap = new SyncWritableTap(buffer);
-    this.#schemaType = createType(options.schema);
+    this.#schemaType = createType(options.schema, {
+      wrapUnions: options.wrapUnions,
+    });
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);
     this.#syncMarker = this.#initializeSyncMarker(options.syncMarker);

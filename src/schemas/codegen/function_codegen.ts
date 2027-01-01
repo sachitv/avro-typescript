@@ -20,6 +20,11 @@ import {
   type RecordWriterContext,
 } from "../complex/record_writer_strategy.ts";
 import { getWrappedBranchName, UnionType } from "../complex/union_type.ts";
+import {
+  kindOfBranch,
+  kindOfValue,
+  type ValueKind,
+} from "../complex/value_kind.ts";
 import { BooleanType } from "../primitive/boolean_type.ts";
 import { BytesType } from "../primitive/bytes_type.ts";
 import { DoubleType } from "../primitive/double_type.ts";
@@ -263,12 +268,14 @@ function readFields(
 }
 
 function unionReaderBody(type: UnionType, source: Source): string {
-  const cases = type.getBranches().map(({ name, isNull, type }, index) => {
-    const value = isNull
-      ? "null"
-      : newObject([[name, readExpression(type, source)]], source);
-    return `case ${index}: return ${value};`;
-  });
+  const cases = type.getBranches().map(
+    ({ name, isNull, type: branchType }, index) => {
+      const value = isNull ? "null" : readExpression(branchType, source);
+      return `case ${index}: return ${
+        isNull || !type.isWrapped() ? value : newObject([[name, value]], source)
+      };`;
+    },
+  );
   return `const index = t.readInt();
 switch (index) {
 ${cases.join("\n")}
@@ -350,6 +357,22 @@ function checkedWrite(
   return `if (${v} !== undefined) ${write}; else ${invalid}`;
 }
 
+/** The test in generated code for the kind of the variable `v`. */
+const KIND_TESTS = new Map<ValueKind | undefined, (source: Source) => string>([
+  ["null", () => "v === null"],
+  ["boolean", () => `typeof v === "boolean"`],
+  ["number", () => `typeof v === "number"`],
+  ["bigint", () => `typeof v === "bigint"`],
+  ["string", () => `typeof v === "string"`],
+  ["bytes", () => "v instanceof Uint8Array"],
+  ["array", () => "Array.isArray(v)"],
+  ["map", () => "v instanceof Map"],
+  ["date", () => "v instanceof Date"],
+  ["object", (source) => `${source.bind(kindOfValue)}(v) === "object"`],
+  // Any other value, for a type that this library does not define.
+  [undefined, () => "v !== null && v !== undefined"],
+]);
+
 /** Starts a union writer: finds the branch, whose index is written first. */
 function unionCases(
   type: UnionType,
@@ -357,6 +380,16 @@ function unionCases(
   writeBranch: (type: Type) => string,
 ): string {
   const branches = type.getBranches();
+  if (!type.isWrapped()) {
+    const cases = branches.map((branch, index) =>
+      `if (${KIND_TESTS.get(kindOfBranch(branch))!(source)}) {
+t.writeInt(${index});
+${writeBranch(branch.type)}
+return;
+}`
+    );
+    return `const v = value;\n${cases.join("\n")}`;
+  }
   const cases: string[] = [];
   for (const [name, index] of type.getBranchIndices()) {
     if (!branches[index]!.isNull) {

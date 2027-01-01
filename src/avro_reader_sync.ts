@@ -7,6 +7,7 @@ import type {
   SyncDecoderRegistry,
 } from "./serialization/decoders/decoder_sync.ts";
 import type { ContainerLimits } from "./serialization/container/limits.ts";
+import type { ValueOptions } from "./type/create_type.ts";
 import { viewBytes } from "./serialization/internal/chunk_sources.ts";
 import { syncChunksFromBytes } from "./serialization/internal/chunk_sources_sync.ts";
 import type {
@@ -16,7 +17,7 @@ import type {
 /**
  * Options shared by all SyncAvroReader factories.
  */
-export interface SyncReaderSchemaOptions extends ContainerLimits {
+export interface SyncReaderSchemaOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: SyncAvroFileParserOptions["readerSchema"];
   /**

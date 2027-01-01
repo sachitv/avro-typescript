@@ -5,7 +5,11 @@
  * @module
  */
 
-import { createType, type SchemaLike } from "../../type/create_type.ts";
+import {
+  createType,
+  type SchemaLike,
+  type ValueOptions,
+} from "../../type/create_type.ts";
 import { Type } from "../../schemas/type.ts";
 import { InvalidHeaderError } from "../container/errors.ts";
 
@@ -14,13 +18,17 @@ import { InvalidHeaderError } from "../container/errors.ts";
  * header parser.
  *
  * @param schema The header's parsed schema.
+ * @param options How values look in JavaScript.
  * @returns The writer type.
  * @throws InvalidHeaderError when the schema cannot be turned into a type,
  * with the original error as its `cause`.
  */
-export function createWriterType(schema: unknown): Type {
+export function createWriterType(
+  schema: unknown,
+  options?: ValueOptions,
+): Type {
   try {
-    return createType(schema as SchemaLike);
+    return createType(schema as SchemaLike, options);
   } catch (cause) {
     throw new InvalidHeaderError(
       `Invalid AVRO file header: invalid avro.schema: ${
@@ -36,9 +44,13 @@ export function createWriterType(schema: unknown): Type {
  * name, schema JSON string, or schema object.
  *
  * @param schema The `readerSchema` option.
+ * @param options How values look in JavaScript, unless it is a `Type`.
  * @returns The reader type.
  */
-export function createReaderType(schema: unknown): Type {
+export function createReaderType(
+  schema: unknown,
+  options?: ValueOptions,
+): Type {
   if (schema instanceof Type) {
     return schema;
   }
@@ -47,10 +59,10 @@ export function createReaderType(schema: unknown): Type {
     const trimmed = schema.trim();
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
       const parsed = JSON.parse(trimmed);
-      return createType(parsed);
+      return createType(parsed, options);
     }
-    return createType(schema);
+    return createType(schema, options);
   }
 
-  return createType(schema as SchemaLike);
+  return createType(schema as SchemaLike, options);
 }

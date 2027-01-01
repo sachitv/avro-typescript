@@ -20,7 +20,11 @@ import {
 } from "../schemas/complex/record_type.ts";
 import { resolveNames } from "../schemas/complex/resolve_names.ts";
 import { StringType } from "../schemas/primitive/string_type.ts";
-import { UnionType } from "../schemas/complex/union_type.ts";
+import {
+  checkUnionWrapping,
+  UnionType,
+  type UnionWrapping,
+} from "../schemas/complex/union_type.ts";
 import { NullType } from "../schemas/primitive/null_type.ts";
 import { Type } from "../schemas/type.ts";
 import { safeStringify } from "../schemas/json.ts";
@@ -96,6 +100,7 @@ interface CreateTypeContext {
   namespace?: string;
   registry: Map<string, Type>;
   validate: boolean;
+  wrapUnions?: UnionWrapping;
   writerStrategy?: RecordWriterStrategy;
   /** The types that {@link declareNamedTypes} made, by their definition. */
   declared: Map<unknown, Type>;
@@ -103,10 +108,26 @@ interface CreateTypeContext {
   replaced: Map<string, Type | undefined>;
 }
 
+/** Options for how values look in JavaScript. The encoded data is the same. */
+export interface ValueOptions {
+  /**
+   * Whether the values of unions are wrapped in an object that names their type.
+   *
+   * With `"always"`, the default, a value of `["null", "string"]` is null or an
+   * object like `{ string: "abc" }`. With `"auto"` it is null or `"abc"`, but
+   * unions that would be ambiguous that way keep the wrapper, such as
+   * `["int", "double"]`. With `"never"`, such a union is an error. For
+   * a union inside a record, it is thrown when the type is first used.
+   *
+   * It has no effect on a schema that is already a `Type`.
+   */
+  wrapUnions?: UnionWrapping;
+}
+
 /**
  * Options for creating an Avro type from a schema.
  */
-export interface CreateTypeOptions {
+export interface CreateTypeOptions extends ValueOptions {
   /**
    * Default namespace to use for named types.
    *
@@ -163,6 +184,17 @@ function createPrimitiveType(name: PrimitiveTypeName, validate: boolean): Type {
 }
 
 /**
+ * Picks the options for how values look. They are checked here, and not only
+ * where a schema has a type that they are for, so that a typo is always noticed.
+ * @throws TypeError when an option has a value that does not exist.
+ */
+export function getValueOptions(options: ValueOptions = {}): ValueOptions {
+  const { wrapUnions = "always" } = options;
+  checkUnionWrapping(wrapUnions);
+  return { wrapUnions };
+}
+
+/**
  * Constructs an Avro {@link Type} from a schema definition.
  */
 export function createType(
@@ -174,6 +206,7 @@ export function createType(
     namespace: options.namespace,
     registry,
     validate: options.validate ?? true,
+    ...getValueOptions(options),
     writerStrategy: options.writerStrategy,
     declared: new Map(),
     replaced: new Map(),
@@ -662,7 +695,11 @@ function createUnionType(
     throw new Error("Union schema requires at least one branch type.");
   }
   const types = schemas.map((branch) => constructType(branch, context));
-  return new UnionType({ types, validate: context.validate });
+  return new UnionType({
+    types,
+    validate: context.validate,
+    wrapUnions: context.wrapUnions,
+  });
 }
 
 function isPrimitiveTypeName(value: unknown): value is PrimitiveTypeName {

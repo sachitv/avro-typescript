@@ -124,6 +124,8 @@ is consumed throughout the reader and writer layers.
 
 - **Options** (`CreateTypeOptions`):
   - `namespace`: override or set the namespace used when resolving named types.
+  - `wrapUnions`: whether values of unions are wrapped in the name of their type
+    (see [Unions without wrappers](#unions-without-wrappers)).
   - `registry`: reuse a shared `Map<string, Type>` to keep named type instances
     in sync (useful for recursive schema graphs or schema evolution).
 
@@ -144,6 +146,47 @@ const type = createType(schema, { namespace: "example" });
 
 The returned `Type` can be passed directly to serializers, parsers, or reused in
 custom tooling that needs schema-aware decoding/encoding.
+
+### Unions without wrappers
+
+By default, a value of a union is wrapped in an object that names its type, so a
+nullable string is `null` or `{ string: "abc" }`. With `wrapUnions: "auto"`, it
+is `null` or `"abc"`:
+
+```typescript
+const type = createType(["null", "string"], { wrapUnions: "auto" });
+type.toSyncBuffer("abc");
+```
+
+This only works if JavaScript can tell the types of a union apart by their
+values. In `["int", "double"]` both are numbers, so such a union keeps the
+wrappers. These types look the same as each other:
+
+- `int`, `float`, `double`, `date`, `time-millis` and `local-timestamp-millis`
+- `long`, `decimal`, and the timestamps and times in micros or nanos
+- `string`, enums and `uuid`
+- `bytes` and `fixed`
+- records and `duration`
+
+A type of your own, such as a subclass, could look like any other, so a union
+only leaves out the wrappers for it if the other type is `null`.
+
+Without wrappers, a wrapped value such as `{ string: "abc" }` is not valid, as
+it could also be a record. Only the defaults in a schema can still be wrapped.
+
+`wrapUnions: "never"` throws for such a union instead. The encoded data is the
+same in all cases. `AvroReader`, `AvroWriter` and their synchronous versions
+accept the option as well. A reader applies it to the schema of the file and to
+`readerSchema`, unless that is a `Type` already.
+
+With `"auto"`, a change of the schema can change what your code gets. When an
+enum is added to `["null", "string"]`, for example, the union needs wrappers,
+and `"abc"` becomes `{ string: "abc" }`. Use `"never"` to get an error in that
+case: from `createType`, or for a union inside a record when the type is first
+used, like other mistakes in the fields of a record. When you read files that
+others write, give a `readerSchema` and use `"auto"`, so that the values follow
+your schema and not that of each file. With `"never"`, a union in the file's own
+schema that needs wrappers is an error, even with a `readerSchema`.
 
 ### Missing record fields are written with their default
 

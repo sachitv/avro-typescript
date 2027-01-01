@@ -1,5 +1,6 @@
 import type { Resolver } from "../schemas/resolver.ts";
 import type { Type } from "../schemas/type.ts";
+import { getValueOptions, type ValueOptions } from "../type/create_type.ts";
 import { MAGIC_BYTES } from "./avro_constants.ts";
 import type { AvroHeader, ParsedAvroHeader } from "./avro_file_parser.ts";
 import type {
@@ -37,7 +38,8 @@ import type { ISyncLockableChunkSource } from "./streams/streams_sync.ts";
 /**
  * Options for configuring the synchronous Avro file parser.
  */
-export interface SyncAvroFileParserOptions extends ContainerLimits {
+export interface SyncAvroFileParserOptions
+  extends ContainerLimits, ValueOptions {
   /** Optional reader schema used when resolving writer data to a different schema. */
   readerSchema?: unknown;
   /**
@@ -64,6 +66,7 @@ export class SyncAvroFileParser {
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
+  #valueOptions: ValueOptions;
   #resolver: Resolver | undefined;
   #decoders: SyncDecoderRegistry;
   #builtInDecoders: SyncDecoderRegistry;
@@ -75,6 +78,7 @@ export class SyncAvroFileParser {
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
    * @throws RangeError when a limit is not a positive safe integer.
+   * @throws TypeError when an option has a value that does not exist.
    * @throws Error when the chunk source is locked by another parser; see
    * {@link SyncAvroFileParser.releaseLock}.
    */
@@ -91,6 +95,7 @@ export class SyncAvroFileParser {
       ? undefined
       : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
+    this.#valueOptions = getValueOptions(options);
 
     this.#builtInDecoders = {
       "null": new NullDecoderSync(),
@@ -254,7 +259,7 @@ export class SyncAvroFileParser {
       parsed = headerParser.parse(reader.peek(reader.length));
     }
 
-    const schemaType = createWriterType(parsed.schema);
+    const schemaType = createWriterType(parsed.schema, this.#valueOptions);
     // Throws for a codec without a decoder, before any block is read.
     const decoder = selectDecoder(
       parsed.codec,
@@ -308,7 +313,7 @@ export class SyncAvroFileParser {
       return this.#resolver;
     }
 
-    const readerType = createReaderType(this.#readerSchema);
+    const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
     this.#resolver = readerType.createResolver(writerType);
     return this.#resolver;
   }
