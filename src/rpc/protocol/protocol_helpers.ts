@@ -158,8 +158,7 @@ export function toArrayBuffer(data: ArrayBuffer | Uint8Array): ArrayBuffer {
   if (data instanceof ArrayBuffer) {
     return data;
   }
-  return data.buffer.slice(
-    data.byteOffset,
-    data.byteOffset + data.byteLength,
-  ) as ArrayBuffer;
+  // Not with slice: that of Node's Buffer does not copy, and that of the buffer
+  // stays shared if it is a SharedArrayBuffer.
+  return new Uint8Array(data).buffer;
 }

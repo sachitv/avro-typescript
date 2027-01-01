@@ -20,15 +20,18 @@ const INT = createType("int");
 const ERRORS = createType(["string"]);
 const HASH = new Uint8Array(16).fill(3);
 
-/** The same bytes in the three forms that decoders take. */
+/** The same bytes in all forms that decoders take. */
 function forms(bytes: Uint8Array): (ArrayBuffer | Uint8Array)[] {
   const larger = new Uint8Array(bytes.length + 6).fill(9);
   larger.set(bytes, 2);
+  const shared = new Uint8Array(new SharedArrayBuffer(larger.length));
+  shared.set(larger);
   return [
     bytes,
     bytes.slice().buffer,
     // Only a part of its buffer.
     larger.subarray(2, 2 + bytes.length),
+    shared.subarray(2, 2 + bytes.length),
   ];
 }
 
