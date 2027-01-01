@@ -1,6 +1,8 @@
 /**
  * The power of two that scales the fraction of a double, by its exponent bits.
  * Only ever read. Looking one up is faster than working it out per value.
+ *
+ * Exponent bits of 0 mean a subnormal number, which has the scale of 1.
  */
 const FRACTION_SCALES: Readonly<Float64Array> = Float64Array.from(
   { length: 2047 },
