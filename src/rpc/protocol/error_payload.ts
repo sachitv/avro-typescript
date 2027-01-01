@@ -7,25 +7,52 @@ import { RpcError } from "../definitions/rpc_error.ts";
  * @param err What the handler threw: an `RpcError`, a wrapped value such as
  * `{ "org.example.NotFound": {} }`, or anything else.
  * @param errorType The union of the message's errors. Its first type is string.
- * @returns The value as it is if the message declares such an error, or else a
- * string that describes it.
+ * @returns The value, or undefined if the message does not declare such an error.
  */
-export function errorToPayload(err: unknown, errorType: UnionType): unknown {
+export function toDeclaredError(err: unknown, errorType: UnionType): unknown {
   try {
     const value = err instanceof RpcError ? wrap(err) : err;
-    return errorType.isValid(value) ? value : { string: describe(err) };
+    return errorType.isValid(value) ? value : undefined;
   } catch {
     // A handler can throw anything, also an object that throws when it is read.
-    return { string: "unknown error" };
+    return undefined;
   }
 }
 
-function describe(err: unknown): string {
-  if (typeof err === "string") {
-    return err;
+/**
+ * Describes anything that was thrown.
+ * @param err What was thrown.
+ * @returns The message of an error, or the value as text.
+ */
+export function describeError(err: unknown): string {
+  try {
+    if (typeof err === "string") {
+      return err;
+    }
+    // An error can also come from another realm, such as a worker or a context of
+    // `node:vm`. The message is a string, unless somebody has changed it.
+    const isError = err instanceof Error ||
+      Object.prototype.toString.call(err) === "[object Error]";
+    return isError ? String((err as Error).message) : safeStringify(err).trim();
+  } catch {
+    return "unknown error";
   }
-  // The message is a string, unless somebody has changed it.
-  return err instanceof Error ? String(err.message) : safeStringify(err).trim();
+}
+
+/**
+ * Makes an error of anything that was thrown.
+ * @param err What was thrown.
+ * @returns The same if it is an error, or one that has it as its cause.
+ */
+export function toError(err: unknown): Error {
+  try {
+    if (err instanceof Error) {
+      return err;
+    }
+  } catch {
+    // A proxy can throw here.
+  }
+  return new Error(describeError(err), { cause: err });
 }
 
 /** The opposite of {@link payloadToError}. */

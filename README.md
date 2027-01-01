@@ -1166,12 +1166,35 @@ catalog.on("lookup", async (req: any) => {
 #### Errors
 
 A handler throws an `RpcError` to fail with an error that the message declares.
-It takes the full name of the error's type, and its value. Everything else that
-a handler throws is sent as a string, which every message can fail with: the
-message of an `Error`, or the value as text. Do not throw errors whose message
-the client must not see.
+It takes the full name of the error's type, and its value. Every message can
+also fail with a string: `throw new RpcError("string", "sold out")`.
 
-On the client, `emit` throws an `RpcError` for each of them:
+A value in a wrapper does the same: `{ "org.example.NotFound": { sku } }`, or
+`{ string: "sold out" }`. The client always gets these errors, if it waits for a
+response.
+
+Of anything else that a handler throws, the client only learns that there was an
+`internal error`, as the message can contain something that the client must not
+see. The `error` event of the listener, or `onError` of `createFetchHandler`,
+has the original. For a request or a response that does not fit its schema, a
+message that the server does not have, or a call that takes too long, the client
+gets a fixed text that says so, without the details.
+
+To get the details on the client while you work on a server, set `environment`:
+
+```typescript ignore
+const handler = createFetchHandler(catalog, {
+  environment: Deno.env.get("NODE_ENV") === "development"
+    ? "development"
+    : "production", // The default
+  onError: (error) => console.error("RPC error", error),
+});
+```
+
+`createListener` has the same option. The library never reads the environment
+variables itself.
+
+On the client, `emit` throws an `RpcError` for each of these errors:
 
 ```typescript ignore
 try {
@@ -1186,9 +1209,6 @@ try {
   }
 }
 ```
-
-A response that does not fit its schema also gives the client an error. The
-details are only in the `error` event of the listener.
 
 #### Serving over HTTP
 

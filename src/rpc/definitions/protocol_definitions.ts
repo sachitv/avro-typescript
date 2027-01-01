@@ -77,6 +77,20 @@ export interface MessageTransportOptions {
    */
   requestDecoder?: CallRequestEnvelopeDecoder;
   /**
+   * Whether a listener tells clients why a request failed. Defaults to
+   * "production".
+   *
+   * In "development" they get the message of what a handler threw, or of why a
+   * request or response does not fit its schema. That can contain anything, such
+   * as the address of a database. In "production" they get a fixed text, such as
+   * "internal error" or "invalid request for message: get". The `error` event of
+   * the listener has the original in both.
+   *
+   * It does not matter for an `RpcError` with an error that the message declares,
+   * or with a string: clients always get those.
+   */
+  environment?: "development" | "production";
+  /**
    * Whether a listener sends its protocol to a client whose protocol it does not
    * know. Clients can then read it, for example with `discoverProtocol`, and
    * some other implementations do not work without it. Defaults to true.
@@ -170,8 +184,9 @@ export interface MessageListener {
 /**
  * Function type for handling incoming messages.
  *
- * It returns the response. To fail with an error that the message declares, it
- * throws an `RpcError`. Anything else that it throws is sent as a string.
+ * It returns the response. To fail with an error that the message declares, or
+ * with a string for the client, it throws an `RpcError`. The client does not get
+ * the details of anything else, unless the `environment` is "development".
  */
 export type MessageHandler = (
   request: unknown,

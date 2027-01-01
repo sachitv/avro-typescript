@@ -25,7 +25,7 @@ async function createServer(options?: FetchHandlerOptions) {
   server.on("get", (request) => {
     const { id } = request as { id: number };
     if (id < 0) {
-      throw new Error("negative");
+      throw new RpcError("string", "negative");
     }
     return { id, name: "Cup" };
   });

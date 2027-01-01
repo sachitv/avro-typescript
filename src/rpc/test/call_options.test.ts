@@ -440,7 +440,7 @@ describe("metadata", () => {
   it("also comes with an error", async () => {
     const { call } = connect((_request, _listener, context) => {
       context.responseMetadata.set("cost", bytes(2));
-      throw new Error("boom");
+      throw new RpcError("string", "boom");
     });
     let cost: Uint8Array | undefined;
     await assertRejects(
