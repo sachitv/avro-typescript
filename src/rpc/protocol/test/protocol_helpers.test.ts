@@ -101,11 +101,11 @@ describe("protocol helpers", () => {
       log: { request: [], response: "null", "one-way": true },
     };
     assertEquals(
-      stringifyProtocol(Protocol.create({ protocol: "P", messages })),
+      stringifyProtocol(Protocol.create({ protocol: "P", messages }), []),
       JSON.stringify({ protocol: "P", messages }),
     );
     assertEquals(
-      stringifyProtocol(Protocol.create({ protocol: "P" })),
+      stringifyProtocol(Protocol.create({ protocol: "P" }), []),
       '{"protocol":"P","messages":{}}',
     );
   });

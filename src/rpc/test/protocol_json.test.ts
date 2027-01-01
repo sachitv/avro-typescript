@@ -53,21 +53,13 @@ describe("the text of a protocol", () => {
     assertEquals(roundTrip(definition), definition);
   });
 
-  it("defines types of messages before the messages", () => {
-    const json = roundTrip({
-      protocol: "P",
-      namespace: "geo",
-      messages: {
-        get: { request: [], response: POINT },
-        set: { request: [{ name: "to", type: "Point" }], response: "null" },
-      },
-    });
-    assertEquals(json.types, [POINT]);
-    assertEquals(json.messages.get.response, "geo.Point");
-    assertEquals(
-      json.messages.set.request as unknown,
-      [{ name: "to", type: "geo.Point" }],
-    );
+  it("defines the types of a message in it", () => {
+    const messages = {
+      get: { request: [], response: POINT },
+      set: { request: [{ name: "to", type: "geo.Point" }], response: "null" },
+    };
+    const definition = { protocol: "geo.P", messages };
+    assertEquals(roundTrip(definition), definition);
   });
 
   it("can have a type that is called like a message", () => {
@@ -81,33 +73,89 @@ describe("the text of a protocol", () => {
     assertEquals(roundTrip(definition), definition);
   });
 
-  it("writes recursive types and logical types of named ones", () => {
-    roundTrip({
-      protocol: "a.P",
-      types: [
-        {
-          name: "Tree",
-          type: "record",
-          fields: [{
-            name: "children",
-            type: { type: "array", items: "Tree" },
-          }],
-        },
-      ],
-      messages: {
-        sum: {
-          request: [{ name: "tree", type: "Tree" }],
-          response: {
-            type: "fixed",
-            name: "Money",
-            size: 8,
-            logicalType: "decimal",
-            precision: 10,
-          },
-        },
-        half: { request: [{ name: "of", type: "Money" }], response: "Tree" },
-      },
+  it("can define a type in a request, and use it in the response", () => {
+    const money = {
+      name: "a.Money",
+      type: "fixed",
+      size: 8,
+      logicalType: "decimal",
+      precision: 10,
+    };
+    for (const type of [money, { ...POINT, name: "a.Point" }]) {
+      const pay = {
+        request: [{ name: "x", type }],
+        response: type.name,
+        errors: [type.name],
+      };
+      const use = {
+        request: [{ name: "x", type: type.name }],
+        response: "null",
+      };
+      const definition = { protocol: "a.P", messages: { pay, use } };
+      assertEquals(roundTrip(definition), definition);
+    }
+  });
+
+  it("defines a logical type where it is used first, or in the types", () => {
+    const money = {
+      name: "a.Money",
+      type: "fixed",
+      size: 8,
+      logicalType: "decimal",
+      precision: 10,
+    };
+    const pay = (type: unknown) => ({
+      request: [{ name: "x", type }],
+      response: "null",
     });
+    const definition = { protocol: "a.P", types: [money] };
+    assertEquals(roundTrip({ ...definition, messages: {} }), {
+      ...definition,
+      messages: {},
+    });
+    assertEquals(
+      roundTrip({
+        ...definition,
+        messages: { one: pay("a.Money"), two: pay("a.Money") } as never,
+      }),
+      {
+        protocol: "a.P",
+        messages: { one: pay(money), two: pay("a.Money") } as never,
+      },
+    );
+  });
+
+  it("refers to a recursive type inside it", () => {
+    const tree = {
+      name: "a.Tree",
+      type: "record",
+      fields: [{ name: "children", type: { type: "array", items: "a.Tree" } }],
+    };
+    const definition = {
+      protocol: "a.P",
+      types: [tree],
+      messages: { copy: { request: [], response: "a.Tree" } },
+    };
+    assertEquals(roundTrip(definition), definition);
+  });
+
+  it("has the hash that older versions gave, if it was valid", () => {
+    const messages = {
+      move: { request: [{ name: "to", type: POINT }], response: "null" },
+      pay: {
+        request: [],
+        response: {
+          name: "geo.Money",
+          type: "fixed",
+          size: 8,
+          logicalType: "decimal",
+          precision: 10,
+        },
+      },
+    };
+    const types = [{ name: "geo.Color", type: "enum", symbols: ["RED"] }];
+    const protocol = Protocol.create({ protocol: "geo.P", types, messages });
+    assertEquals(protocol.hashKey, "a9b489d9f5154b9ca73a47597f988c34");
   });
 
   it("keeps defaults, aliases and the order of parameters", () => {
@@ -147,19 +195,50 @@ describe("the namespace of a protocol", () => {
     const point = { ...POINT, name: "Point", namespace: "" };
     const { types } = roundTrip({ protocol: "geo.P", types: [point] });
     assertEquals(types, [point]);
+    for (
+      const m of [
+        { request: [], response: point },
+        { request: [{ name: "a", type: point }], response: "null" },
+      ]
+    ) {
+      const definition = { protocol: "geo.P", messages: { m } };
+      assertEquals(roundTrip(definition), definition);
+      const protocol = Protocol.create(definition);
+      assertEquals(protocol.getMessageDefinition("m"), m);
+    }
     // Nothing can refer to such a type from inside a namespace.
+    const m = { request: [], response: point };
+    const n = { request: [], response: createType(point) };
     assertThrows(
-      () =>
-        Protocol.create({
-          protocol: "geo.P",
-          messages: {
-            m: { request: [], response: point },
-            n: { request: [], response: createType(point) },
-          },
-        }),
+      () => Protocol.create({ protocol: "geo.P", messages: { m, n } }),
       Error,
       "no portable syntax",
     );
+  });
+});
+
+describe("a protocol that is refused", () => {
+  it("leaves none of its types in the registry", () => {
+    const own = createType({ name: "geo.Own", type: "record", fields: [] });
+    const registry = new Map([["geo.Own", own]]);
+    const ok = {
+      request: [{ name: "at", type: POINT }],
+      response: "geo.Point",
+    };
+    for (
+      const bad of [
+        { request: [], response: "Unknown" },
+        // Only noticed when the fields are made, after all messages.
+        { request: [], response: { ...FAILURE, fields: [{ name: "a" }] } },
+      ]
+    ) {
+      assertThrows(() =>
+        Protocol.create({ protocol: "P", messages: { ok, bad } }, { registry })
+      );
+      assertEquals([...registry], [["geo.Own", own]]);
+    }
+    Protocol.create({ protocol: "P", messages: { ok } }, { registry });
+    assertEquals([...registry.keys()], ["geo.Own", "geo.Point"]);
   });
 });
 

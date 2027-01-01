@@ -37,6 +37,8 @@ export class Protocol implements ProtocolLike {
   #namespace?: string;
   #messages: Map<string, Message>;
   #types: Map<string, Type>;
+  /** The types that are defined outside the messages. */
+  #declared: readonly Type[];
   #parent?: Protocol;
   #handlers = new Map<string, MessageHandler>();
 
@@ -51,16 +53,17 @@ export class Protocol implements ProtocolLike {
     namespace: string | undefined,
     messages: Map<string, Message>,
     types: Map<string, Type>,
+    declared: readonly Type[],
     parent?: Protocol,
   ) {
     this.#name = name;
     this.#namespace = namespace;
     this.#messages = messages;
     this.#types = types;
+    this.#declared = declared;
     this.#parent = parent;
 
-    const canonical = stringifyProtocol(this);
-    this.#hashBytes = md5FromString(canonical);
+    this.#hashBytes = md5FromString(this.toString());
     this.#hashKey = bytesToHex(this.#hashBytes);
   }
 
@@ -86,28 +89,37 @@ export class Protocol implements ProtocolLike {
       registry,
     };
 
-    if (attrs.types) {
-      for (const schema of attrs.types) {
+    const before = [...registry];
+    try {
+      for (const schema of attrs.types ?? []) {
         createType(schema, createOpts);
       }
-    }
-
-    const messages = new Map<string, Message>();
-    if (attrs.messages) {
-      for (const [messageName, definition] of Object.entries(attrs.messages)) {
+      const declared = [...registry.values()];
+      const messages = new Map<string, Message>();
+      for (
+        const [messageName, definition] of Object.entries(attrs.messages ?? {})
+      ) {
         messages.set(
           messageName,
           new Message(messageName, definition, createOpts),
         );
       }
+      return new Protocol(
+        name,
+        namespace || undefined,
+        messages,
+        registry,
+        declared,
+      );
+    } catch (error) {
+      // Leaves a shared registry as it was, so that a corrected protocol can
+      // define the same names.
+      registry.clear();
+      for (const [typeName, type] of before) {
+        registry.set(typeName, type);
+      }
+      throw error;
     }
-
-    return new Protocol(
-      name,
-      namespace || undefined,
-      messages,
-      registry,
-    );
   }
 
   /**
@@ -120,6 +132,7 @@ export class Protocol implements ProtocolLike {
       this.#namespace,
       this.#messages,
       this.#types,
+      this.#declared,
       this,
     );
   }
@@ -135,7 +148,7 @@ export class Protocol implements ProtocolLike {
    * Returns the string representation of the protocol (JSON).
    */
   toString(): string {
-    return stringifyProtocol(this);
+    return stringifyProtocol(this, this.#declared);
   }
 
   /**

@@ -102,8 +102,11 @@ export function getWrappedBranchName(value: unknown): string | undefined {
   return name === "null" ? undefined : name;
 }
 
-/** Returns the type that has a name, which can be inside a logical type. */
-function getNamedType(type: Type): NamedType | undefined {
+/**
+ * Returns the type that has a name, which can be inside a logical type.
+ * @internal
+ */
+export function getNamedType(type: Type): NamedType | undefined {
   const underlying = type instanceof LogicalType
     ? type.getUnderlyingType()
     : type;

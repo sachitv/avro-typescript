@@ -181,14 +181,6 @@ describe("the request of a message", () => {
     );
   });
 
-  it("does not register the types in it before its first use", () => {
-    // So a message whose response is invalid leaves none of them behind.
-    const registry = new Map<string, Type>();
-    const type = { type: "enum", name: "Color", symbols: ["RED"] };
-    createMessage([{ name: "color", type }], registry);
-    assertEquals([...registry.keys()], []);
-  });
-
   it("must be an array", () => {
     assertThrows(
       () => createMessage(undefined),
@@ -198,27 +190,24 @@ describe("the request of a message", () => {
   });
 
   it("refuses a parameter without a type", () => {
-    const { requestType } = createMessage([{ name: "to" }]);
     assertThrows(
-      () => requestType.getFields(),
+      () => createMessage([{ name: "to" }]),
       Error,
       "A parameter of message send has no type: ",
     );
   });
 
   it("refuses a parameter that is null", () => {
-    const { requestType } = createMessage([null]);
     assertThrows(
-      () => requestType.getFields(),
+      () => createMessage([null]),
       Error,
       "A parameter of message send has no type: null",
     );
   });
 
   it("refuses a parameter without a name", () => {
-    const { requestType } = createMessage([{ type: "int" }]);
     assertThrows(
-      () => requestType.getFields(),
+      () => createMessage([{ type: "int" }]),
       Error,
       "Invalid record field name: undefined",
     );

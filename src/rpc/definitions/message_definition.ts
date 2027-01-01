@@ -72,7 +72,9 @@ export class Message {
    * definitions of all types that it uses.
    */
   toJSON(): Record<string, unknown> {
-    return this.messageJSON(new SchemaJSONScope());
+    const scope = new SchemaJSONScope();
+    scope.namespace = this.requestType.getNamespace();
+    return this.messageJSON(scope);
   }
 
   /**
@@ -121,10 +123,10 @@ function createRequestType(
   };
   return new RecordType({
     ...names,
-    fields: () =>
-      parameters.map((parameter) =>
-        createParameter(name, parameter, parameterOpts)
-      ),
+    // Made right away, as the response can use types that are defined here.
+    fields: parameters.map((parameter) =>
+      createParameter(name, parameter, parameterOpts)
+    ),
     validate: opts.validate,
     writerStrategy: opts.writerStrategy,
   });
