@@ -1262,6 +1262,43 @@ overrides (defaulting to `POST` with `content-type: avro/binary`). The WebSocket
 variant supports additional subprotocols, binary modes, connection timeouts, and
 custom `socketFactory` implementations for tests.
 
+#### When client and server have different protocols
+
+Client and server do not have to be updated at the same time. They find out in
+the handshake that their protocols differ, send each other the text, and resolve
+requests and responses like the schemas of a file. This happens on its own:
+
+- The first request to a server that does not know the client's protocol is sent
+  twice, the second time with the protocol. The server only handles that one.
+  Transport factories are called for each of them.
+- Only messages that are used have to be compatible. Calling one that the server
+  does not have fails, and the others keep working.
+- A `Protocol` remembers the protocols of its servers. Of its clients it
+  remembers the last 100, or fewer if their texts are longer than 4 MiB
+  together. The others have to send theirs again.
+- A call with a one-way message also waits for the server's response, because
+  only that tells whether the server has accepted it.
+
+`discoverProtocol` reads the protocol of a server without having one:
+
+```typescript ignore
+import {
+  createFetchTransport,
+  discoverProtocol,
+} from "jsr:@sachitv/avro-typescript";
+
+const protocol = await discoverProtocol(
+  createFetchTransport("https://example.com/rpc"),
+);
+console.log(protocol.getMessageNames());
+```
+
+Listeners send their protocol to clients that they do not know. With
+`exposeProtocol: false` they only do so after the client has sent its own, which
+stops `discoverProtocol`, and clients that need it in the first response, such
+as Apache's for Python. It does not keep the protocol secret, as anyone can send
+a protocol.
+
 #### Observing emitter/listener events
 
 Both emitters and listeners extend `EventTarget` and fire specific lifecycle

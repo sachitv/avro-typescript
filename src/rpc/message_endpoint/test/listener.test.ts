@@ -1,3 +1,4 @@
+import { md5FromString } from "../../../internal/crypto/md5.ts";
 import { assertEquals, assertRejects } from "@std/assert";
 import { beforeEach, describe, it } from "@std/testing/bdd";
 import type { HandshakeRequestInit } from "../../protocol/wire_format/handshake.ts";
@@ -300,7 +301,10 @@ describe("StatelessListener", () => {
       },
     );
     assertEquals(response.handshake?.match, "NONE");
-    assertEquals(response.handshake?.serverProtocol, null);
+    assertEquals(response.handshake?.serverProtocol, protocol.toString());
+    assertEquals(response.handshake?.serverHash, protocol.getHashBytes());
+    // The client has to send the request again.
+    assertEquals(response.payload, undefined);
     const errorMeta = response.handshake?.meta?.get("error");
     assertEquals(
       textDecoder.decode(errorMeta ?? new Uint8Array()),
@@ -309,14 +313,14 @@ describe("StatelessListener", () => {
     listener.destroy();
   });
 
-  it("bubbles validation errors when the client protocol is missing messages", async () => {
+  it("accepts a client protocol without some messages, until they are used", async () => {
     const mockDuplex = new MockDuplex();
     const incompleteProtocol = Protocol.create({
       protocol: "TestProtocol",
       messages: {},
     });
     const handshakeRequest: HandshakeRequestInit = {
-      clientHash: createHash(2),
+      clientHash: incompleteProtocol.getHashBytes(),
       clientProtocol: incompleteProtocol.toString(),
       serverHash: protocol.getHashBytes(),
     };
@@ -340,21 +344,24 @@ describe("StatelessListener", () => {
         expectHandshake: true,
       },
     );
-    assertEquals(response.handshake?.match, "NONE");
-    const errorMeta = response.handshake?.meta?.get("error");
-    assertEquals(
-      textDecoder.decode(errorMeta ?? new Uint8Array()),
-      "Error: missing client message: testMessage",
-    );
+    assertEquals(response.handshake?.match, "BOTH");
+    assertEquals(response.isError, true);
+    assertEquals(response.payload, {
+      string: "missing client message: testMessage",
+    });
     listener.destroy();
   });
 
   it("ensures resolvers when the client provides its protocol", async () => {
     const mockDuplex = new MockDuplex();
-    const clientHash = createHash(3);
+    const clientProtocol = Protocol.create({
+      ...JSON.parse(protocol.toString()),
+      protocol: "Client",
+    });
+    const clientHash = clientProtocol.getHashBytes();
     const handshakeRequest: HandshakeRequestInit = {
       clientHash,
-      clientProtocol: protocol.toString(),
+      clientProtocol: clientProtocol.toString(),
       serverHash: protocol.getHashBytes(),
     };
     const framedRequest = await frameTestRequest(handshakeRequest);
@@ -514,7 +521,7 @@ describe("StatelessListener", () => {
   it("handles invalid client protocol JSON", async () => {
     const mockDuplex = new MockDuplex();
     const handshakeRequest: HandshakeRequestInit = {
-      clientHash: createHash(5),
+      clientHash: md5FromString("{invalid json"),
       clientProtocol: "{invalid json",
       serverHash: protocol.getHashBytes(),
     };
@@ -550,7 +557,7 @@ describe("StatelessListener", () => {
   it("does not expose protocol on validation failure even when discovery is enabled", async () => {
     const mockDuplex = new MockDuplex();
     const handshakeRequest: HandshakeRequestInit = {
-      clientHash: createHash(14),
+      clientHash: md5FromString("{broken json"),
       clientProtocol: "{broken json",
       serverHash: protocol.getHashBytes(),
     };
@@ -579,7 +586,7 @@ describe("StatelessListener", () => {
     listener.destroy();
   });
 
-  it("does not expose protocol by default on unknown hash", async () => {
+  it("does not expose protocol on unknown hash when exposeProtocol is false", async () => {
     const mockDuplex = new MockDuplex();
     const handshakeRequest: HandshakeRequestInit = {
       clientHash: createHash(6),
@@ -592,7 +599,7 @@ describe("StatelessListener", () => {
     const listener = new StatelessListener(
       protocol,
       mockDuplex,
-      {},
+      { exposeProtocol: false },
       Protocol.create,
     );
 
@@ -783,58 +790,6 @@ describe("StatelessListener", () => {
     listener.destroy();
   });
 
-  it("handles invalid client protocol type", async () => {
-    const mockDuplex = new MockDuplex();
-    const handshakeRequest: HandshakeRequestInit = {
-      clientHash: createHash(10),
-      clientProtocol: null,
-      serverHash: protocol.getHashBytes(),
-    };
-    const framedRequest = await frameTestRequest(handshakeRequest);
-    mockDuplex.setResponse(framedRequest);
-
-    const listener = new StatelessListener(
-      protocol,
-      mockDuplex,
-      {
-        requestDecoder: () =>
-          Promise.resolve(
-            {
-              handshake: {
-                clientHash: createHash(10),
-                clientProtocol: 123 as unknown as string, // Invalid type
-                serverHash: protocol.getHashBytes(),
-                meta: null,
-              },
-              metadata: new Map(),
-              messageName: message.name,
-              bodyTap: new Uint8Array(0) as never,
-            } satisfies CallRequestEnvelope,
-          ),
-      },
-      Protocol.create,
-    );
-
-    await waitForListenerClose(listener);
-
-    const response = await decodeCallResponse(
-      chunkToBuffer(mockDuplex.sent[0]),
-      {
-        responseType: message.responseType,
-        errorType: message.errorType,
-        expectHandshake: true,
-      },
-    );
-    assertEquals(response.handshake?.match, "NONE");
-    const errorMeta = response.handshake?.meta?.get("error");
-    assertEquals(
-      textDecoder.decode(errorMeta ?? new Uint8Array()),
-      "Error: invalid client protocol: too large or not a string",
-    );
-
-    listener.destroy();
-  });
-
   it("handles client protocol too large", async () => {
     const mockDuplex = new MockDuplex();
     const largeProtocol = "x".repeat(1024 * 1024 + 1); // >1MB
@@ -867,7 +822,7 @@ describe("StatelessListener", () => {
     const errorMeta = response.handshake?.meta?.get("error");
     assertEquals(
       textDecoder.decode(errorMeta ?? new Uint8Array()),
-      "Error: invalid client protocol: too large or not a string",
+      "Error: The protocol is too long: 1048577 characters (max: 1048576).",
     );
 
     listener.destroy();
@@ -914,9 +869,10 @@ describe("StatelessListener", () => {
 
   it("handles protocol factory non-Error throw", async () => {
     const mockDuplex = new MockDuplex();
+    const text = '{"protocol":"Test","messages":{}}';
     const handshakeRequest: HandshakeRequestInit = {
-      clientHash: createHash(13),
-      clientProtocol: '{"protocol":"Test","messages":{}}', // Valid JSON
+      clientHash: md5FromString(text),
+      clientProtocol: text,
       serverHash: protocol.getHashBytes(),
     };
     const framedRequest = await frameTestRequest(handshakeRequest);
@@ -947,7 +903,7 @@ describe("StatelessListener", () => {
     const errorMeta = response.handshake?.meta?.get("error");
     assertEquals(
       textDecoder.decode(errorMeta ?? new Uint8Array()),
-      "Error: invalid client protocol JSON",
+      "protocol factory non-error failure",
     );
 
     listener.destroy();

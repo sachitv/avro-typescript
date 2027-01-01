@@ -5,7 +5,6 @@ import type {
   HandshakeResponseInit,
   HandshakeResponseMessage,
 } from "../../protocol/wire_format/handshake.ts";
-import type { ProtocolLike } from "../../definitions/protocol_definitions.ts";
 import { Protocol } from "../../protocol_core.ts";
 import { StatelessEmitter } from "../../message_endpoint/emitter.ts";
 import { MockDuplex, TestEmitter } from "./test_utils.ts";
@@ -243,56 +242,6 @@ describe("StatelessEmitter", () => {
     assertEquals(emitter.destroyed, true);
   });
 
-  it("should ensure resolvers when serverProtocol is provided", async () => {
-    let resolversEnsured = false;
-    const baseProtocol = Protocol.create({
-      protocol: "TestProtocol",
-      messages: {
-        testMessage: {
-          request: [{ name: "input", type: "string" }],
-          response: "string",
-        },
-      },
-    });
-    const testProtocol = Object.assign(baseProtocol, {
-      ensureEmitterResolvers(_hashKey: string, _remote: ProtocolLike): void {
-        resolversEnsured = true;
-        // Do not call base to avoid potential recursion
-      },
-    }) as ProtocolLike;
-    const mockDuplex = new MockDuplex();
-    const factory = () => Promise.resolve(mockDuplex);
-    const emitter = new StatelessEmitter(
-      testProtocol,
-      factory,
-      {},
-      Protocol.create,
-    );
-    const message = testProtocol.getMessages().get("testMessage")!;
-
-    const handshakeResponse: HandshakeResponseInit = {
-      match: "BOTH",
-      serverProtocol: testProtocol.toString(), // Provide serverProtocol
-      serverHash: null,
-      meta: null,
-    };
-    const responsePayload = await encodeCallResponse({
-      handshake: handshakeResponse,
-      metadata: new Map([["id", new Uint8Array([1, 0, 0, 0])]]),
-      isError: false,
-      payload: "response",
-      responseType: message.responseType,
-      errorType: message.errorType,
-    });
-    const framedResponse = frameMessage(responsePayload, { frameSize: 2048 });
-
-    mockDuplex.setResponse(framedResponse);
-
-    const result = await emitter.send(message, { input: "test" });
-    assertEquals(result, "response");
-    assertEquals(resolversEnsured, true);
-  });
-
   it("should reject on transport read error", async () => {
     const mockDuplex = new MockDuplex();
     mockDuplex.throwOnRead = true;
@@ -372,7 +321,7 @@ describe("StatelessEmitter", () => {
       );
     });
 
-    it("should return retry false for match NONE and clientProtocol not null", () => {
+    it("should throw for match NONE when clientProtocol was sent", () => {
       const emitter = new TestEmitter(protocol);
       const request: HandshakeRequestInit = {
         clientHash: protocol.getHashBytes(),
@@ -389,21 +338,19 @@ describe("StatelessEmitter", () => {
       emitter.addEventListener("handshake", () => {
         eventFired = true;
       });
-      const outcome = emitter.triggerFinalizeHandshake(request, response);
-      assertEquals(eventFired, true);
-      assertEquals(outcome.retry, false);
-      assertEquals(outcome.serverHash, protocol.getHashBytes());
-      assertEquals(
-        emitter.getServerHashKey(),
-        bytesToHex(protocol.getHashBytes()),
+      assertThrows(
+        () => emitter.triggerFinalizeHandshake(request, response),
+        Error,
+        "The server did not accept the client's protocol.",
       );
+      assertEquals(eventFired, true);
     });
 
     it("should throw an error for match NONE with error meta", () => {
       const emitter = new TestEmitter(protocol);
       const request: HandshakeRequestInit = {
         clientHash: protocol.getHashBytes(),
-        clientProtocol: null,
+        clientProtocol: protocol.toString(),
         serverHash: protocol.getHashBytes(),
       };
       const response: HandshakeResponseMessage = {
@@ -426,7 +373,7 @@ describe("StatelessEmitter", () => {
       assertEquals(eventFired, true);
     });
 
-    it("should update serverHash when provided", () => {
+    it("should only use a serverHash whose protocol is known", () => {
       const emitter = new TestEmitter(protocol);
       const newHash = new Uint8Array(16);
       newHash[0] = 1;
@@ -443,8 +390,38 @@ describe("StatelessEmitter", () => {
       };
       const outcome = emitter.triggerFinalizeHandshake(request, response);
       assertEquals(outcome.serverHash, newHash);
+      assertEquals(emitter.getServerHash(), protocol.getHashBytes());
+
+      protocol.ensureEmitterResolvers(bytesToHex(newHash), protocol);
+      emitter.triggerFinalizeHandshake(request, response);
       assertEquals(emitter.getServerHashKey(), bytesToHex(newHash));
       assertEquals(emitter.getServerHash(), newHash);
+    });
+
+    it("should use the hash of the request when calls overlap", () => {
+      const emitter = new TestEmitter(protocol);
+      const request: HandshakeRequestInit = {
+        clientHash: protocol.getHashBytes(),
+        clientProtocol: null,
+        serverHash: emitter.getServerHash(),
+      };
+      // Another call finds a new version of the server in the meantime.
+      const newHash = new Uint8Array(16).fill(2);
+      protocol.ensureEmitterResolvers(bytesToHex(newHash), protocol);
+      emitter.triggerFinalizeHandshake(request, {
+        match: "CLIENT",
+        serverHash: newHash,
+        serverProtocol: null,
+        meta: null,
+      });
+      assertEquals(emitter.getServerHash(), newHash);
+      const { serverHash } = emitter.triggerFinalizeHandshake(request, {
+        match: "BOTH",
+        serverHash: null,
+        serverProtocol: null,
+        meta: null,
+      });
+      assertEquals(serverHash, protocol.getHashBytes());
     });
   });
 });

@@ -192,7 +192,7 @@ describe("Protocol core", () => {
     assert(listener instanceof StatelessListener);
   });
 
-  it("builds emitter resolvers and rejects missing messages", () => {
+  it("builds emitter resolvers and rejects missing messages when used", () => {
     const local = Protocol.create(definition);
     const remote = Protocol.create(definition);
     local.ensureEmitterResolvers(remote.hashKey, remote);
@@ -202,9 +202,12 @@ describe("Protocol core", () => {
     assertEquals(resolver !== undefined, true);
     assertEquals(local.hasEmitterResolvers(remote.hashKey), true);
     const other = Protocol.create({ protocol: "Other" });
-    assertThrows(() => {
-      local.ensureEmitterResolvers(other.hashKey, other);
-    });
+    local.ensureEmitterResolvers(other.hashKey, other);
+    assertThrows(
+      () => local.getEmitterResolvers(other.hashKey, "add"),
+      Error,
+      "missing server message: add",
+    );
   });
 
   it("builds listener resolvers", () => {
@@ -218,13 +221,12 @@ describe("Protocol core", () => {
     assertEquals(server.hasListenerResolvers(client.hashKey), true);
   });
 
-  it("throws when client missing messages during listener resolver setup", () => {
+  it("throws when client missing messages when they are used", () => {
     const server = Protocol.create(definition);
     const client = Protocol.create(emptyDefinition);
+    server.ensureListenerResolvers(client.hashKey, client);
     assertThrows(
-      () => {
-        server.ensureListenerResolvers(client.hashKey, client);
-      },
+      () => server.getListenerResolvers(client.hashKey, "add"),
       Error,
       "missing client message: add",
     );
@@ -273,5 +275,25 @@ describe("Protocol core", () => {
   it("returns undefined for unknown handler", () => {
     const protocol = Protocol.create(definition);
     assertEquals(protocol.getHandler("unknown"), undefined);
+  });
+
+  it("forgets protocols of clients when they are too long together", () => {
+    const server = Protocol.create(emptyDefinition);
+    // Five protocols of a little less than a fourth of what it remembers.
+    const doc = "a".repeat(1024 * 1024 - 1000);
+    const client = Protocol.create({
+      protocol: "Long",
+      messages: { ping: { doc, request: [], response: "null" } },
+    });
+    const keys = ["a", "b", "c", "d", "e"];
+    for (const key of keys) {
+      server.ensureListenerResolvers(key, client);
+    }
+    assertEquals(keys.filter((key) => server.hasListenerResolvers(key)), [
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
   });
 });

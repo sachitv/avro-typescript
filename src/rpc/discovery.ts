@@ -1,9 +1,10 @@
-import {
-  decodeCallResponseEnvelope,
-  encodeCallRequest,
-} from "./protocol/wire_format/messages.ts";
+import { encodeCallRequest } from "./protocol/wire_format/messages.ts";
 import { frameMessage } from "./protocol/wire_format/framing.ts";
-import type { HandshakeRequestInit } from "./protocol/wire_format/handshake.ts";
+import {
+  type HandshakeRequestInit,
+  readHandshakeResponseFromTap,
+} from "./protocol/wire_format/handshake.ts";
+import { ReadableTap } from "../serialization/tap.ts";
 import { metadataWithId, toArrayBuffer } from "./protocol/protocol_helpers.ts";
 import { readSingleMessage } from "./message_endpoint/helpers.ts";
 import { toBinaryDuplex } from "./protocol/transports/transport_helpers.ts";
@@ -48,21 +49,18 @@ export async function discoverProtocol(
   await transport.writable.close();
 
   const payload = await readSingleMessage(transport.readable);
-  const envelope = await decodeCallResponseEnvelope(
-    toArrayBuffer(payload),
-    { expectHandshake: true },
+  // A server that does not know the client only responds with a handshake.
+  const { serverProtocol } = await readHandshakeResponseFromTap(
+    new ReadableTap(toArrayBuffer(payload)),
   );
 
-  if (envelope.handshake?.serverProtocol) {
+  if (serverProtocol) {
     // Security: validate JSON before parsing
-    if (
-      typeof envelope.handshake.serverProtocol !== "string" ||
-      envelope.handshake.serverProtocol.length > 1024 * 1024
-    ) { // 1MB limit
-      throw new Error("invalid server protocol: too large or not a string");
+    if (serverProtocol.length > 1024 * 1024) { // 1MB limit
+      throw new Error("invalid server protocol: too large");
     }
     try {
-      const protocolData = JSON.parse(envelope.handshake.serverProtocol);
+      const protocolData = JSON.parse(serverProtocol);
       return Protocol.create(protocolData);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "unknown error";

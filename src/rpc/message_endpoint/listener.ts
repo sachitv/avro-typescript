@@ -1,9 +1,11 @@
 import { encodeCallResponse } from "../protocol/wire_format/messages.ts";
 import { frameMessage } from "../protocol/wire_format/framing.ts";
-import type {
-  HandshakeRequestMessage,
-  HandshakeResponseInit,
+import {
+  encodeHandshakeResponse,
+  type HandshakeRequestMessage,
+  type HandshakeResponseInit,
 } from "../protocol/wire_format/handshake.ts";
+import { readPeerProtocol } from "../protocol/peer_protocols.ts";
 import {
   bytesEqual,
   bytesToHex,
@@ -72,7 +74,7 @@ export class StatelessListener extends MessageListener {
     this.#transport = transport;
     this.#protocolFactory = protocolFactory;
     this.#requestDecoder = opts.requestDecoder ?? decodeCallRequestEnvelope;
-    this.#exposeProtocol = opts.exposeProtocol ?? false;
+    this.#exposeProtocol = opts.exposeProtocol ?? true;
     // Security: limit request size to prevent DoS (default 10MB)
     this.#maxRequestSize = opts.maxRequestSize ?? 10 * 1024 * 1024;
     // Security: timeout to prevent hanging requests (default 30 seconds)
@@ -159,10 +161,26 @@ export class StatelessListener extends MessageListener {
     if (!envelope.handshake) {
       throw new Error("missing handshake request");
     }
-    const {
-      response: handshakeResponse,
-      requestResolverKey,
-    } = await this.#validateHandshake(envelope.handshake);
+    const handshake = this.#negotiate(envelope.handshake);
+    this.dispatchHandshake(envelope.handshake, handshake);
+    if (handshake.match === "NONE") {
+      // The client has to send the request again, so it must not be handled.
+      await this.#respond(await encodeHandshakeResponse(handshake), duplex);
+      return;
+    }
+    if (envelope.messageName === "") {
+      // A ping, which has an empty response. Its parameters are ignored.
+      const response = await encodeCallResponse({
+        handshake,
+        metadata: envelope.metadata,
+        isError: false,
+        payload: null,
+        responseType: createType("null"),
+        errorType: createType(["string"]),
+      });
+      await this.#respond(response, duplex);
+      return;
+    }
 
     let message: Message | undefined;
     let result: unknown;
@@ -174,8 +192,10 @@ export class StatelessListener extends MessageListener {
       if (!message) {
         throw new Error(`unsupported message: ${envelope.messageName}`);
       }
+      // Nothing is awaited since the handshake, so the client's protocol cannot
+      // have been forgotten.
       const resolver = this.protocol.getListenerResolvers(
-        requestResolverKey,
+        bytesToHex(envelope.handshake.clientHash),
         message.name,
       );
       const requestValue = await readRequestPayload(
@@ -196,83 +216,61 @@ export class StatelessListener extends MessageListener {
     }
 
     const responsePayload = await encodeCallResponse({
-      handshake: handshakeResponse,
+      handshake,
       metadata: envelope.metadata,
       isError,
       payload: isError ? errorPayload : result,
       responseType: message ? message.responseType : createType("null"),
       errorType: message ? message.errorType : createType(["string"]),
     });
-    const framed = frameMessage(responsePayload, { frameSize: this.frameSize });
-    await duplex.writable.write(framed);
+    await this.#respond(responsePayload, duplex);
   }
 
-  // deno-lint-ignore require-await
-  async #validateHandshake(
-    handshake: HandshakeRequestMessage,
-  ): Promise<{
-    response: HandshakeResponseInit;
-    requestResolverKey: string;
-  }> {
-    let validationError: unknown = null;
-    let resolverError: unknown = null;
-    const clientHashKey = bytesToHex(handshake.clientHash);
-    const needsResolver = clientHashKey !== this.protocol.hashKey;
+  async #respond(
+    payload: Uint8Array,
+    { writable }: { writable: BinaryWritable },
+  ): Promise<void> {
+    await writable.write(frameMessage(payload, { frameSize: this.frameSize }));
+  }
 
-    if (needsResolver && !this.protocol.hasListenerResolvers(clientHashKey)) {
-      if (handshake.clientProtocol) {
-        // Security: validate JSON before parsing
-        if (
-          typeof handshake.clientProtocol !== "string" ||
-          handshake.clientProtocol.length > 1024 * 1024
-        ) { // 1MB limit
-          validationError = new Error(
-            "invalid client protocol: too large or not a string",
-          );
-        } else {
-          try {
-            // Basic JSON validation
-            const parsedProtocol = JSON.parse(handshake.clientProtocol);
-            const emitterProtocol = this.#protocolFactory(parsedProtocol);
-            this.protocol.ensureListenerResolvers(
-              clientHashKey,
-              emitterProtocol,
-            );
-          } catch (err) {
-            validationError = err instanceof Error
-              ? err
-              : new Error("invalid client protocol JSON");
-          }
-        }
+  /** Decides whether the listener can read the client's request. */
+  #negotiate(request: HandshakeRequestMessage): HandshakeResponseInit {
+    const { clientHash, clientProtocol } = request;
+    const hashKey = bytesToHex(clientHash);
+    let problem: unknown;
+    let invalid = false;
+    if (
+      hashKey !== this.protocol.hashKey &&
+      !this.protocol.hasListenerResolvers(hashKey)
+    ) {
+      if (clientProtocol === null) {
+        problem = new Error("unknown client protocol hash");
       } else {
-        resolverError = new Error("unknown client protocol hash");
+        try {
+          this.protocol.ensureListenerResolvers(
+            hashKey,
+            readPeerProtocol(clientProtocol, clientHash, this.#protocolFactory),
+          );
+        } catch (err) {
+          problem = err;
+          invalid = true;
+        }
       }
     }
 
-    const handshakeIssue = validationError ?? resolverError;
-    const serverMatch = bytesEqual(
-      handshake.serverHash,
-      this.protocol.getHashBytes(),
-    );
-
-    // Protocol exposure logic:
-    // - Expose when server hash doesn't match AND client hash is known (normal schema evolution)
-    // - Expose when exposeProtocol is true (explicit discovery mode)
-    // - Never expose when there are validation errors (malformed input)
-    const clientHashKnown = !needsResolver;
-    const shouldExposeProtocol = ((!serverMatch && clientHashKnown) ||
-      this.#exposeProtocol) && !validationError;
-
-    const response: HandshakeResponseInit = {
-      match: handshakeIssue ? "NONE" : serverMatch ? "BOTH" : "CLIENT",
-      serverProtocol: shouldExposeProtocol ? this.protocol.toString() : null,
-      serverHash: serverMatch ? null : this.protocol.getHashBytes(),
-      meta: validationError
-        ? new Map([["error", textEncoder.encode(String(validationError))]])
-        : resolverError
-        ? new Map([["error", textEncoder.encode(String(resolverError))]])
-        : null,
+    const serverHash = this.protocol.getHashBytes();
+    if (!problem && bytesEqual(request.serverHash, serverHash)) {
+      return { match: "BOTH" };
+    }
+    const serverProtocol = this.protocol.toString();
+    if (!problem) {
+      return { match: "CLIENT", serverProtocol, serverHash };
+    }
+    return {
+      match: "NONE",
+      serverProtocol: this.#exposeProtocol && !invalid ? serverProtocol : null,
+      serverHash,
+      meta: new Map([["error", textEncoder.encode(String(problem))]]),
     };
-    return { response, requestResolverKey: clientHashKey };
   }
 }

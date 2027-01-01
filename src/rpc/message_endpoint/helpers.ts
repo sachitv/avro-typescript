@@ -32,18 +32,6 @@ export async function readSingleMessage(
 }
 
 /**
- * Drains a binary readable stream by consuming all remaining bytes in the context of message endpoints.
- * Useful for clearing the stream after processing.
- * @param readable The binary readable stream to drain.
- * @returns A promise that resolves when the stream is fully drained.
- */
-export async function drainReadable(readable: BinaryReadable): Promise<void> {
-  while ((await readable.read()) !== null) {
-    // consume remaining bytes
-  }
-}
-
-/**
  * Reads the payload from a call response envelope in the context of message endpoints.
  * Handles error responses and uses a resolver for schema resolution if provided.
  * @param envelope The call response envelope containing the body tap.

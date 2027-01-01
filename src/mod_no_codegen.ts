@@ -175,6 +175,7 @@ export { decode, encode } from "./serialization/text_encoding.ts";
 
 // RPC - Protocols
 export { Protocol } from "./rpc/protocol_core.ts";
+export { discoverProtocol } from "./rpc/discovery.ts";
 
 // RPC - Message endpoints
 export { MessageEndpoint } from "./rpc/message_endpoint/base.ts";

@@ -168,7 +168,7 @@ describe("discoverProtocol", () => {
         meta: null,
       },
       false,
-      "invalid server protocol: too large or not a string",
+      "invalid server protocol: too large",
     );
   });
 

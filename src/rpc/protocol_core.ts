@@ -19,6 +19,7 @@ import {
   normalizeProtocolName,
   stringifyProtocol,
 } from "./protocol/protocol_helpers.ts";
+import { PeerProtocols } from "./protocol/peer_protocols.ts";
 import { StatelessListener } from "./message_endpoint/listener.ts";
 import type { MessageListener } from "./message_endpoint/listener.ts";
 import { StatelessEmitter } from "./message_endpoint/emitter.ts";
@@ -27,6 +28,21 @@ import type {
   BinaryDuplexLike,
   StatelessTransportFactory,
 } from "./protocol/transports/transport_helpers.ts";
+
+/**
+ * How many protocols of clients a protocol remembers. Any client can send new
+ * ones, so there has to be a limit. Forgetting one only means that the client
+ * has to send it again.
+ *
+ * There is none for servers: a client chooses those, and a server does not send
+ * its protocol again to an emitter that has its hash.
+ */
+const MAX_CLIENT_PROTOCOLS = 100;
+/**
+ * How many characters the texts of those protocols can have together. In memory a
+ * protocol takes about 20 times as much as its text.
+ */
+const MAX_CLIENT_PROTOCOLS_LENGTH = 4 * 1024 * 1024;
 
 /**
  * Core Avro RPC protocol representation that validates schemas, hashes the
@@ -45,8 +61,14 @@ export class Protocol implements ProtocolLike {
   #hashBytes: Uint8Array;
   #hashKey: string;
 
-  #emitterResolvers: Map<string, Map<string, ResolverEntry>> = new Map();
-  #listenerResolvers: Map<string, Map<string, ResolverEntry>> = new Map();
+  #servers = new PeerProtocols(
+    (name, server) => this.#createEmitterResolvers(name, server),
+  );
+  #clients = new PeerProtocols(
+    (name, client) => this.#createListenerResolvers(name, client),
+    MAX_CLIENT_PROTOCOLS,
+    MAX_CLIENT_PROTOCOLS_LENGTH,
+  );
 
   private constructor(
     name: string,
@@ -309,83 +331,84 @@ export class Protocol implements ProtocolLike {
 
   /**
    * Gets schema resolvers for an emitter (client) given a server hash.
+   * @returns The resolvers, or undefined if the server's protocol is not known.
+   * @throws Error when the server does not have the message, or has one that is
+   * not compatible.
    */
   getEmitterResolvers(
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined {
-    return this.#emitterResolvers.get(hashKey)?.get(messageName);
+    return this.#servers.getResolvers(hashKey, messageName);
   }
 
   /**
    * Gets schema resolvers for a listener (server) given a client hash.
+   * @returns The resolvers, or undefined if the client's protocol is not known.
+   * @throws Error when the client does not have the message, or has one that is
+   * not compatible.
    */
   getListenerResolvers(
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined {
-    return this.#listenerResolvers.get(hashKey)?.get(messageName);
+    return this.#clients.getResolvers(hashKey, messageName);
   }
 
   /**
-   * Checks if resolvers exist for a given client hash.
+   * Checks if the protocol with the given client hash is known.
    */
   hasListenerResolvers(hashKey: string): boolean {
-    return this.#listenerResolvers.has(hashKey);
+    return this.#clients.has(hashKey);
   }
 
   /**
-   * Checks if resolvers exist for a given server hash.
+   * Checks if the protocol with the given server hash is known.
    */
   hasEmitterResolvers(hashKey: string): boolean {
-    return this.#emitterResolvers.has(hashKey);
+    return this.#servers.has(hashKey);
   }
 
   /**
-   * Ensures resolvers exist for communicating with a remote protocol (client-side).
+   * Remembers the protocol of a server. Whether its messages are compatible is
+   * only checked for those that are used.
    */
   ensureEmitterResolvers(hashKey: string, remote: ProtocolLike): void {
-    if (this.#emitterResolvers.has(hashKey)) {
-      return;
-    }
-    const resolvers = new Map<string, ResolverEntry>();
-    for (const [name, localMessage] of this.#messages.entries()) {
-      const remoteMessage = remote.getMessages().get(name);
-      if (!remoteMessage) {
-        throw new Error(`missing server message: ${name}`);
-      }
-      resolvers.set(name, {
-        response: localMessage.responseType.createResolver(
-          remoteMessage.responseType,
-        ),
-        error: localMessage.errorType.createResolver(remoteMessage.errorType),
-      });
-    }
-    this.#emitterResolvers.set(hashKey, resolvers);
+    this.#servers.add(hashKey, remote);
   }
 
   /**
-   * Ensures resolvers exist for communicating with a remote protocol (server-side).
+   * Remembers the protocol of a client. Whether its messages are compatible is
+   * only checked for those that are used.
    */
   ensureListenerResolvers(
     hashKey: string,
     emitterProtocol: ProtocolLike,
   ): void {
-    if (this.#listenerResolvers.has(hashKey)) {
-      return;
+    this.#clients.add(hashKey, emitterProtocol);
+  }
+
+  #createEmitterResolvers(name: string, server: ProtocolLike): ResolverEntry {
+    const local = this.#messages.get(name)!;
+    const remote = server.getMessage(name);
+    if (!remote) {
+      throw new Error(`missing server message: ${name}`);
     }
-    const resolvers = new Map<string, ResolverEntry>();
-    for (const [name, serverMessage] of this.#messages.entries()) {
-      const clientMessage = emitterProtocol.getMessages().get(name);
-      if (!clientMessage) {
-        throw new Error(`missing client message: ${name}`);
-      }
-      resolvers.set(name, {
-        request: serverMessage.requestType.createResolver(
-          clientMessage.requestType,
-        ),
-      });
+    return {
+      response: local.responseType.createResolver(remote.responseType),
+      error: local.errorType.createResolver(remote.errorType),
+    };
+  }
+
+  #createListenerResolvers(name: string, client: ProtocolLike): ResolverEntry {
+    const remote = client.getMessage(name);
+    if (!remote) {
+      throw new Error(`missing client message: ${name}`);
     }
-    this.#listenerResolvers.set(hashKey, resolvers);
+    return {
+      request: this.#messages.get(name)!.requestType.createResolver(
+        remote.requestType,
+      ),
+    };
   }
 }

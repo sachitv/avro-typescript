@@ -71,11 +71,12 @@ export interface MessageTransportOptions {
    */
   requestDecoder?: CallRequestEnvelopeDecoder;
   /**
-   * When enabled, allows clients to discover the server's protocol schema
-   * even when their protocol hash is unknown. This facilitates schema evolution
-   * and interoperability by providing the server protocol in handshake responses.
-   * Enable this option to support server schema discovery in development or
-   * trusted environments. Defaults to false.
+   * Whether a listener sends its protocol to a client whose protocol it does not
+   * know. Clients can then read it, for example with `discoverProtocol`, and
+   * some other implementations do not work without it. Defaults to true.
+   *
+   * This is not access control: a client that sends any protocol of its own
+   * always gets the server's, because it needs that to read the response.
    */
   exposeProtocol?: boolean;
   /**
@@ -173,20 +174,28 @@ export interface ProtocolLike {
   getMessageDefinition(name: string): MessageDefinition | undefined;
   /** Gets the handler function for the specified message name. */
   getHandler(name: string): MessageHandler | undefined;
-  /** Checks if resolvers are available for listening to messages from a protocol with the given hash key. */
+  /** Checks if the protocol of a client with the given hash key is known. */
   hasListenerResolvers(hashKey: string): boolean;
-  /** Checks if resolvers are available for emitting messages to a protocol with the given hash key. */
+  /** Checks if the protocol of a server with the given hash key is known. */
   hasEmitterResolvers(hashKey: string): boolean;
-  /** Ensures that resolvers for emitting messages to the remote protocol are set up. */
+  /** Remembers the protocol of a server, to read its responses. */
   ensureEmitterResolvers(hashKey: string, remote: ProtocolLike): void;
-  /** Ensures that resolvers for listening to messages from the emitter protocol are set up. */
+  /** Remembers the protocol of a client, to read its requests. */
   ensureListenerResolvers(hashKey: string, emitterProtocol: ProtocolLike): void;
-  /** Retrieves resolvers for emitting the specified message to a protocol with the given hash key. */
+  /**
+   * Retrieves resolvers for the specified message of the server with the given
+   * hash key, or undefined if its protocol is not known. Throws when the server
+   * has no compatible message.
+   */
   getEmitterResolvers(
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined;
-  /** Retrieves resolvers for listening to the specified message from a protocol with the given hash key. */
+  /**
+   * Retrieves resolvers for the specified message of the client with the given
+   * hash key, or undefined if its protocol is not known. Throws when the client
+   * has no compatible message.
+   */
   getListenerResolvers(
     hashKey: string,
     messageName: string,
