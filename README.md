@@ -1093,6 +1093,14 @@ catalog.on("lookup", async (req: any) => {
 });
 ```
 
+`Protocol.create` takes the options of `createType` as its second argument, and
+they apply to everything in the protocol. For example, with
+`{ wrapUnions: "auto", longEncoding: "number" }` handlers get, and callers can
+pass, plain values for unions and numbers for longs. Client and server can
+choose different options. The union of a message's errors is the exception: it
+is always wrapped, so that it is clear which error it is. Types that are already
+in a `registry` that you pass keep their own options.
+
 #### Registering message handlers
 
 ```typescript

@@ -80,6 +80,28 @@ describe("Message definition", () => {
     assertEquals(json.errors, ["int", "long"]);
   });
 
+  it("can use a type that an earlier part defines, without a registry", () => {
+    const definition = {
+      request: [{ name: "a", type: { name: "A", type: "fixed", size: 1 } }],
+      response: {
+        name: "B",
+        type: "record",
+        fields: [{ name: "a", type: "A" }],
+      },
+      errors: [
+        { name: "C", type: "error", fields: [{ name: "b", type: "B" }] },
+        { name: "D", type: "error", fields: [{ name: "c", type: "C" }] },
+      ],
+    };
+    const message = new Message("test", definition);
+    assertEquals(message.toJSON(), definition);
+    const error = { D: { c: { b: { a: new Uint8Array(1) } } } };
+    assertEquals(
+      message.errorType.fromSyncBuffer(message.errorType.toSyncBuffer(error)),
+      error,
+    );
+  });
+
   it("exposes JSON without optional fields", () => {
     const opts = {
       namespace: "org.example",
