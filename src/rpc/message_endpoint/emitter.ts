@@ -191,6 +191,7 @@ export abstract class MessageEmitter extends MessageEndpoint {
    * @param message The message definition.
    * @param request The request payload.
    * @returns Promise resolving to the response or undefined for one-way calls.
+   * @throws RpcError when the server responds with an error.
    */
   abstract send(message: Message, request: unknown): Promise<unknown>;
 }
@@ -242,6 +243,7 @@ export class StatelessEmitter extends MessageEmitter {
    * @param message The message to send.
    * @param request The request data.
    * @returns Promise resolving to the response, or undefined for a one-way message.
+   * @throws RpcError when the server responds with an error.
    */
   async send(message: Message, request: unknown): Promise<unknown> {
     if (this.destroyed) {
@@ -315,7 +317,7 @@ export class StatelessEmitter extends MessageEmitter {
         omitProtocol = false;
         continue;
       }
-      if (message.oneWay) {
+      if (message.oneWay && !envelope.isError) {
         return undefined;
       }
       // Nothing is awaited since the handshake, so the server's protocol cannot

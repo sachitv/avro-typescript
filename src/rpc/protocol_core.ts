@@ -272,6 +272,8 @@ export class Protocol implements ProtocolLike {
    * @param name The name of the message to emit.
    * @param request The request payload.
    * @param emitter The emitter to use.
+   * @returns The response, or undefined for a one-way message.
+   * @throws RpcError when the server responds with an error.
    */
   async emit(
     name: string,

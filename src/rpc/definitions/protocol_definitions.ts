@@ -127,6 +127,9 @@ export interface MessageListener {
 
 /**
  * Function type for handling incoming messages.
+ *
+ * It returns the response. To fail with an error that the message declares, it
+ * throws an `RpcError`. Anything else that it throws is sent as a string.
  */
 export type MessageHandler = (
   request: unknown,

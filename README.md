@@ -1063,7 +1063,7 @@ layer similar to the classic JavaScript implementation.
 #### Defining a protocol
 
 ```typescript
-import { Protocol } from "jsr:@sachitv/avro-typescript";
+import { Protocol, RpcError } from "jsr:@sachitv/avro-typescript";
 
 const catalog = Protocol.create({
   protocol: "Catalog",
@@ -1079,15 +1079,18 @@ const catalog = Protocol.create({
           { name: "name", type: "string" },
         ],
       },
-      errors: [{ type: "record", name: "NotFound", fields: [] }],
+      errors: [{
+        type: "error",
+        name: "NotFound",
+        fields: [{ name: "sku", type: "string" }],
+      }],
     },
   },
 });
 
-// Example usage
 catalog.on("lookup", async (req: any) => {
   if (req.sku !== "ABC-123") {
-    throw { string: "NotFound" };
+    throw new RpcError("org.example.NotFound", { sku: req.sku });
   }
   return { sku: "ABC-123", name: "Sample item" };
 });
@@ -1104,7 +1107,7 @@ in a `registry` that you pass keep their own options.
 #### Registering message handlers
 
 ```typescript
-import { Protocol } from "jsr:@sachitv/avro-typescript";
+import { Protocol, RpcError } from "jsr:@sachitv/avro-typescript";
 
 const catalog = Protocol.create({
   protocol: "Catalog",
@@ -1120,18 +1123,49 @@ const catalog = Protocol.create({
           { name: "name", type: "string" },
         ],
       },
-      errors: [{ type: "record", name: "NotFound", fields: [] }],
+      errors: [{
+        type: "error",
+        name: "NotFound",
+        fields: [{ name: "sku", type: "string" }],
+      }],
     },
   },
 });
 
 catalog.on("lookup", async (req: any) => {
   if (req.sku !== "ABC-123") {
-    throw { string: "NotFound" };
+    throw new RpcError("org.example.NotFound", { sku: req.sku });
   }
   return { sku: "ABC-123", name: "Sample item" };
 });
 ```
+
+#### Errors
+
+A handler throws an `RpcError` to fail with an error that the message declares.
+It takes the full name of the error's type, and its value. Everything else that
+a handler throws is sent as a string, which every message can fail with: the
+message of an `Error`, or the value as text. Do not throw errors whose message
+the client must not see.
+
+On the client, `emit` throws an `RpcError` for each of them:
+
+```typescript ignore
+try {
+  await catalog.emit("lookup", { sku: "unknown" }, emitter);
+} catch (error) {
+  if (error instanceof RpcError && error.type === "org.example.NotFound") {
+    console.log("There is no", (error.data as { sku: string }).sku);
+  } else {
+    // An RpcError with the type "string", or a problem with the connection or
+    // the data, which is another kind of error.
+    throw error;
+  }
+}
+```
+
+A response that does not fit its schema also gives the client an error. The
+details are only in the `error` event of the listener.
 
 #### Connecting listeners by runtime
 
