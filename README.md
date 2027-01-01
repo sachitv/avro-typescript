@@ -1273,8 +1273,9 @@ requests and responses like the schemas of a file. This happens on its own:
   Transport factories are called for each of them.
 - Only messages that are used have to be compatible. Calling one that the server
   does not have fails, and the others keep working.
-- A `Protocol` remembers the protocols of its servers, and the last 100 of its
-  clients.
+- A `Protocol` remembers the protocols of its servers. Of its clients it
+  remembers the last 100, or fewer if their texts are longer than 4 MiB
+  together. The others have to send theirs again.
 - A call with a one-way message also waits for the server's response, because
   only that tells whether the server has accepted it.
 

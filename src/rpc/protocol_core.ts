@@ -38,6 +38,11 @@ import type {
  * its protocol again to an emitter that has its hash.
  */
 const MAX_CLIENT_PROTOCOLS = 100;
+/**
+ * How many characters the texts of those protocols can have together. In memory a
+ * protocol takes about 20 times as much as its text.
+ */
+const MAX_CLIENT_PROTOCOLS_LENGTH = 4 * 1024 * 1024;
 
 /**
  * Core Avro RPC protocol representation that validates schemas, hashes the
@@ -62,6 +67,7 @@ export class Protocol implements ProtocolLike {
   #clients = new PeerProtocols(
     (name, client) => this.#createListenerResolvers(name, client),
     MAX_CLIENT_PROTOCOLS,
+    MAX_CLIENT_PROTOCOLS_LENGTH,
   );
 
   private constructor(

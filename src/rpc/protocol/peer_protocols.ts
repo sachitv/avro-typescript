@@ -38,6 +38,8 @@ export function readPeerProtocol(
 
 interface Peer {
   protocol: ProtocolLike;
+  /** The length of its text. */
+  length: number;
   resolvers: Map<string, ResolverEntry>;
 }
 
@@ -53,6 +55,9 @@ export class PeerProtocols {
     peer: ProtocolLike,
   ) => ResolverEntry;
   readonly #limit: number;
+  readonly #maxLength: number;
+  /** The length of all texts together. */
+  #length = 0;
 
   /**
    * Creates an empty cache.
@@ -60,13 +65,17 @@ export class PeerProtocols {
    * for a message that is used, so the others do not have to be compatible.
    * @param limit How many protocols to remember. The one that has not been used
    * for the longest time is forgotten first. There is no limit by default.
+   * @param maxLength How many characters their texts can have together. The one
+   * that was added last is always kept.
    */
   constructor(
     createResolvers: (messageName: string, peer: ProtocolLike) => ResolverEntry,
     limit = Infinity,
+    maxLength = Infinity,
   ) {
     this.#createResolvers = createResolvers;
     this.#limit = limit;
+    this.#maxLength = maxLength;
   }
 
   /** Whether the protocol with this hash is known. */
@@ -79,11 +88,16 @@ export class PeerProtocols {
     if (this.#peers.has(hashKey)) {
       return;
     }
-    if (this.#peers.size >= this.#limit) {
-      const [oldest] = this.#peers.keys();
+    const { length } = protocol.toString();
+    this.#length += length;
+    for (const [oldest, peer] of this.#peers) {
+      if (this.#peers.size < this.#limit && this.#length <= this.#maxLength) {
+        break;
+      }
       this.#peers.delete(oldest);
+      this.#length -= peer.length;
     }
-    this.#peers.set(hashKey, { protocol, resolvers: new Map() });
+    this.#peers.set(hashKey, { protocol, length, resolvers: new Map() });
   }
 
   /**

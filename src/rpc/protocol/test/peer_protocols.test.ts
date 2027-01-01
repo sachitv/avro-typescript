@@ -53,15 +53,19 @@ describe("readPeerProtocol", () => {
 describe("PeerProtocols", () => {
   const protocol = Protocol.create({ protocol: "P" });
 
-  function create(limit: number) {
+  function create(limit: number, maxLength?: number) {
     const made: string[] = [];
-    const peers = new PeerProtocols((name) => {
-      made.push(name);
-      if (name === "bad") {
-        throw new Error("not compatible");
-      }
-      return {};
-    }, limit);
+    const peers = new PeerProtocols(
+      (name) => {
+        made.push(name);
+        if (name === "bad") {
+          throw new Error("not compatible");
+        }
+        return {};
+      },
+      limit,
+      maxLength,
+    );
     return { made, peers };
   }
 
@@ -96,5 +100,25 @@ describe("PeerProtocols", () => {
       false,
       true,
     ]);
+  });
+
+  it("forgets as many protocols as needed for the length of a new one", () => {
+    const named = (name: string) => Protocol.create({ protocol: name });
+    const { length } = named("P").toString();
+    const { peers } = create(10, 3 * length);
+    const known = () => ["a", "b", "c", "d", "e"].filter((k) => peers.has(k));
+    for (const key of ["a", "b", "c"]) {
+      peers.add(key, named("P"));
+      // It does not count twice.
+      peers.add(key, named("P"));
+    }
+    assertEquals(known(), ["a", "b", "c"]);
+    peers.add("d", named("P".repeat(length + 1)));
+    assertEquals(known(), ["c", "d"]);
+    // Longer than all of them can be.
+    peers.add("e", named("P".repeat(4 * length)));
+    assertEquals(known(), ["e"]);
+    peers.add("a", named("P"));
+    assertEquals(known(), ["a"]);
   });
 });

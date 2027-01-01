@@ -276,4 +276,24 @@ describe("Protocol core", () => {
     const protocol = Protocol.create(definition);
     assertEquals(protocol.getHandler("unknown"), undefined);
   });
+
+  it("forgets protocols of clients when they are too long together", () => {
+    const server = Protocol.create(emptyDefinition);
+    // Five protocols of a little less than a fourth of what it remembers.
+    const doc = "a".repeat(1024 * 1024 - 1000);
+    const client = Protocol.create({
+      protocol: "Long",
+      messages: { ping: { doc, request: [], response: "null" } },
+    });
+    const keys = ["a", "b", "c", "d", "e"];
+    for (const key of keys) {
+      server.ensureListenerResolvers(key, client);
+    }
+    assertEquals(keys.filter((key) => server.hasListenerResolvers(key)), [
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
+  });
 });

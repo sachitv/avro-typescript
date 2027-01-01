@@ -397,5 +397,31 @@ describe("StatelessEmitter", () => {
       assertEquals(emitter.getServerHashKey(), bytesToHex(newHash));
       assertEquals(emitter.getServerHash(), newHash);
     });
+
+    it("should use the hash of the request when calls overlap", () => {
+      const emitter = new TestEmitter(protocol);
+      const request: HandshakeRequestInit = {
+        clientHash: protocol.getHashBytes(),
+        clientProtocol: null,
+        serverHash: emitter.getServerHash(),
+      };
+      // Another call finds a new version of the server in the meantime.
+      const newHash = new Uint8Array(16).fill(2);
+      protocol.ensureEmitterResolvers(bytesToHex(newHash), protocol);
+      emitter.triggerFinalizeHandshake(request, {
+        match: "CLIENT",
+        serverHash: newHash,
+        serverProtocol: null,
+        meta: null,
+      });
+      assertEquals(emitter.getServerHash(), newHash);
+      const { serverHash } = emitter.triggerFinalizeHandshake(request, {
+        match: "BOTH",
+        serverHash: null,
+        serverProtocol: null,
+        meta: null,
+      });
+      assertEquals(serverHash, protocol.getHashBytes());
+    });
   });
 });

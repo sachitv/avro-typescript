@@ -194,13 +194,24 @@ describe("a call to a server with another protocol", () => {
   });
 
   it("works for calls that overlap, before and after the handshake", async () => {
-    const { server, received } = createServer(NEWER, { id: 7, name: "Cup" });
+    const { server } = createServer(NEWER, null);
+    const received: number[] = [];
+    server.on("get", (request) => {
+      const { id } = request as { id: number };
+      received.push(id);
+      return { id: -id, name: "Cup" };
+    });
     const { call } = connect(Protocol.create(BASE), server);
+    const ids = Array.from({ length: 10 }, (_, i) => i + 1);
     for (let round = 0; round < 2; round++) {
-      const calls = Array.from({ length: 10 }, (_, id) => call("get", { id }));
-      assertEquals(await Promise.all(calls), Array(10).fill({ id: 7 }));
+      const calls = ids.map((id) => call("get", { id }));
+      assertEquals(await Promise.all(calls), ids.map((id) => ({ id: -id })));
     }
-    assertEquals(received.length, 20);
+    // Each was handled once per round.
+    assertEquals(
+      received.sort((a, b) => a - b),
+      ids.flatMap((id) => [id, id]),
+    );
   });
 
   it("needs no second request from a client that another one told about", async () => {
