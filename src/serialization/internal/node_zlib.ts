@@ -35,6 +35,10 @@ export function findNodeZlib(): NodeZlib | undefined {
  * use the web streams. In Node, those take long to set up for each block. In
  * Deno and Bun they are about as fast as `node:zlib`, which would only keep the
  * calling thread busy.
+ *
+ * The user agent tells them apart, as Deno and Bun also have a `process` with
+ * the version of Node that they are compatible with. If something replaces it,
+ * the streams are used, which work in every runtime.
  */
 export function findZlibInNode(): NodeZlib | undefined {
   const { navigator } = globalThis as { navigator?: { userAgent?: string } };
