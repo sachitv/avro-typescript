@@ -291,6 +291,11 @@ describe("DirectSyncReadableTap", () => {
     it("reads each double as DataView does", () => {
       const view = new DataView(new ArrayBuffer(8));
       const bytes = new Uint8Array(view.buffer);
+      const bits = new DataView(new ArrayBuffer(8));
+      const bitsOf = (value: number) => {
+        bits.setFloat64(0, value);
+        return bits.getBigUint64(0);
+      };
       for (const top of signAndExponents(2048)) {
         for (
           const [high, low] of [
@@ -305,7 +310,8 @@ describe("DirectSyncReadableTap", () => {
           view.setUint32(4, top * 2 ** 20 + high, true);
           view.setUint32(0, low, true);
           const actual = new DirectSyncReadableTap(bytes).readDouble();
-          if (!Object.is(actual, view.getFloat64(0, true))) {
+          // By bits, as that also tells one NaN from another.
+          if (bitsOf(actual) !== bitsOf(view.getFloat64(0, true))) {
             throw new Error(`Got ${actual} for ${bytes}`);
           }
         }
@@ -315,11 +321,16 @@ describe("DirectSyncReadableTap", () => {
     it("reads each float as DataView does", () => {
       const view = new DataView(new ArrayBuffer(4));
       const bytes = new Uint8Array(view.buffer);
+      const bits = new DataView(new ArrayBuffer(4));
+      const bitsOf = (value: number) => {
+        bits.setFloat32(0, value);
+        return bits.getUint32(0);
+      };
       for (const top of signAndExponents(256)) {
         for (const fraction of [0, 1, 0x400000, 0x5a5a5a, 0x7fffff]) {
           view.setUint32(0, top * 2 ** 23 + fraction, true);
           const actual = new DirectSyncReadableTap(bytes).readFloat();
-          if (!Object.is(actual, view.getFloat32(0, true))) {
+          if (bitsOf(actual) !== bitsOf(view.getFloat32(0, true))) {
             throw new Error(`Got ${actual} for ${bytes}`);
           }
         }
