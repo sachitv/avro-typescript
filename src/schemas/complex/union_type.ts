@@ -8,6 +8,7 @@ import { FixedType } from "./fixed_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
 import { DefaultMatcher } from "./default_matcher.ts";
+import { kindOfBranch, kindOfValue, type ValueKind } from "./value_kind.ts";
 import { internString } from "./record_field.ts";
 import { LogicalType } from "../logical/logical_type.ts";
 import { Resolver } from "../resolver.ts";
@@ -39,6 +40,7 @@ import {
 export type UnionWrappedValue = Record<string, unknown>;
 /**
  * Represents a value for a union type, which can be a wrapped value or null.
+ * With the `wrapUnions` option, it can also be a value of any of the types.
  */
 export type UnionValue = UnionWrappedValue | null;
 
@@ -50,7 +52,23 @@ export interface UnionTypeParams {
   types: Type[];
   /** Whether to validate during writes. Defaults to true. */
   validate?: boolean;
+  /** Whether values are wrapped in the name of their branch. */
+  wrapUnions?: UnionWrapping;
 }
+
+/**
+ * Whether the values of unions are wrapped in an object that names their branch,
+ * such as `{ string: "abc" }`. Null never is.
+ *
+ * - `"always"`: they are. This is the default.
+ * - `"auto"`: they are not, except in unions where that would be ambiguous: two
+ *   types with values that look the same in JavaScript, such as `int` and
+ *   `double`, or `string` and an enum. Adding such a type to a union changes
+ *   the values of the whole union, which `"never"` turns into an error.
+ * - `"never"`: they are not. Creating a type with an ambiguous union throws, or
+ *   its first use if the union is inside a record.
+ */
+export type UnionWrapping = "always" | "auto" | "never";
 
 /** One of the types of a union. */
 export interface BranchInfo {
@@ -161,6 +179,17 @@ function isLogicalFixed(type: Type): boolean {
     type.getUnderlyingType() instanceof FixedType;
 }
 
+/** Refuses values of the `wrapUnions` option that do not exist. */
+export function checkUnionWrapping(wrapUnions: UnionWrapping): void {
+  if (!["always", "auto", "never"].includes(wrapUnions)) {
+    throw new TypeError(
+      `wrapUnions must be "always", "auto" or "never", got ${
+        safeStringify(wrapUnions)
+      }`,
+    );
+  }
+}
+
 /**
  * Gets the name of each branch of a union.
  *
@@ -192,6 +221,11 @@ export class UnionType extends BaseType<UnionValue> {
   readonly #branches: BranchInfo[];
   readonly #indices: Map<string, number>;
   readonly #hasCompiledRecordReaders: boolean;
+  /**
+   * The index of the branch for each kind of value, or for `undefined` if it can
+   * be any. Not set when values are wrapped.
+   */
+  readonly #indicesByKind?: ReadonlyMap<ValueKind | undefined, number>;
   #compiledReaders?: Array<CompiledReader | null>;
   #compiledSyncReaders?: Array<CompiledSyncReader | null>;
   // Made when first used, and null if there is nothing to make them with.
@@ -251,6 +285,61 @@ export class UnionType extends BaseType<UnionValue> {
     this.#hasCompiledRecordReaders = this.#types.some((type) =>
       compiledRecordReader in type
     );
+    this.#indicesByKind = this.#mapKinds(params.wrapUnions ?? "always");
+  }
+
+  /** Decides if values can be told apart without the name of their branch. */
+  #mapKinds(
+    wrapUnions: UnionWrapping,
+  ): Map<ValueKind | undefined, number> | undefined {
+    checkUnionWrapping(wrapUnions);
+    if (wrapUnions === "always") {
+      return undefined;
+    }
+    const indices = new Map<ValueKind | undefined, number>();
+    let isAmbiguous = false;
+    this.#branches.forEach((branch, index) => {
+      const kind = kindOfBranch(branch);
+      isAmbiguous ||= indices.has(kind);
+      indices.set(kind, index);
+    });
+    // Values of unknown types can look like those of any other, except null.
+    isAmbiguous ||= indices.has(undefined) &&
+      indices.size > (indices.has("null") ? 2 : 1);
+    if (!isAmbiguous) {
+      return indices;
+    }
+    if (wrapUnions === "never") {
+      throw new Error(
+        `Values of the union of ${
+          this.#branches.map(({ name }) => name).join(", ")
+        } have to name their type, as some of these have values that look the same in JavaScript. Use wrapUnions "auto" or "always".`,
+      );
+    }
+    return undefined;
+  }
+
+  /** Whether values are wrapped in the name of their branch. */
+  public isWrapped(): boolean {
+    return this.#indicesByKind === undefined;
+  }
+
+  /** Finds the branch of a value that is not wrapped. */
+  #findBranchIndex(
+    indices: ReadonlyMap<ValueKind | undefined, number>,
+    value: unknown,
+  ): number | undefined {
+    const index = indices.get(kindOfValue(value));
+    return index === undefined && value !== null && value !== undefined
+      ? indices.get(undefined)
+      : index;
+  }
+
+  /** Makes the union's value out of that of a branch other than null. */
+  #toUnionValue({ name }: BranchInfo, value: unknown): UnionValue {
+    return this.#indicesByKind
+      ? value as UnionValue
+      : wrapUnionValue(name, value);
   }
 
   /**
@@ -299,6 +388,14 @@ export class UnionType extends BaseType<UnionValue> {
     errorHook?: ErrorHook,
     path: string[] = [],
   ): boolean {
+    if (this.#indicesByKind) {
+      const index = this.#findBranchIndex(this.#indicesByKind, value);
+      if (index === undefined) {
+        errorHook?.(path.slice(), value, this);
+        return false;
+      }
+      return this.#branches[index].type.check(value, errorHook, path);
+    }
     if (value === null) {
       const hasNull = this.#indices.has("null");
       if (!hasNull && errorHook) {
@@ -388,6 +485,15 @@ export class UnionType extends BaseType<UnionValue> {
       this.#generatedWriter(tap, value);
       return;
     }
+    if (this.#indicesByKind) {
+      const index = this.#findBranchIndex(this.#indicesByKind, value);
+      if (index === undefined) {
+        throwInvalidError([], value, this);
+      }
+      tap.writeInt(index);
+      this.#branches[index].type.writeSyncChecked(tap, value as never);
+      return;
+    }
     const name = value === null ? "null" : getWrappedBranchName(value);
     const index = name === undefined ? undefined : this.#indices.get(name);
     if (index === undefined) {
@@ -439,7 +545,7 @@ export class UnionType extends BaseType<UnionValue> {
     const branchValue = reader
       ? await reader(tap)
       : await branch.type.read(tap);
-    return wrapUnionValue(branch.name, branchValue);
+    return this.#toUnionValue(branch, branchValue);
   }
 
   /**
@@ -464,7 +570,7 @@ export class UnionType extends BaseType<UnionValue> {
       ? this.#getCompiledSyncReaders()[index]
       : null;
     const branchValue = reader ? reader(tap) : branch.type.readSync(tap);
-    return wrapUnionValue(branch.name, branchValue);
+    return this.#toUnionValue(branch, branchValue);
   }
 
   /**
@@ -511,7 +617,7 @@ export class UnionType extends BaseType<UnionValue> {
     }
 
     const cloned = this.#branches[index].type.cloneFromValue(branchValue);
-    return wrapUnionValue(this.#branches[index].name, cloned);
+    return this.#toUnionValue(this.#branches[index], cloned);
   }
 
   /**
@@ -528,7 +634,7 @@ export class UnionType extends BaseType<UnionValue> {
     }
     const match = this.#matchDefault(value);
     if (match) {
-      return wrapUnionValue(match.name, match.type.defaultFromJSON(value));
+      return this.#readDefault(match, value);
     }
     if (!isPlainObject(value)) {
       return value;
@@ -541,9 +647,16 @@ export class UnionType extends BaseType<UnionValue> {
       return value;
     }
     const branch = this.#branches[index];
-    return wrapUnionValue(
-      branch.name,
-      branch.type.defaultFromJSON(value[key]),
+    return this.#readDefault(branch, value[key]);
+  }
+
+  #readDefault(branch: BranchInfo, json: unknown): UnionValue {
+    const value = branch.type.defaultFromJSON(json);
+    return this.#toUnionValue(
+      branch,
+      // Some types leave a value as it is in JSON until it is cloned, such as a
+      // number for a long. Without its name, the branch could not be found then.
+      this.isWrapped() ? value : branch.type.cloneFromValue(value),
     );
   }
 
@@ -611,7 +724,7 @@ export class UnionType extends BaseType<UnionValue> {
       return null;
     }
     const value = branch.type.random();
-    return wrapUnionValue(branch.name, value);
+    return this.#toUnionValue(branch, value);
   }
 
   /**
@@ -760,6 +873,13 @@ export class UnionType extends BaseType<UnionValue> {
   #resolveBranch(
     value: unknown,
   ): { index: number; branchValue: unknown | undefined } {
+    if (this.#indicesByKind) {
+      const index = this.#findBranchIndex(this.#indicesByKind, value);
+      if (index === undefined) {
+        throwInvalidError([], value, this);
+      }
+      return { index, branchValue: value === null ? undefined : value };
+    }
     if (value === null) {
       const index = this.#indices.get("null");
       if (index === undefined) {
@@ -841,6 +961,7 @@ export class UnionType extends BaseType<UnionValue> {
 class UnionBranchResolver extends Resolver<UnionValue> {
   readonly #branch: BranchInfo;
   readonly #branchResolver: Resolver<unknown>;
+  readonly #isWrapped: boolean;
 
   constructor(
     reader: UnionType,
@@ -849,6 +970,7 @@ class UnionBranchResolver extends Resolver<UnionValue> {
   ) {
     super(reader);
     this.#branch = branch;
+    this.#isWrapped = reader.isWrapped();
     this.#branchResolver = branchResolver;
   }
 
@@ -859,7 +981,9 @@ class UnionBranchResolver extends Resolver<UnionValue> {
     if (this.#branch.isNull) {
       return null;
     }
-    return wrapUnionValue(this.#branch.name, resolvedValue);
+    return this.#isWrapped
+      ? wrapUnionValue(this.#branch.name, resolvedValue)
+      : resolvedValue as UnionValue;
   }
 
   /**
@@ -870,6 +994,8 @@ class UnionBranchResolver extends Resolver<UnionValue> {
     if (this.#branch.isNull) {
       return null;
     }
-    return wrapUnionValue(this.#branch.name, resolvedValue);
+    return this.#isWrapped
+      ? wrapUnionValue(this.#branch.name, resolvedValue)
+      : resolvedValue as UnionValue;
   }
 }

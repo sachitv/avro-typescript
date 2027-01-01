@@ -4,6 +4,7 @@ import {
   type ParsedAvroHeader,
 } from "./serialization/avro_file_parser.ts";
 import type { ContainerLimits } from "./serialization/container/limits.ts";
+import type { ValueOptions } from "./type/create_type.ts";
 import {
   chunksFromBlob,
   chunksFromBytes,
@@ -18,7 +19,7 @@ export type { DecoderRegistry, ParsedAvroHeader };
  * Options for reading Avro data, including schema resolution, custom decoders,
  * size limits, and close hooks.
  */
-export interface ReaderSchemaOptions extends ContainerLimits {
+export interface ReaderSchemaOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */

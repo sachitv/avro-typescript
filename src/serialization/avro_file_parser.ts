@@ -1,5 +1,6 @@
 import type { Resolver } from "../schemas/resolver.ts";
 import type { Type } from "../schemas/type.ts";
+import { getValueOptions, type ValueOptions } from "../type/create_type.ts";
 import type { Decoder, DecoderRegistry } from "./decoders/decoder.ts";
 import { DeflateDecoder } from "./decoders/deflate_decoder.ts";
 import { NullDecoder } from "./decoders/null_decoder.ts";
@@ -69,7 +70,7 @@ export interface ParsedAvroHeader {
 /**
  * Options for parsing Avro object container files.
  */
-export interface AvroFileParserOptions extends ContainerLimits {
+export interface AvroFileParserOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */
@@ -88,6 +89,7 @@ export class AvroFileParser {
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
+  #valueOptions: ValueOptions;
   #resolver: Resolver | undefined;
   #decoders: DecoderRegistry;
   #builtInDecoders: DecoderRegistry;
@@ -99,6 +101,7 @@ export class AvroFileParser {
    * or its chunks in order. The caller closes a chunk source.
    * @param options Configuration options for parsing.
    * @throws RangeError when a limit is not a positive safe integer.
+   * @throws TypeError when an option has a value that does not exist.
    * @throws Error when the chunk source is locked by another parser; see
    * {@link AvroFileParser.releaseLock}.
    */
@@ -115,6 +118,7 @@ export class AvroFileParser {
       ? undefined
       : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
+    this.#valueOptions = getValueOptions(options);
 
     this.#builtInDecoders = {
       "null": new NullDecoder(),
@@ -284,7 +288,7 @@ export class AvroFileParser {
       parsed = headerParser.parse(reader.peek(reader.length));
     }
 
-    const schemaType = createWriterType(parsed.schema);
+    const schemaType = createWriterType(parsed.schema, this.#valueOptions);
     // Throws for a codec without a decoder, before any block is read.
     const decoder = selectDecoder(
       parsed.codec,
@@ -338,7 +342,7 @@ export class AvroFileParser {
       return this.#resolver;
     }
 
-    const readerType = createReaderType(this.#readerSchema);
+    const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
     this.#resolver = readerType.createResolver(writerType);
     return this.#resolver;
   }

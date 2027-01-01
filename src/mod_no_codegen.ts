@@ -16,6 +16,7 @@ export { AvroWriter } from "./avro_writer.ts";
 export { SyncAvroReader } from "./avro_reader_sync.ts";
 export { SyncAvroWriter } from "./avro_writer_sync.ts";
 export { createType } from "./type/create_type.ts";
+export type { ValueOptions } from "./type/create_type.ts";
 
 // Schema types
 export { Type } from "./schemas/type.ts";
@@ -44,6 +45,7 @@ export { RecordType } from "./schemas/complex/record_type.ts";
 export { ArrayType } from "./schemas/complex/array_type.ts";
 export { MapType } from "./schemas/complex/map_type.ts";
 export { UnionType } from "./schemas/complex/union_type.ts";
+export type { UnionWrapping } from "./schemas/complex/union_type.ts";
 export { EnumType } from "./schemas/complex/enum_type.ts";
 export { FixedType } from "./schemas/complex/fixed_type.ts";
 

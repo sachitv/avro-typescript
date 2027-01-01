@@ -1,5 +1,9 @@
 import type { BlockInfo } from "./block_info.ts";
-import { createType, type SchemaLike } from "../type/create_type.ts";
+import {
+  createType,
+  type SchemaLike,
+  type ValueOptions,
+} from "../type/create_type.ts";
 import type { Type } from "../schemas/type.ts";
 import type { IWritableBuffer } from "./buffers/buffer.ts";
 import { WritableTap } from "./tap.ts";
@@ -30,7 +34,7 @@ export type MetadataInit =
 /**
  * Options for configuring an AvroFileWriter.
  */
-export interface AvroWriterOptions {
+export interface AvroWriterOptions extends ValueOptions {
   /**
    * The Avro schema defining the structure of records to be written.
    */
@@ -116,7 +120,9 @@ export class AvroFileWriter {
     }
 
     this.#tap = new WritableTap(buffer);
-    this.#schemaType = createType(options.schema);
+    this.#schemaType = createType(options.schema, {
+      wrapUnions: options.wrapUnions,
+    });
     this.#codec = options.codec ?? "null";
     this.#blockSize = this.#validateBlockSize(options.blockSize);
     this.#syncMarker = this.#initializeSyncMarker(options.syncMarker);
