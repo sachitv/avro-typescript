@@ -8,6 +8,14 @@ export class FrameAssembler {
   #buffer = new Uint8Array(0);
   #frames: Uint8Array[] = [];
 
+  /** How many bytes of a message that is not complete it holds. */
+  get pendingSize(): number {
+    return this.#frames.reduce(
+      (size, frame) => size + frame.length,
+      this.#buffer.length,
+    );
+  }
+
   /** Pushes a chunk and returns complete frames */
   push(chunk: Uint8Array): Uint8Array[] {
     if (!chunk.length) {

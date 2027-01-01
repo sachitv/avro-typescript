@@ -20,11 +20,12 @@ import type {
   ProtocolLike,
   ResolverEntry,
 } from "../definitions/protocol_definitions.ts";
-import { abandon, abortAfter, untilAborted } from "./abort.ts";
+import { abandon, untilAborted } from "./abort.ts";
 import { MessageEndpoint } from "./base.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { BinaryDuplexLike } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
+import { PendingCalls } from "./pending_calls.ts";
 import { readPeerProtocol } from "../protocol/peer_protocols.ts";
 import { readResponsePayload, readSingleMessage } from "./helpers.ts";
 
@@ -67,9 +68,18 @@ export abstract class MessageEmitter extends MessageEndpoint {
    * Destroys the emitter, marking it as destroyed and dispatching end-of-transmission.
    */
   destroy(): void {
+    this.markDestroyed(0);
+  }
+
+  /**
+   * Marks the emitter as destroyed and dispatches end-of-transmission, if that has
+   * not happened yet.
+   * @param pending How many calls are interrupted.
+   */
+  protected markDestroyed(pending: number): void {
     if (!this.#destroyed) {
       this.#destroyed = true;
-      this.dispatchEot(0);
+      this.dispatchEot(pending);
     }
   }
 
@@ -206,8 +216,7 @@ export abstract class MessageEmitter extends MessageEndpoint {
  */
 export class StatelessEmitter extends MessageEmitter {
   #transportFactory: () => Promise<BinaryDuplexLike>;
-  #pending = new Set<AbortController>();
-  #requestTimeout: number;
+  #calls: PendingCalls;
   #nextId = 1;
 
   /**
@@ -225,7 +234,7 @@ export class StatelessEmitter extends MessageEmitter {
   ) {
     super(protocol, opts, protocolFactory);
     this.#transportFactory = transportFactory;
-    this.#requestTimeout = opts.requestTimeout ?? Infinity;
+    this.#calls = new PendingCalls(opts.requestTimeout ?? Infinity);
   }
 
   /**
@@ -235,10 +244,8 @@ export class StatelessEmitter extends MessageEmitter {
     if (this.destroyed) {
       return;
     }
-    for (const call of this.#pending) {
-      call.abort(new Error("emitter destroyed"));
-    }
-    super.destroy();
+    this.markDestroyed(this.#calls.size);
+    this.#calls.abort(new Error("emitter destroyed"));
   }
 
   /**
@@ -258,33 +265,10 @@ export class StatelessEmitter extends MessageEmitter {
     if (this.destroyed) {
       throw new Error("emitter destroyed");
     }
-    const { signal } = options;
-    signal?.throwIfAborted();
-
-    const call = new AbortController();
-    const stop = () => call.abort(signal!.reason);
-    signal?.addEventListener("abort", stop);
-    const stopTimer = abortAfter(
-      call,
-      this.#requestTimeout,
-      () =>
-        new DOMException(
-          `The call took longer than ${this.#requestTimeout} ms.`,
-          "TimeoutError",
-        ),
+    return await this.#calls.run(
+      options.signal,
+      (signal) => this.#performCall(message, request, options, signal),
     );
-    this.#pending.add(call);
-    try {
-      // Not only the exchange, as listeners and callbacks can stop a call too.
-      return await untilAborted(
-        this.#performCall(message, request, options, call.signal),
-        call.signal,
-      );
-    } finally {
-      this.#pending.delete(call);
-      stopTimer();
-      signal?.removeEventListener("abort", stop);
-    }
   }
 
   /**

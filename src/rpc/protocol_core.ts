@@ -9,6 +9,7 @@ import type {
   MessageDefinition,
   MessageHandler,
   MessageTransportOptions,
+  PeerProtocol,
   ProtocolDefinition,
   ProtocolLike,
   ProtocolOptions,
@@ -21,6 +22,8 @@ import {
   stringifyProtocol,
 } from "./protocol/protocol_helpers.ts";
 import { PeerProtocols } from "./protocol/peer_protocols.ts";
+import { StatefulListener } from "./message_endpoint/stateful_listener.ts";
+import { StatefulEmitter } from "./message_endpoint/stateful_emitter.ts";
 import { StatelessListener } from "./message_endpoint/listener.ts";
 import type { MessageListener } from "./message_endpoint/listener.ts";
 import { StatelessEmitter } from "./message_endpoint/emitter.ts";
@@ -303,7 +306,8 @@ export class Protocol implements ProtocolLike {
 
   /**
    * Creates a new message emitter for this protocol.
-   * @param transport The transport factory or instance.
+   * @param transport A connection that the emitter uses for all calls until it is
+   * destroyed, or a function that opens one for each request.
    * @param opts Transport options.
    */
   createEmitter(
@@ -313,7 +317,7 @@ export class Protocol implements ProtocolLike {
     if (typeof transport === "function") {
       return new StatelessEmitter(this, transport, opts, Protocol.create);
     }
-    throw new Error("Stateful transports are not supported yet.");
+    return new StatefulEmitter(this, transport, opts, Protocol.create);
   }
 
   /**
@@ -325,8 +329,8 @@ export class Protocol implements ProtocolLike {
     transport: BinaryDuplexLike,
     opts: MessageTransportOptions = {},
   ): MessageListener {
-    if (opts.mode && opts.mode !== "stateless") {
-      throw new Error("Stateful listeners are not supported yet.");
+    if (opts.mode === "stateful") {
+      return new StatefulListener(this, transport, opts, Protocol.create);
     }
     return new StatelessListener(this, transport, opts, Protocol.create);
   }
@@ -352,7 +356,7 @@ export class Protocol implements ProtocolLike {
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined {
-    return this.#servers.getResolvers(hashKey, messageName);
+    return this.#servers.get(hashKey)?.getResolvers(messageName);
   }
 
   /**
@@ -365,7 +369,15 @@ export class Protocol implements ProtocolLike {
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined {
-    return this.#clients.getResolvers(hashKey, messageName);
+    return this.#clients.get(hashKey)?.getResolvers(messageName);
+  }
+
+  /**
+   * Gets the protocol of a client given its hash. It can be kept for as long as
+   * the client is connected.
+   */
+  getClientProtocol(hashKey: string): PeerProtocol | undefined {
+    return this.#clients.get(hashKey);
   }
 
   /**

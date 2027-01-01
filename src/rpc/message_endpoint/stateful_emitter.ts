@@ -1,0 +1,228 @@
+import type { Message } from "../definitions/message_definition.ts";
+import type {
+  CallOptions,
+  MessageTransportOptions,
+  ProtocolFactory,
+  ProtocolLike,
+} from "../definitions/protocol_definitions.ts";
+import { MessageReader } from "../protocol/message_reader.ts";
+import { MessageWriter } from "../protocol/message_writer.ts";
+import { metadataWithId, toArrayBuffer } from "../protocol/protocol_helpers.ts";
+import {
+  type BinaryDuplex,
+  type BinaryDuplexLike,
+  toBinaryDuplex,
+} from "../protocol/transports/transport_helpers.ts";
+import { readHandshakeResponseFromTap } from "../protocol/wire_format/handshake.ts";
+import {
+  type CallResponseEnvelope,
+  decodeCallResponseEnvelope,
+  encodeCallRequest,
+} from "../protocol/wire_format/messages.ts";
+import { toRequiredMetadataMap } from "../protocol/wire_format/metadata.ts";
+import { ReadableTap } from "../../serialization/tap.ts";
+import { createType } from "../../type/create_type.ts";
+import { abandon, untilAborted } from "./abort.ts";
+import { MessageEmitter } from "./emitter.ts";
+import { readResponsePayload } from "./helpers.ts";
+import { PendingCalls } from "./pending_calls.ts";
+
+const NULL_TYPE = createType("null");
+
+/**
+ * Emitter that uses one connection for all its calls, which can overlap.
+ *
+ * It does the handshake once, with a request without a message. After that, a
+ * one-way message has no response.
+ */
+export class StatefulEmitter extends MessageEmitter {
+  readonly #duplex: BinaryDuplex;
+  readonly #reader: MessageReader;
+  readonly #writer: MessageWriter;
+  readonly #calls: PendingCalls;
+  /** Gives the hash of the server's protocol, once the handshake is done. */
+  readonly #connected: Promise<Uint8Array>;
+  /**
+   * Takes the response of each request by its id, in the order of the requests.
+   * Includes calls that were stopped, as their responses still arrive.
+   */
+  readonly #waiting = new Map<
+    number,
+    (response: CallResponseEnvelope) => void
+  >();
+  #nextId = 1;
+  #closeReason: unknown;
+
+  /**
+   * Creates an emitter, and starts the handshake.
+   * @param protocol The Avro protocol.
+   * @param transport The connection.
+   * @param opts Transport options.
+   * @param protocolFactory Creates the protocol that the server sends.
+   */
+  constructor(
+    protocol: ProtocolLike,
+    transport: BinaryDuplexLike,
+    opts: MessageTransportOptions,
+    protocolFactory: ProtocolFactory,
+  ) {
+    super(protocol, opts, protocolFactory);
+    this.#duplex = toBinaryDuplex(transport);
+    this.#reader = new MessageReader(this.#duplex.readable);
+    this.#writer = new MessageWriter(this.#duplex.writable, this.frameSize);
+    this.#calls = new PendingCalls(opts.requestTimeout ?? Infinity);
+    this.#connected = this.#connect();
+    this.#run();
+  }
+
+  /**
+   * Destroys the emitter and closes the connection. Calls that are not done fail.
+   */
+  override destroy(): void {
+    this.#close(new Error("emitter destroyed"));
+  }
+
+  /**
+   * Sends an RPC message and waits for the response.
+   * @param message The message to send.
+   * @param request The request data.
+   * @param options Metadata for the request, and ways to stop the call.
+   * @returns Promise resolving to the response. For a one-way message it resolves
+   * to undefined when the message is written.
+   * @throws RpcError when the server responds with an error.
+   */
+  async send(
+    message: Message,
+    request: unknown,
+    { metadata: init, onMetadata, signal: callerSignal }: CallOptions = {},
+  ): Promise<unknown> {
+    if (this.destroyed) {
+      throw this.#closeReason;
+    }
+    return await this.#calls.run(callerSignal, async (signal) => {
+      // Before waiting, as it can change in the meantime.
+      const metadata = toRequiredMetadataMap(init);
+      const serverHash = await untilAborted(this.#connected, signal);
+      const id = this.#takeId();
+      const encoded = await encodeCallRequest({
+        metadata: metadataWithId(id, metadata),
+        messageName: message.name,
+        request,
+        requestType: message.requestType,
+      });
+      signal.throwIfAborted();
+      if (message.oneWay) {
+        await untilAborted(this.#write(encoded), signal);
+        return undefined;
+      }
+      // Added right before writing, so that the order is that of the requests.
+      const response = new Promise<CallResponseEnvelope>((resolve) =>
+        this.#waiting.set(id, resolve)
+      );
+      this.#write(encoded);
+      const envelope = await untilAborted(response, signal);
+      onMetadata?.(envelope.metadata);
+      const resolvers = this.getResponseResolvers(serverHash, message);
+      return await readResponsePayload(envelope, message, resolvers);
+    });
+  }
+
+  /** Writes a message. If that fails, the connection is of no use any more. */
+  async #write(message: Uint8Array): Promise<void> {
+    try {
+      await this.#writer.write(message);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  #takeId(): number {
+    const id = this.#nextId;
+    // It is sent as an int.
+    this.#nextId = id % (2 ** 31 - 1) + 1;
+    return id;
+  }
+
+  async #connect(): Promise<Uint8Array> {
+    let omitProtocol = true;
+    while (true) {
+      const request = this.buildHandshakeRequest(omitProtocol);
+      await this.#writer.write(
+        await encodeCallRequest({
+          handshake: request,
+          metadata: metadataWithId(this.#takeId()),
+          messageName: "",
+          request: null,
+          requestType: NULL_TYPE,
+        }),
+      );
+      const response = await this.#reader.next();
+      if (!response) {
+        throw new Error("The connection was closed during the handshake.");
+      }
+      // What follows the handshake is not read. Some servers send nothing, and
+      // some an error, because they do not know a message without a name.
+      const { retry, serverHash } = this.finalizeHandshake(
+        request,
+        await readHandshakeResponseFromTap(
+          new ReadableTap(toArrayBuffer(response)),
+        ),
+      );
+      if (!retry) {
+        return serverHash;
+      }
+      omitProtocol = false;
+    }
+  }
+
+  async #run(): Promise<void> {
+    try {
+      await this.#connected;
+      let response;
+      while ((response = await this.#reader.next())) {
+        this.#receive(
+          await decodeCallResponseEnvelope(toArrayBuffer(response), {
+            expectHandshake: false,
+          }),
+        );
+      }
+      this.#close(new Error("The server closed the connection."));
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  #receive(envelope: CallResponseEnvelope): void {
+    const sent = envelope.metadata.get("id");
+    // A server that does not send the id back responds in order.
+    const id = sent?.length === 4
+      ? new DataView(sent.buffer, sent.byteOffset).getInt32(0)
+      : this.#waiting.keys().next().value;
+    const resolve = this.#waiting.get(id!);
+    this.#waiting.delete(id!);
+    resolve?.(envelope);
+  }
+
+  /** Closes the emitter because of an error, unless it is closed already. */
+  #fail(error: unknown): void {
+    if (!this.destroyed) {
+      this.dispatchError(error);
+    }
+    this.#close(error);
+  }
+
+  #close(reason: unknown): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.#closeReason = reason;
+    this.markDestroyed(this.#calls.size);
+    this.#calls.abort(reason);
+    this.#waiting.clear();
+    this.#reader.stop(reason);
+    abandon({
+      readable: this.#duplex.readable,
+      writable: { abort: () => this.#duplex.writable.close() },
+    }, reason);
+  }
+}

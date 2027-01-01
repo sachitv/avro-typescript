@@ -30,9 +30,12 @@ const BOOLEAN_TYPE = createType("boolean");
 async function readOptionalHandshake<T>(
   buffer: ArrayBuffer,
   reader: (tap: ReadableTap) => Promise<T>,
-  expectHandshake: boolean,
+  expectHandshake: boolean | undefined,
 ): Promise<{ handshake?: T; tap: ReadableTap }> {
   const tap = new ReadableTap(buffer);
+  if (expectHandshake === false) {
+    return { tap };
+  }
   if (expectHandshake) {
     const handshake = await reader(tap);
     return { handshake, tap };
@@ -86,7 +89,10 @@ export interface CallRequestMessage<T> {
 export interface DecodeCallRequestOptions<T> {
   /** The Avro type definition for the request payload. */
   requestType: Type<T>;
-  /** Whether to expect and parse handshake data in the message. */
+  /**
+   * Whether the message begins with a handshake. If this is not set, that is
+   * guessed from the data, which can be wrong.
+   */
   expectHandshake?: boolean;
 }
 
@@ -152,7 +158,10 @@ export interface DecodeCallResponseOptions<TResponse, TError> {
   responseType: Type<TResponse>;
   /** The Avro type definition for the error payload. */
   errorType: Type<TError>;
-  /** Whether to expect and parse handshake data in the message. */
+  /**
+   * Whether the message begins with a handshake. If this is not set, that is
+   * guessed from the data, which can be wrong.
+   */
   expectHandshake?: boolean;
 }
 
@@ -213,7 +222,7 @@ export async function decodeCallRequest<T>(
   buffer: ArrayBuffer,
   options: DecodeCallRequestOptions<T>,
 ): Promise<CallRequestMessage<T>> {
-  const { requestType, expectHandshake = false } = options;
+  const { requestType, expectHandshake } = options;
   const envelope = await decodeCallRequestEnvelope(buffer, {
     expectHandshake,
   });
@@ -242,7 +251,7 @@ export async function decodeCallRequestEnvelope(
   buffer: ArrayBuffer,
   options: { expectHandshake?: boolean } = {},
 ): Promise<CallRequestEnvelope> {
-  const { expectHandshake = false } = options;
+  const { expectHandshake } = options;
 
   const { handshake: handshakeResult, tap: handshakeTap } =
     await readOptionalHandshake(
@@ -318,7 +327,7 @@ export async function decodeCallResponse<TResponse, TError>(
   buffer: ArrayBuffer,
   options: DecodeCallResponseOptions<TResponse, TError>,
 ): Promise<CallResponseMessage<TResponse, TError>> {
-  const { responseType, errorType, expectHandshake = false } = options;
+  const { responseType, errorType, expectHandshake } = options;
   const envelope = await decodeCallResponseEnvelope(buffer, {
     expectHandshake,
   });
@@ -355,7 +364,7 @@ export async function decodeCallResponseEnvelope(
   buffer: ArrayBuffer,
   options: { expectHandshake?: boolean } = {},
 ): Promise<CallResponseEnvelope> {
-  const { expectHandshake = false } = options;
+  const { expectHandshake } = options;
 
   const { handshake: handshakeResult, tap: handshakeTap } =
     await readOptionalHandshake(

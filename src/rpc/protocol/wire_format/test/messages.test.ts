@@ -28,6 +28,26 @@ const MAP_OF_BYTES_TYPE = createType({
 type PingRequest = { id: bigint };
 
 describe("messages", () => {
+  it("does not look for a handshake when there is none", async () => {
+    // No metadata, no error, and two zeros. That could also be a handshake.
+    const buffer = new Uint8Array(4).buffer;
+    const pair = createType({
+      type: "record",
+      name: "Pair",
+      fields: [{ name: "a", type: "int" }, { name: "b", type: "int" }],
+    });
+    const decode = (expectHandshake?: boolean) =>
+      decodeCallResponse(buffer, {
+        responseType: pair,
+        errorType: createType(["string"]),
+        expectHandshake,
+      });
+    const response = await decode(false);
+    assertEquals(response.handshake, undefined);
+    assertEquals(response.payload, { a: 0, b: 0 });
+    await assertRejects(() => decode());
+  });
+
   const requestType = createType({
     type: "record",
     name: "PingRequest",

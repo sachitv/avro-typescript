@@ -65,8 +65,11 @@ export interface MessageTransportOptions {
    */
   frameSize?: number;
   /**
-   * The transport mode: "stateless" for request-response (e.g., HTTP),
-   * or "stateful" for persistent connections (e.g., WebSockets). Defaults to "stateless".
+   * What a listener does with its transport: "stateless" answers one request and
+   * closes it (e.g., HTTP), and "stateful" answers requests until the client
+   * closes it (e.g., WebSockets). Defaults to "stateless". An emitter does not
+   * need it: it is stateful if it gets a transport, and stateless if it gets a
+   * function that opens one.
    */
   mode?: "stateless" | "stateful";
   /**
@@ -189,6 +192,20 @@ export interface ResolverEntry {
 }
 
 /**
+ * The protocol of a client or server at the other end.
+ */
+export interface PeerProtocol {
+  /** Whether the peer declares the message as one-way. */
+  isOneWay(messageName: string): boolean;
+  /**
+   * Returns how to read a message of the peer.
+   * @throws Error when the peer does not have the message, or has one that is not
+   * compatible.
+   */
+  getResolvers(messageName: string): ResolverEntry;
+}
+
+/**
  * Represents an Avro RPC protocol instance, providing access to message definitions,
  * handlers, resolvers for schema compatibility, and protocol metadata.
  */
@@ -242,6 +259,11 @@ export interface ProtocolLike {
     hashKey: string,
     messageName: string,
   ): ResolverEntry | undefined;
+  /**
+   * Returns the protocol of the client with the given hash key, or undefined if
+   * it is not known. A connection can keep it, also when it is forgotten here.
+   */
+  getClientProtocol(hashKey: string): PeerProtocol | undefined;
   /** Returns a string representation of the protocol. */
   toString(): string;
   /** Gets the name of the protocol. */

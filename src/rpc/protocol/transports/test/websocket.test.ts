@@ -1,7 +1,10 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import type { WebSocketTransportOptions } from "../transport_helpers.ts";
-import { createWebSocketTransport } from "../websocket.ts";
+import {
+  createWebSocketDuplex,
+  createWebSocketTransport,
+} from "../websocket.ts";
 
 class MockWebSocket extends EventTarget implements WebSocket {
   binaryType: BinaryType = "arraybuffer";
@@ -258,12 +261,15 @@ describe("createWebSocketTransport", () => {
   });
 
   it("handles connection timeout", async () => {
+    let closed = false;
     const mockSocket = {
       readyState: WebSocket.CONNECTING,
       binaryType: "arraybuffer",
       addEventListener: () => {},
       removeEventListener: () => {},
-      close: () => {},
+      close: () => {
+        closed = true;
+      },
       send: () => {},
     };
     const options: WebSocketTransportOptions = {
@@ -279,6 +285,7 @@ describe("createWebSocketTransport", () => {
       Error,
       "WebSocket connection timed out.",
     );
+    assert(closed);
   });
 
   it("handles WebSocket message in readable stream", async () => {
@@ -550,5 +557,58 @@ describe("createWebSocketTransport", () => {
     assert(transport.writable instanceof WritableStream);
 
     globalThis.WebSocket = originalWebSocket;
+  });
+});
+
+describe("createWebSocketDuplex", () => {
+  const readerOf = (socket: WebSocket) =>
+    (createWebSocketDuplex(socket).readable as ReadableStream<Uint8Array>)
+      .getReader();
+
+  it("sends what is written before the socket is open", async () => {
+    const socket = new MockWebSocket();
+    socket.binaryType = "blob";
+    const { writable } = createWebSocketDuplex(socket);
+    assertEquals(socket.binaryType, "arraybuffer");
+    const writer = (writable as WritableStream<Uint8Array>).getWriter();
+    const written = writer.write(new Uint8Array([1]));
+    assertEquals(socket.sent, []);
+    await written;
+    assertEquals(socket.sent, [new Uint8Array([1])]);
+    socket.close();
+  });
+
+  it("fails writes when the socket closes before it is open", async () => {
+    const socket = new MockWebSocket();
+    const { writable } = createWebSocketDuplex(socket);
+    socket.close();
+    await assertRejects(
+      () =>
+        (writable as WritableStream<Uint8Array>).getWriter().write(
+          new Uint8Array([1]),
+        ),
+      Error,
+      "WebSocket connection failed.",
+    );
+  });
+
+  it("keeps the error when the socket closes after it", async () => {
+    const socket = new MockWebSocket();
+    const reader = readerOf(socket);
+    await Promise.resolve();
+    socket.dispatchEvent(new Event("error"));
+    // An error in a listener would be reported as an uncaught one.
+    socket.close();
+    socket.emit(new Uint8Array([1]));
+    await assertRejects(() => reader.read(), Error, "WebSocket error.");
+  });
+
+  it("closes the socket after a message that is not binary data", async () => {
+    const socket = new MockWebSocket();
+    const reader = readerOf(socket);
+    await Promise.resolve();
+    socket.emit(1 as unknown as Uint8Array);
+    assertEquals(socket.readyState, WebSocket.CLOSED);
+    await assertRejects(() => reader.read(), Error, "Unsupported WebSocket");
   });
 });

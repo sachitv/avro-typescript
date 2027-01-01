@@ -183,10 +183,12 @@ export {
   MessageEmitter,
   StatelessEmitter,
 } from "./rpc/message_endpoint/emitter.ts";
+export { StatefulEmitter } from "./rpc/message_endpoint/stateful_emitter.ts";
 export {
   MessageListener,
   StatelessListener,
 } from "./rpc/message_endpoint/listener.ts";
+export { StatefulListener } from "./rpc/message_endpoint/stateful_listener.ts";
 
 // RPC - Definitions
 export type {
@@ -194,6 +196,7 @@ export type {
   CallRequestEnvelopeOptions,
   MessageDefinition,
   MessageTransportOptions,
+  PeerProtocol,
   ProtocolDefinition,
   ProtocolHandlerContext,
   ProtocolInfo,
@@ -242,7 +245,10 @@ export {
   createFetchHandler,
   type FetchHandlerOptions,
 } from "./rpc/protocol/transports/fetch_handler.ts";
-export { createWebSocketTransport } from "./rpc/protocol/transports/websocket.ts";
+export {
+  createWebSocketDuplex,
+  createWebSocketTransport,
+} from "./rpc/protocol/transports/websocket.ts";
 export {
   createInMemoryTransport,
   createInMemoryTransportPair,

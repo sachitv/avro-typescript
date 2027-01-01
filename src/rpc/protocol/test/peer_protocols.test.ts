@@ -71,29 +71,53 @@ describe("PeerProtocols", () => {
 
   it("makes the resolvers of a message once, when it is used", () => {
     const { made, peers } = create(1);
-    assertEquals(peers.getResolvers("a", "m"), undefined);
+    assertEquals(peers.get("a"), undefined);
     peers.add("a", protocol);
     assertEquals(made, []);
-    const resolvers = peers.getResolvers("a", "m");
+    const resolvers = peers.get("a")!.getResolvers("m");
     assert(resolvers);
-    assertThrows(() => peers.getResolvers("a", "bad"), Error, "not compatible");
-    assertStrictEquals(peers.getResolvers("a", "m"), resolvers);
+    assertThrows(
+      () => peers.get("a")!.getResolvers("bad"),
+      Error,
+      "not compatible",
+    );
+    assertStrictEquals(peers.get("a")!.getResolvers("m"), resolvers);
     assertEquals(made, ["m", "bad"]);
   });
 
   it("keeps what it has when a protocol is added again", () => {
     const { peers } = create(1);
     peers.add("a", protocol);
-    const resolvers = peers.getResolvers("a", "m");
+    const resolvers = peers.get("a")!.getResolvers("m");
     peers.add("a", protocol);
-    assertStrictEquals(peers.getResolvers("a", "m"), resolvers);
+    assertStrictEquals(peers.get("a")!.getResolvers("m"), resolvers);
+  });
+
+  it("knows which messages are one-way for the peer", () => {
+    const { peers } = create(1);
+    peers.add(
+      "a",
+      Protocol.create({
+        protocol: "P",
+        messages: {
+          notify: { request: [], response: "null", "one-way": true },
+          ask: { request: [], response: "null" },
+        },
+      }),
+    );
+    const peer = peers.get("a")!;
+    assertEquals(["notify", "ask", "unknown"].map((m) => peer.isOneWay(m)), [
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("forgets the protocol that was not used for the longest time", () => {
     const { peers } = create(2);
     peers.add("a", protocol);
     peers.add("b", protocol);
-    peers.getResolvers("a", "m");
+    peers.get("a")!.getResolvers("m");
     peers.add("c", protocol);
     assertEquals(["a", "b", "c"].map((key) => peers.has(key)), [
       true,
