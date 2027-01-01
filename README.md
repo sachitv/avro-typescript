@@ -1305,6 +1305,10 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
   that, use `listener.waitForClose()`.
+- **A server that accepts a WebSocket but never answers** keeps calls waiting,
+  as there is no limit by default. Set one with
+  `createWebSocketDuplex(socket, { connectTimeoutMs: 10_000 })`, or with the
+  `requestTimeout` of the emitter.
 
 ```mermaid
 sequenceDiagram

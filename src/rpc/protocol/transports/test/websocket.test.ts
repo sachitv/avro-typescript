@@ -592,6 +592,23 @@ describe("createWebSocketDuplex", () => {
     );
   });
 
+  it("closes a socket that does not open in time", async () => {
+    let closed = false;
+    const socket = Object.assign(new EventTarget(), {
+      readyState: WebSocket.CONNECTING,
+      close: () => closed = true,
+    }) as unknown as WebSocket;
+    const { writable } = createWebSocketDuplex(socket, {
+      connectTimeoutMs: 10,
+    });
+    const writer = (writable as WritableStream<Uint8Array>).getWriter();
+    const error = "WebSocket connection timed out.";
+    const closing = assertRejects(() => writer.closed, Error, error);
+    await assertRejects(() => writer.write(new Uint8Array(1)), Error, error);
+    await closing;
+    assertEquals(closed, true);
+  });
+
   it("does not wait for a socket that is closed already", async () => {
     const socket = new MockWebSocket();
     await Promise.resolve();

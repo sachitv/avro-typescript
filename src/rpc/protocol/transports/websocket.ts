@@ -37,13 +37,18 @@ export function createWebSocketTransport(
  * Create this as soon as there is a socket, as earlier messages are lost.
  *
  * @param socket The WebSocket. Its `binaryType` is set to `arraybuffer`.
+ * @param options `connectTimeoutMs` is how long the socket can take to open. By
+ * default there is no limit, and not every runtime has its own.
  * @returns The connection, for `createEmitter` or `createListener`.
  */
-export function createWebSocketDuplex(socket: WebSocket): BinaryDuplexLike {
+export function createWebSocketDuplex(
+  socket: WebSocket,
+  options: Pick<WebSocketTransportOptions, "connectTimeoutMs"> = {},
+): BinaryDuplexLike {
   socket.binaryType = "arraybuffer";
   return {
     readable: websocketReadable(socket),
-    writable: websocketWritable(socket),
+    writable: websocketWritable(socket, options.connectTimeoutMs),
   };
 }
 
@@ -126,9 +131,12 @@ function websocketReadable(socket: WebSocket): ReadableStream<Uint8Array> {
   });
 }
 
-function websocketWritable(socket: WebSocket): WritableStream<Uint8Array> {
+function websocketWritable(
+  socket: WebSocket,
+  connectTimeout?: number,
+): WritableStream<Uint8Array> {
   return new WritableStream<Uint8Array>({
-    start: () => waitForOpen(socket),
+    start: () => waitForOpen(socket, connectTimeout),
     write(chunk) {
       if (socket.readyState !== WebSocket.OPEN) {
         throw new Error("WebSocket is not open.");
