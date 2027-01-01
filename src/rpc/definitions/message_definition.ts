@@ -10,7 +10,8 @@ import { NullType } from "../../schemas/primitive/null_type.ts";
 import type { RecordFieldParams } from "../../schemas/complex/record_field.ts";
 import { RecordType } from "../../schemas/complex/record_type.ts";
 import type { UnionType } from "../../schemas/complex/union_type.ts";
-import type { Type } from "../../schemas/type.ts";
+import { SchemaJSONScope } from "../../schemas/schema_json_scope.ts";
+import type { JSONType, Type } from "../../schemas/type.ts";
 import type { MessageDefinition } from "./protocol_definitions.ts";
 
 /**
@@ -67,12 +68,22 @@ export class Message {
   }
 
   /**
-   * Converts the message definition back to a JSON-compatible object.
+   * Converts the message definition back to a JSON-compatible object, with the
+   * definitions of all types that it uses.
    */
   toJSON(): Record<string, unknown> {
+    return this.messageJSON(new SchemaJSONScope());
+  }
+
+  /**
+   * Returns the message's JSON within a protocol, which refers to types that the
+   * protocol has already defined by their name.
+   * @internal
+   */
+  messageJSON(scope: SchemaJSONScope): Record<string, unknown> {
     const json: Record<string, unknown> = {
-      request: extractRequestFields(this.requestType),
-      response: this.responseType.toJSON(),
+      request: this.requestType.fieldsJSON(scope),
+      response: this.responseType.schemaJSON(scope),
     };
     if (this.doc) {
       json.doc = this.doc;
@@ -80,8 +91,9 @@ export class Message {
     if (this.oneWay) {
       json["one-way"] = true;
     }
-    const errors = this.errorType.toJSON();
-    if (Array.isArray(errors) && errors.length > 1) {
+    // The first one is the string that every message can fail with.
+    const errors = this.errorType.schemaJSON(scope) as JSONType[];
+    if (errors.length > 1) {
       json.errors = errors.slice(1);
     }
     return json;
@@ -138,9 +150,4 @@ function createParameter(
     order,
     default: parameter.default,
   } as RecordFieldParams;
-}
-
-function extractRequestFields(requestType: RecordType): unknown[] {
-  const json = requestType.toJSON() as Record<string, unknown>;
-  return json.fields as unknown[];
 }

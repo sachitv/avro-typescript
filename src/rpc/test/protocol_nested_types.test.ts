@@ -40,17 +40,19 @@ describe("a protocol with a type inside another one", () => {
 });
 
 describe("a protocol with a type that is used before its definition", () => {
-  it("still lists that type", () => {
-    // B is not defined inside A, only mentioned there first.
-    const protocol = Protocol.create({
-      protocol: "P",
-      types: [
-        { type: "record", name: "A", fields: [{ name: "b", type: "B" }] },
-        { type: "record", name: "B", fields: [{ name: "x", type: "int" }] },
-      ],
-      messages: {},
-    });
-    const { types } = JSON.parse(protocol.toString());
-    assertEquals(types.map((type: { name: string }) => type.name), ["A", "B"]);
+  it("defines that type where it is used first", () => {
+    const b = {
+      type: "record",
+      name: "B",
+      fields: [{ name: "x", type: "int" }],
+    };
+    const a = { type: "record", name: "A", fields: [{ name: "b", type: "B" }] };
+    const protocol = Protocol.create({ protocol: "P", types: [a, b] });
+    const text = protocol.toString();
+    // Peers could not read a text that defines B twice, or uses it before.
+    assertEquals(JSON.parse(text).types, [
+      { name: "A", type: "record", fields: [{ name: "b", type: b }] },
+    ]);
+    assertEquals(Protocol.create(JSON.parse(text)).toString(), text);
   });
 });

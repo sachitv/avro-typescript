@@ -2,7 +2,7 @@ import type { CreateTypeOptions, SchemaLike } from "../../type/create_type.ts";
 import type { MetadataMap } from "../protocol/wire_format/metadata.ts";
 import type { CallRequestEnvelope } from "../protocol/wire_format/messages.ts";
 import type { Resolver } from "../../schemas/resolver.ts";
-import type { Type } from "../../schemas/type.ts";
+import type { NamedType } from "../../schemas/complex/named_type.ts";
 import type { Message } from "./message_definition.ts";
 
 /**
@@ -193,7 +193,7 @@ export interface ProtocolLike {
   /** Gets the name of the protocol. */
   getName(): string;
   /** Returns an array of named types defined in the protocol. */
-  getNamedTypes(): Type[];
+  getNamedTypes(): NamedType[];
   /** Retrieves metadata information about the protocol. */
   getProtocolInfo(): ProtocolInfo;
 }

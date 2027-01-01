@@ -15,6 +15,7 @@ import type {
 } from "./definitions/protocol_definitions.ts";
 import {
   bytesToHex,
+  namespaceOf,
   normalizeProtocolName,
   stringifyProtocol,
 } from "./protocol/protocol_helpers.ts";
@@ -78,8 +79,10 @@ export class Protocol implements ProtocolLike {
       attrs.namespace ?? opts.namespace,
     );
     const registry = opts.registry ?? new Map<string, Type>();
+    // As for a schema, a name with dots in it says what the namespace is.
+    const namespace = namespaceOf(name);
     const createOpts: CreateTypeOptions = {
-      namespace: attrs.namespace ?? opts.namespace,
+      namespace,
       registry,
     };
 
@@ -101,7 +104,7 @@ export class Protocol implements ProtocolLike {
 
     return new Protocol(
       name,
-      attrs.namespace ?? opts.namespace,
+      namespace || undefined,
       messages,
       registry,
     );
@@ -159,8 +162,8 @@ export class Protocol implements ProtocolLike {
   /**
    * Gets all named types defined in the protocol.
    */
-  getNamedTypes(): Type[] {
-    const named: Type[] = [];
+  getNamedTypes(): NamedType[] {
+    const named: NamedType[] = [];
     for (const type of this.#types.values()) {
       if (type instanceof NamedType) {
         named.push(type);

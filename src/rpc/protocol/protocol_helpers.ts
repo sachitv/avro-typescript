@@ -1,6 +1,7 @@
 import type { ProtocolLike } from "../../rpc/definitions/protocol_definitions.ts";
 import type { MetadataInit } from "../../rpc/protocol/wire_format/metadata.ts";
-import type { Message } from "../../rpc/definitions/message_definition.ts";
+import { SchemaJSONScope } from "../../schemas/schema_json_scope.ts";
+import type { JSONType } from "../../schemas/type.ts";
 import { isNestedType } from "../../type/create_type.ts";
 
 /** TextEncoder instance for encoding strings to UTF-8 bytes. */
@@ -28,25 +29,41 @@ export function normalizeProtocolName(
 }
 
 /**
+ * Returns the namespace of a full name: what comes before its last dot.
+ * @param fullName The name to look at.
+ * @returns The namespace, which is empty for a name without one.
+ */
+export function namespaceOf(fullName: string): string {
+  return fullName.slice(0, Math.max(0, fullName.lastIndexOf(".")));
+}
+
+/**
  * Serializes a protocol to a JSON string containing the protocol name, types, and messages.
+ *
+ * Each named type is defined where it comes first, and is only a name after
+ * that. The specification does not permit a second definition.
  * @param protocol The protocol to stringify.
  * @returns The JSON string representation of the protocol.
  */
 export function stringifyProtocol(protocol: ProtocolLike): string {
-  // Types defined inside another one are written there.
-  const namedTypes = protocol.getNamedTypes().filter((type) =>
-    !isNestedType(type)
-  );
-  const messages: Record<string, Message> = {};
-  for (const [name, message] of protocol.getMessages()) {
-    messages[name] = message;
+  const scope = new SchemaJSONScope();
+  scope.namespace = namespaceOf(protocol.getName());
+  const types: JSONType[] = [];
+  for (const type of protocol.getNamedTypes()) {
+    // One that is defined inside another is written there, as is one that
+    // another has used before.
+    if (!isNestedType(type) && !scope.defined.has(type.getFullName())) {
+      types.push(type.schemaJSON(scope));
+    }
   }
-  // The types/messages already implement toJSON, so JSON.stringify will invoke
-  // their serialization helpers automatically.
+  const messages = new Map<string, unknown>();
+  for (const [name, message] of protocol.getMessages()) {
+    messages.set(name, message.messageJSON(scope));
+  }
   return JSON.stringify({
     protocol: protocol.getName(),
-    types: namedTypes.length ? namedTypes : undefined,
-    messages,
+    types: types.length ? types : undefined,
+    messages: Object.fromEntries(messages),
   });
 }
 

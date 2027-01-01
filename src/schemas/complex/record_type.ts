@@ -110,6 +110,11 @@ export interface RecordTypeParams extends ResolvedNames {
    * - `InterpretedReaderStrategy`: Delegates to type.read() for simplicity.
    */
   readerStrategy?: RecordReaderStrategy;
+  /**
+   * Whether the schema defines this as an `error`, which is a record that a
+   * message of a protocol can fail with.
+   */
+  isError?: boolean;
 }
 
 /**
@@ -128,15 +133,23 @@ export class RecordType extends NamedType<Record<string, unknown>> {
   #fieldTypes: Type[];
   #fieldHasDefault: boolean[];
   #fieldDefaultGetters: Array<(() => unknown) | undefined>;
+  readonly #isError: boolean;
 
   /**
    * Creates a new RecordType.
    * @param params The record type parameters.
    */
   constructor(params: RecordTypeParams) {
-    const { fields, validate, writerStrategy, readerStrategy, ...names } =
-      params;
+    const {
+      fields,
+      validate,
+      writerStrategy,
+      readerStrategy,
+      isError = false,
+      ...names
+    } = params;
     super(names, validate ?? true);
+    this.#isError = isError;
 
     this.#fields = [];
     this.#fieldNameToIndex = new Map();
@@ -159,6 +172,11 @@ export class RecordType extends NamedType<Record<string, unknown>> {
     } else {
       this.#setFields(fields);
     }
+  }
+
+  /** Whether the schema defines this as an `error` and not a `record`. */
+  public isError(): boolean {
+    return this.#isError;
   }
 
   /**
@@ -569,19 +587,31 @@ export class RecordType extends NamedType<Record<string, unknown>> {
    * @internal Called by types on their children; use `toJSON()` instead.
    */
   public override schemaJSON(scope: SchemaJSONScope): JSONType {
+    return namedTypeJSON(
+      this,
+      this.#isError ? "error" : "record",
+      scope,
+      () => {
+        // Field types resolve names in this record's namespace, as when parsed.
+        const enclosing = scope.namespace;
+        scope.namespace = this.getNamespace();
+        try {
+          return { fields: this.fieldsJSON(scope) };
+        } finally {
+          scope.namespace = enclosing;
+        }
+      },
+    );
+  }
+
+  /**
+   * Returns the JSON of the fields alone, for the parameters of a message: those
+   * are a record without a name.
+   * @internal
+   */
+  public fieldsJSON(scope: SchemaJSONScope): JSONType[] {
     this.#ensureFields();
-    return namedTypeJSON(this, "record", scope, () => {
-      // Field types resolve names in this record's namespace, as when parsed.
-      const enclosing = scope.namespace;
-      scope.namespace = this.getNamespace();
-      try {
-        return {
-          fields: this.#fields.map((field) => this.#fieldJSON(field, scope)),
-        };
-      } finally {
-        scope.namespace = enclosing;
-      }
-    });
+    return this.#fields.map((field) => this.#fieldJSON(field, scope));
   }
 
   #fieldDefaultJSON(field: RecordField): JSONType {
