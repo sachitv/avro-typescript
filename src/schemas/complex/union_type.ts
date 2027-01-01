@@ -4,7 +4,7 @@ import { type CheckedSyncWriter, getCodegen } from "../codegen/codegen.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import { BaseType } from "../base_type.ts";
 import { isPlainObject } from "./is_plain_object.ts";
-import { getNamedType } from "./get_named_type.ts";
+import { getNamedType } from "../internal/get_named_type.ts";
 import { FixedType } from "./fixed_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
