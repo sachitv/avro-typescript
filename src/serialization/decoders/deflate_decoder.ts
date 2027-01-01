@@ -8,6 +8,10 @@ import type { Decoder } from "./decoder.ts";
  * It uses the web standard `DecompressionStream`. Only in Node, where that takes
  * long to set up for each block, it uses `node:zlib`. Each block is then
  * decompressed on the calling thread, which can do nothing else meanwhile.
+ *
+ * Known difference: in Node, extra bytes after the compressed data are ignored,
+ * as the synchronous decoder does everywhere. In other runtimes they are an
+ * error.
  */
 export class DeflateDecoder implements Decoder {
   /**
