@@ -37,6 +37,8 @@
   and something there that starts to work fails the run too.
 - `deno task interop:js:npm`: the same with the npm package in Node, after
   `deno task npm:build`. CI runs both.
+- `deno task interop:guide`: runs the programs in `MIGRATING_FROM_AVSC.md` in
+  Node, each client with each server. It also needs `deno task npm:build`.
 - `deno task interop:java`: the same calls between this library and Apache's
   library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
 - `deno task interop:serialization`: writes and reads random data with both, and
