@@ -80,8 +80,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The minimum in the npm package, and the current LTS version.
-        node-version: ["22", "24"]
+        # The minimum in the npm package, and the later LTS versions.
+        node-version: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
@@ -94,7 +94,9 @@ jobs:
         run: deno task interop:js
       - name: Build npm package
         run: deno task npm:build
-      - name: The same with the npm package in Node
+      - name: Check the npm package in Node
+        run: deno task interop:npm
+      - name: The calls with the npm package in Node
         run: deno task interop:js:npm
       - name: Run the programs in the migration guide
         run: deno task interop:guide

@@ -47,6 +47,8 @@
     "interop:install:java": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openjdk-25-jdk-headless maven",
     // The package packages/interop is not part of `deno fmt` and `deno lint`.
     "interop:lint": "cd packages/interop && deno fmt --check && deno lint",
+    // The npm package by itself, in Node. It needs `deno task npm:build`.
+    "interop:npm": "cd packages/interop && node --test npm_package.ts",
     // Calls between this library and others for JavaScript, which need npm packages.
     "interop:js": "cd packages/interop && deno install --frozen && deno run -A rpc_javascript.ts",
     // The same with the npm package, in Node. It needs `deno task npm:build`.
@@ -72,7 +74,7 @@
     "interop:golden:rpc": "$HOME/.cache/avro-typescript/python/bin/python scripts/generate_python_rpc_data.py",
     // All of these tests, without the tasks that install, lint or write files. And
     // then everything that CI checks. The devcontainer deno-only has the tools.
-    "interop:all": "deno task npm:build && deno task interop:js && deno task interop:js:npm && deno task interop:guide && deno task interop:java && deno task interop:serialization && deno task interop:serialization:no-codegen && deno task interop:serialization:refused && deno task interop:cpp && deno task interop:python && deno task interop:fuzz",
+    "interop:all": "deno task npm:build && deno task interop:npm && deno task interop:js && deno task interop:js:npm && deno task interop:guide && deno task interop:java && deno task interop:serialization && deno task interop:serialization:no-codegen && deno task interop:serialization:refused && deno task interop:cpp && deno task interop:python && deno task interop:fuzz",
     "test:all": "deno fmt --check && deno lint && deno task interop:lint && deno task jsdoc:lint && deno task test:ci && deno task coverage:verify && deno task interop:all",
     // The same in the devcontainer deno-only, which only needs Docker. The
     // first makes the container if there is none.

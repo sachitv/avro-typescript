@@ -92,9 +92,8 @@ net.createServer((socket) => {
     readable: Readable.toWeb(socket),
     writable: Writable.toWeb(socket),
   }, { mode: "stateful", framing: "netty" });
-  listener.addEventListener("error", ({ error, detail }) => {
-    // It is in `error` from Node 25 on, and in `detail` before that.
-    console.error((error ?? detail).message);
+  listener.addEventListener("error", ({ error }) => {
+    console.error(error.message);
   });
 }).listen(8080);
 ```

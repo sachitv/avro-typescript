@@ -48,9 +48,13 @@ export abstract class MessageEndpoint extends EventTarget {
   protected dispatchError(err: unknown): void {
     const error = toError(err);
     if (typeof ErrorEvent === "function") {
-      this.dispatchEvent(new ErrorEvent("error", { error }));
+      // Not every runtime has ErrorEvent: Node does since version 25. Listeners
+      // must not depend on that, so both events have `error` and `detail`.
+      const event = new ErrorEvent("error", { error });
+      this.dispatchEvent(Object.assign(event, { detail: error }));
     } else {
-      this.dispatchEvent(new CustomEvent("error", { detail: error }));
+      const event = new CustomEvent("error", { detail: error });
+      this.dispatchEvent(Object.assign(event, { error }));
     }
   }
 
