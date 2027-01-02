@@ -2,6 +2,8 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { InvalidBlockError } from "../../container/errors.ts";
 import type { SyncReadableTapLike } from "../../tap_sync.ts";
+import { createType } from "../../../type/create_type.ts";
+import { EmptyRecordLimit } from "../empty_record_limit.ts";
 import { RecordBlock, type RecordReading } from "../record_block.ts";
 
 /** Reads records that are ints, unless told otherwise. */
@@ -9,6 +11,7 @@ function reading(overrides: Partial<RecordReading> = {}): RecordReading {
   return {
     records: { readSync: (tap: SyncReadableTapLike) => tap.readInt() },
     maxItemsPerRecord: undefined,
+    emptyRecords: new EmptyRecordLimit(createType("int")),
     assertNotReleased() {},
     ...overrides,
   };
@@ -26,6 +29,17 @@ describe("RecordBlock", () => {
     }
     assertEquals(block.left, 0);
     block.assertComplete();
+  });
+
+  it("claims its records when it is made, before any is read", () => {
+    const emptyRecords = new EmptyRecordLimit(createType("null"));
+    const block = { offset: 40, count: 6_000_000, data: new Uint8Array() };
+    new RecordBlock(reading({ emptyRecords }), block);
+    assertThrows(
+      () => new RecordBlock(reading({ emptyRecords }), block),
+      InvalidBlockError,
+      "block at offset 40: 6000000 records that take no bytes",
+    );
   });
 
   it("can have no records", () => {

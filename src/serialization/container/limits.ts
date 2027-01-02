@@ -35,6 +35,10 @@ export interface ContainerLimits {
    * option when it is higher. Null fields that the reader schema drops count
    * too. A wrong count in a tiny file could otherwise use up all memory.
    *
+   * The records of a file that take up no space themselves have the same limit,
+   * for the whole file. Going over it throws an `InvalidBlockError` before any
+   * record of that block is read.
+   *
    * This does not make files from untrusted sources safe to read: a schema can
    * be made to turn little data into very many values in other ways. Read such
    * files in a process of their own, with a memory limit.
