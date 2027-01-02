@@ -214,6 +214,12 @@ without notice. The encoded data is the same. Logical types keep the values that
 they have: `timestamp-millis` is still a `Date` and `timestamp-micros` a bigint.
 Readers and writers of files accept the option too.
 
+### `timestamp-millis` is a `Date`
+
+A `Date` ends in the year 275760, and begins as long before 1970. Reading a
+`timestamp-millis` beyond that throws a `RangeError`. To read such data, use a
+plain `long` for that field in your `readerSchema`.
+
 ### Missing record fields are written with their default
 
 A record can be written without a field that has a default. The default is then
