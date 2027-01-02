@@ -180,22 +180,28 @@ function getWays(
 function prepare(seed: number) {
   const { schema, names, values, reader } = makeCase(seed);
   const type = lib.createType(schema, DEFAULT) as Any;
-  const resolver = (lib.createType(reader, DEFAULT) as Any)
-    .createResolver(type);
+  const readerType = lib.createType(reader, DEFAULT) as Any;
+  let resolver: Any;
+  try {
+    resolver = readerType.createResolver(type);
+  } catch {
+    // About one of 5,000 versions can read no value at all, such as ["null"]
+    // for [long]. The comparison with Java checks that this is right.
+  }
   const library = values.map((value: Plain) =>
     toLibrary(schema, value, type, names, DEFAULT)
   );
   const encoded = library.map((value) =>
     new Uint8Array(type.toSyncBuffer(value))
   );
-  const isLarge = encoded.some((data) => {
+  const isLarge = resolver && encoded.some((data) => {
     try {
       return toText(resolver.fromBytes(data)).length > LARGE_RESULT;
     } catch {
       return false; // The other version cannot read it.
     }
   });
-  const types: Record<string, Any> = isLarge
+  const types: Record<string, Any> = isLarge || !resolver
     ? { read: type }
     : { read: type, resolve: resolver };
   return {
