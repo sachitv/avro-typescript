@@ -15,6 +15,7 @@ Thumbs.db
 
 # Coverage
 /coverage/
+/test-results.xml
 
 # Environment variables
 .env

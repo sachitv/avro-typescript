@@ -15,7 +15,7 @@
   the command palette.
 - Pick one of the available definitions to get a consistent environment:
   - `deno-only` has Deno, and for the `interop` tasks also Node, Java, Maven,
-    Python and clang 23.
+    Python and clang 23, so that `deno task test:all` runs there.
   - `deno-and-tools` has the same, and coding agents. It mounts their
     credentials from your home folder, so these files have to exist.
 
@@ -47,8 +47,10 @@
 - `deno task interop:serialization`: writes and reads random data with both, and
   compares the results. CI runs the same 200 seeds each time. For others, add
   `--from=200 --to=300`. A failure prints the seed, so `--from=7 --to=8` repeats
-  only that one. Differences that are known are in `EXPECTED_DIFFERENCES`, and
-  in `LIBRARIES` for the next two.
+  only that one. `interop:serialization:no-codegen` and
+  `interop:serialization:refused` do it without generated code, and CI runs them
+  too. Differences that are known are in `EXPECTED_DIFFERENCES`, and in
+  `LIBRARIES` for the next two.
 - `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
   libraries for C++ and Python, but only values and files. The first compiles
   with clang 23 as C++26, and keeps the library in `packages/interop/cpp/build`.
@@ -66,6 +68,20 @@
   seeds each time. Every night it runs the comparison for Java and the damaged
   data with new seeds, and opens an issue if something fails. If a seed shows a
   bug, add it to the tests.
+- `deno task interop:all`: runs all of these, except for `interop:lint` and the
+  two that write files.
+- `deno task test:all`: runs everything that CI checks, which takes about 9
+  minutes. It needs the tools of CI, and there are two ways to have them:
+  - `deno task test:all:devcontainer` runs it in the devcontainer `deno-only`,
+    and only needs Docker. The first time, it makes the container. Only Node 24
+    is missing there, which CI has besides Node 22. If an `interop:install` task
+    changes, remove the container, to get a new one.
+  - On Ubuntu or Debian without a container, install Python with `venv`, and
+    Node 22.18 or later from nodejs.org or with nvm. The Node in the packages of
+    Ubuntu cannot run TypeScript files. Then run `deno task interop:install`
+    and, without Java and Maven, `deno task interop:install:java`. They use
+    `sudo` for `apt-get` by themselves, so do not run them with it. Then run
+    `deno task test:all`.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.

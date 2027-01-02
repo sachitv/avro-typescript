@@ -43,6 +43,8 @@
     "interop:install:cpp": "packages/interop/cpp/install.sh",
     // Not in this folder, as a devcontainer has the same one with another Python.
     "interop:install:python": "python3 -m venv $HOME/.cache/avro-typescript/python && $HOME/.cache/avro-typescript/python/bin/pip install --quiet --disable-pip-version-check -r packages/interop/python/requirements.txt",
+    // Java and Maven, which the devcontainers and CI already have.
+    "interop:install:java": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openjdk-25-jdk-headless maven",
     // The package packages/interop is not part of `deno fmt` and `deno lint`.
     "interop:lint": "cd packages/interop && deno fmt --check && deno lint",
     // Calls between this library and others for JavaScript, which need npm packages.
@@ -55,6 +57,9 @@
     "interop:java": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A rpc_java.ts",
     // Random data, written and read by this library and by Apache's for Java.
     "interop:serialization": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A serialization_java.ts",
+    // The same without generated code, and where the runtime refuses it.
+    "interop:serialization:no-codegen": "deno task interop:serialization --entry=../../src/mod_no_codegen.ts",
+    "interop:serialization:refused": "DENO_V8_FLAGS=--disallow-code-generation-from-strings deno task interop:serialization",
     // The same with Apache's for C++. Builds them with clang first.
     "interop:cpp": "cd packages/interop && cpp/build.sh && deno run -A serialization_others.ts --with=cpp",
     // And for Python, after `deno task interop:install:python`.
@@ -65,6 +70,13 @@
     "interop:golden": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && cpp/build.sh && deno run -A golden.ts",
     // Writes the recorded calls in test-data/interop/rpc/python.
     "interop:golden:rpc": "$HOME/.cache/avro-typescript/python/bin/python scripts/generate_python_rpc_data.py",
+    // All of these tests, without the tasks that install, lint or write files. And
+    // then everything that CI checks. The devcontainer deno-only has the tools.
+    "interop:all": "deno task npm:build && deno task interop:js && deno task interop:js:npm && deno task interop:guide && deno task interop:java && deno task interop:serialization && deno task interop:serialization:no-codegen && deno task interop:serialization:refused && deno task interop:cpp && deno task interop:python && deno task interop:fuzz",
+    "test:all": "deno fmt --check && deno lint && deno task interop:lint && deno task jsdoc:lint && deno task test:ci && deno task coverage:verify && deno task interop:all",
+    // The same in the devcontainer deno-only, which only needs Docker. The
+    // first makes the container if there is none.
+    "test:all:devcontainer": "deno run -A npm:@devcontainers/cli@0.93.0 up --workspace-folder . --config .devcontainer/deno-only/devcontainer.json && deno run -A npm:@devcontainers/cli@0.93.0 exec --workspace-folder . --config .devcontainer/deno-only/devcontainer.json deno task test:all",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.
