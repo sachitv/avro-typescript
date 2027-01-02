@@ -82,8 +82,8 @@ A file that is damaged, or is not an Avro file, throws a subclass of
 
 - **A mistake inside a nested record** of the schema is only found when that
   record is first used, and throws a plain `Error`.
-- **Problems inside the data of a record** keep their own errors, for example an
-  error named `ReadBufferError`, a `RangeError`, or what the decoder throws. An
+- **Problems inside the data of a record** keep their own errors, for example a
+  `ReadBufferError`, a `RangeError`, or what the decoder throws. An
   enum index that is out of range throws a plain `Error`.
 - **After an error,** the iterator of an `AvroReader` does not go on: its `next()`
   throws the same error each time.
