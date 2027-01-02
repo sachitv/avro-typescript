@@ -1,5 +1,5 @@
-# The versions that CI uses, which are also for mise. Change them only here, and in
-# .devcontainer, which cannot read this file. A test checks that they are the same.
+# The versions that CI uses, which are also for mise. What cannot read this file has
+# its own copy, as DEVELOP.md says. A test checks that they are the same.
 # Java, Python and Node are without a patch version, to get the latest fixes.
 # Node is the oldest that the npm package supports. CI also has later ones.
 deno 2.9.10

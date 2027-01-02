@@ -27,12 +27,14 @@ describe(".tool-versions", () => {
   for (const { name } of Deno.readDirSync(WORKFLOWS)) {
     it(`is where ${name} has its versions from`, () => {
       const inputs = read(`.github/workflows/${name}`).matchAll(
-        /^ *((?:deno|java|node|python)-version(?:-file)?): *(.+)$/gm,
+        /^ *["']?((?:deno|java|node|python)-version(?:-file)?)["']?: *(.+)$/gm,
       );
       for (const [, input, value] of inputs) {
-        // The versions of Node to test with are a list in the workflow.
+        // The versions of Node to test with are a list in the workflow, which
+        // begins with the one in the file.
         const isList = input === "node-version" &&
-          (value.startsWith("[") || value === "${{ matrix.node-version }}");
+          (value.startsWith(`["${versions.nodejs}", `) ||
+            value === "${{ matrix.node-version }}");
         assert(
           isList || input.endsWith("-file") && value === ".tool-versions",
           `use ${input.replace(/-file$/, "")}-file: .tool-versions, ` +
@@ -42,15 +44,20 @@ describe(".tool-versions", () => {
     });
   }
 
-  for (const name of ["deno-only", "deno-and-tools"]) {
+  for (const { name } of Deno.readDirSync(new URL(".devcontainer/", ROOT))) {
     it(`has the same versions as the devcontainer ${name}`, () => {
       const { features } = parse(
         read(`.devcontainer/${name}/devcontainer.json`),
-      ) as { features: Record<string, { version: string }> };
+      ) as {
+        features: Record<string, { version: string; jdkDistro?: string }>;
+      };
       const get = (feature: string) => features[feature].version;
+      const java = features["ghcr.io/devcontainers/features/java:1"];
+      // What SDKMAN, which installs it, calls Temurin.
+      assertEquals(java.jdkDistro, "tem");
       assertEquals({
         deno: get("ghcr.io/devcontainers-community/features/deno:1"),
-        java: `temurin-${get("ghcr.io/devcontainers/features/java:1")}`,
+        java: `temurin-${java.version}`,
         nodejs: get("ghcr.io/devcontainers/features/node:1"),
         python: get("ghcr.io/devcontainers/features/python:1"),
       }, versions);
@@ -64,5 +71,10 @@ describe(".tool-versions", () => {
     const version = versions.java.replace("temurin-", "");
     const task = tasks["interop:install:java"];
     assert(task.includes(`openjdk-${version}-jdk`), task);
+  });
+
+  it("has the oldest version of Node that the npm package allows", () => {
+    const script = read("scripts/build_npm.ts");
+    assert(script.includes(`node: ">=${versions.nodejs}"`), versions.nodejs);
   });
 });

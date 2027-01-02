@@ -8,8 +8,9 @@
 - `.tool-versions` has the version of Deno that CI uses, and those of Java, Node
   and Python for the `interop` tasks. [mise](https://mise.jdx.dev) installs them
   with `mise install`; Deno itself does not read the file. To change a version,
-  change it there and in both files in `.devcontainer`. A test fails if they
-  differ, or if a workflow has a version of its own.
+  change it there and in both files in `.devcontainer`. Java is also in the task
+  `interop:install:java`, and Node in `ci.yml` and `scripts/build_npm.ts`. A
+  test says what does not match, and if a workflow has a version of its own.
 
 ## Devcontainer
 
