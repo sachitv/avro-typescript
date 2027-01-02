@@ -12,7 +12,9 @@ CXX=${CXX:-clang++-23}
 STANDARD=26
 # Without this, clang refuses the version 10 of fmt in Ubuntu 26.04 and Debian 13
 # as C++20 or later. Then fmt checks its formats when they are used.
-FLAGS=-DFMT_CONSTEVAL=
+# And with fmt inside, the program also runs where it is not installed, which CI
+# needs for the one in its cache.
+FLAGS=(-DFMT_CONSTEVAL= -DFMT_HEADER_ONLY)
 AVRO=build/avro-$COMMIT
 # Another compiler cannot always use what the first has built, and a devcontainer
 # has the same folder. Other flags in this script need a new one too.
@@ -35,12 +37,12 @@ if [ ! -f "$LIBRARY/complete" ]; then
   # It takes the codecs that it finds, and then needs more libraries here.
   cmake -S "$AVRO/lang/c++" -B "$LIBRARY" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
-    -DCMAKE_CXX_STANDARD="$STANDARD" -DCMAKE_CXX_FLAGS="-w $FLAGS" \
+    -DCMAKE_CXX_STANDARD="$STANDARD" -DCMAKE_CXX_FLAGS="-w ${FLAGS[*]}" \
     -DAVRO_BUILD_TESTS=OFF -DAVRO_BUILD_EXECUTABLES=OFF \
     -DAVRO_BUILD_SHARED=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Snappy=ON \
     -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON >/dev/null
   cmake --build "$LIBRARY" --parallel "$(nproc)" >/dev/null
   touch "$LIBRARY/complete"
 fi
-"$CXX" "-std=c++$STANDARD" "$FLAGS" -O1 -I"$AVRO/lang/c++/include/avro" \
-  -I"$LIBRARY" peer.cc "$LIBRARY/libavrocpp_s.a" -lfmt -lz -o build/peer
+"$CXX" "-std=c++$STANDARD" "${FLAGS[@]}" -O1 -I"$AVRO/lang/c++/include/avro" \
+  -I"$LIBRARY" peer.cc "$LIBRARY/libavrocpp_s.a" -lz -o build/peer
