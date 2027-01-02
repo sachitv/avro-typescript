@@ -74,6 +74,8 @@ export interface MessageTransportOptions {
   mode?: "stateless" | "stateful";
   /**
    * Custom decoder for call request envelopes. Defaults to decodeCallRequestEnvelope.
+   * It also gets the first message of avro-js on an open connection, which is a
+   * handshake without a request.
    */
   requestDecoder?: CallRequestEnvelopeDecoder;
   /**

@@ -198,9 +198,10 @@ export class StatefulEmitter extends MessageEmitter {
 
   #receive(envelope: CallResponseEnvelope): void {
     const sent = envelope.metadata.get("id");
-    // A server that does not send the id back responds in order.
+    // A server that does not send the id back responds in order. Apache's
+    // avro-js sends its negative. Ours are always positive.
     const id = sent?.length === 4
-      ? new DataView(sent.buffer, sent.byteOffset).getInt32(0)
+      ? Math.abs(new DataView(sent.buffer, sent.byteOffset).getInt32(0))
       : this.#waiting.keys().next().value;
     const call = this.#waiting.get(id!);
     if (call) {

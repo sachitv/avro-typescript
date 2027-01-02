@@ -15,8 +15,11 @@ import {
 } from "../protocol/transports/transport_helpers.ts";
 import {
   encodeHandshakeResponse,
+  type HandshakeRequestMessage,
   type HandshakeResponseInit,
+  readHandshakeRequestFromTap,
 } from "../protocol/wire_format/handshake.ts";
+import { ReadableTap } from "../../serialization/tap.ts";
 import {
   type CallRequestEnvelope,
   decodeCallRequestEnvelope,
@@ -28,12 +31,40 @@ import { RequestHandler } from "./request_handler.ts";
 /** How many requests of one connection are handled at the same time. */
 const MAX_ACTIVE_REQUESTS = 100;
 
+/** What the handshake tells about the client. */
+interface Client {
+  /** Its protocol, if it is not the same as the listener's. */
+  protocol?: PeerProtocol;
+  /** Whether it expects the positive of a negative id. */
+  negatesIds: boolean;
+}
+
+/**
+ * Reads a message that is only a handshake. Apache's avro-js starts a connection
+ * with one, and not with a handshake that is followed by a request.
+ * @param message The first message of a connection.
+ * @returns The handshake, or undefined if the message is anything else.
+ */
+async function readOnlyHandshake(
+  message: Uint8Array,
+): Promise<HandshakeRequestMessage | undefined> {
+  const tap = new ReadableTap(toArrayBuffer(message));
+  try {
+    const handshake = await readHandshakeRequestFromTap(tap);
+    return tap.getPos() === message.length ? handshake : undefined;
+  } catch {
+    // The decoder of requests tells what is wrong, or reads another format.
+    return undefined;
+  }
+}
+
 /**
  * Listener that answers the requests of a connection until the client closes it.
  *
  * Requests are handled at the same time. Responses to requests with an `id` of
  * four bytes in their metadata are sent as soon as they are ready, and carry that
- * id. The others are sent in the order of the requests.
+ * id. The others are sent in the order of the requests. Apache's avro-js expects
+ * the positive of its negative ids, so a client that starts like it gets that.
  */
 export class StatefulListener extends MessageListener {
   readonly #duplex: BinaryDuplex;
@@ -41,6 +72,7 @@ export class StatefulListener extends MessageListener {
   readonly #writer: MessageWriter;
   readonly #handler: RequestHandler;
   readonly #requestDecoder: CallRequestEnvelopeDecoder;
+  readonly #hasOwnDecoder: boolean;
   readonly #requestTimeout: number;
   readonly #active = new Map<Promise<void>, AbortController>();
   readonly #runPromise: Promise<void>;
@@ -63,6 +95,7 @@ export class StatefulListener extends MessageListener {
   ) {
     super(protocol, opts);
     this.#requestTimeout = opts.requestTimeout ?? 30_000;
+    this.#hasOwnDecoder = opts.requestDecoder !== undefined;
     this.#requestDecoder = opts.requestDecoder ?? decodeCallRequestEnvelope;
     this.#duplex = toBinaryDuplex(transport);
     this.#reader = new MessageReader(this.#duplex.readable, {
@@ -123,7 +156,7 @@ export class StatefulListener extends MessageListener {
         const envelope = await this.#requestDecoder(toArrayBuffer(request), {
           expectHandshake: false,
         });
-        this.#start(envelope, client.protocol);
+        this.#start(envelope, client);
       }
     } catch (error) {
       reason = error;
@@ -149,9 +182,21 @@ export class StatefulListener extends MessageListener {
    * Answers requests with a handshake until one of them succeeds.
    * @returns The client, or undefined if the connection ends before that.
    */
-  async #connect(): Promise<{ protocol?: PeerProtocol } | undefined> {
+  async #connect(): Promise<Client | undefined> {
     let request;
     while ((request = await this.#reader.next())) {
+      const handshake = this.#hasOwnDecoder
+        ? undefined
+        : await readOnlyHandshake(request);
+      if (handshake) {
+        const { client, response } = this.#handler.negotiate(handshake);
+        this.dispatchHandshake(handshake, response);
+        await this.#writer.write(await encodeHandshakeResponse(response));
+        if (response.match === "NONE") {
+          continue;
+        }
+        return { protocol: client, negatesIds: true };
+      }
       const envelope = await this.#requestDecoder(toArrayBuffer(request), {
         expectHandshake: true,
       });
@@ -166,8 +211,9 @@ export class StatefulListener extends MessageListener {
       }
       // The client only knows that it is connected when it has the response, so
       // it does not send another request before that.
-      await this.#start(envelope, client, response);
-      return { protocol: client };
+      const connected = { protocol: client, negatesIds: false };
+      await this.#start(envelope, connected, response);
+      return connected;
     }
     return undefined;
   }
@@ -175,7 +221,7 @@ export class StatefulListener extends MessageListener {
   /** Handles a request, without waiting for the ones before it. */
   #start(
     envelope: CallRequestEnvelope,
-    client: PeerProtocol | undefined,
+    { protocol: client, negatesIds }: Client,
     handshake?: HandshakeResponseInit,
   ): Promise<void> {
     const controller = new AbortController();
@@ -200,6 +246,7 @@ export class StatefulListener extends MessageListener {
           signal: controller.signal,
           handshake,
           isOneWay,
+          negateId: negatesIds,
         }).finally(stopTimer);
         await before;
         if (!isOneWay) {

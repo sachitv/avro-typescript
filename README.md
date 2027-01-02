@@ -1341,6 +1341,11 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
   listener responds in the order of the requests. The emitter expects that order
   from a server that does not send the `id` back, and no response to one-way
   messages, as the specification says.
+- **Apache's `avro-js` works too**, as a client and as a server. It starts with
+  a handshake only, and answers an `id` with its negative, so a listener makes
+  the negative ids of a client that starts that way positive. `avro-js` does not
+  tell the server which messages are one-way, so it gets a response to them, and
+  reports that as an `orphan response`. The call itself works.
 - **Limits are for each request**, and not for the connection: `requestTimeout`
   and `maxRequestSize`. Receiving a request, handling it and sending the
   response can each take as long as `requestTimeout`. A listener handles at most
