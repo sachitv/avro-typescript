@@ -33,19 +33,19 @@ export abstract class InMemoryBufferBase {
  * Key features:
  * - Fixed size: The buffer size is determined at construction and cannot be resized.
  * - Random access: Supports reading at arbitrary byte offsets.
- * - Strict bounds checking: Operations that exceed buffer bounds throw RangeError.
+ * - Strict bounds checking: Operations that exceed buffer bounds throw ReadBufferError.
  * - Efficient: Uses Uint8Array for fast byte-level operations.
  *
  * @example
  * ```typescript
  * const arrayBuffer = new ArrayBuffer(1024);
- * const buffer = new StrictInMemoryReadableBuffer(arrayBuffer);
+ * const buffer = new InMemoryReadableBuffer(arrayBuffer);
  *
  * // Read some data
  * const data = await buffer.read(0, 4); // Returns Uint8Array of 4 bytes
  *
  * // This will throw:
- * await buffer.read(1020, 10); // RangeError: Operation exceeds buffer bounds
+ * await buffer.read(1020, 10); // ReadBufferError: Operation exceeds buffer bounds
  * ```
  */
 export class InMemoryReadableBuffer extends InMemoryBufferBase
@@ -112,19 +112,19 @@ export class InMemoryReadableBuffer extends InMemoryBufferBase
  * Key features:
  * - Fixed size: The buffer size is determined at construction and cannot be resized.
  * - Sequential writes: Maintains an internal offset that advances with each write.
- * - Strict bounds checking: Throws RangeError when write would exceed buffer capacity.
+ * - Strict bounds checking: Throws WriteBufferError when write would exceed buffer capacity.
  * - Efficient: Uses Uint8Array for fast byte-level operations.
  *
  * @example
  * ```typescript
  * const arrayBuffer = new ArrayBuffer(1024);
- * const buffer = new StrictInMemoryWritableBuffer(arrayBuffer);
+ * const buffer = new InMemoryWritableBuffer(arrayBuffer);
  *
  * // Write some data
  * await buffer.appendBytes(new Uint8Array([1, 2, 3, 4]));
  *
  * // This will throw if buffer is full:
- * await buffer.appendBytes(new Uint8Array(2000)); // RangeError: Write operation exceeds buffer bounds
+ * await buffer.appendBytes(new Uint8Array(2000)); // WriteBufferError: Write operation exceeds buffer bounds
  * ```
  */
 export class InMemoryWritableBuffer extends InMemoryBufferBase
@@ -154,7 +154,7 @@ export class InMemoryWritableBuffer extends InMemoryBufferBase
 
   /**
    * Checks if writing the given data at the specified offset would exceed buffer bounds.
-   * Throws a RangeError if the operation would exceed bounds.
+   * Throws a WriteBufferError if the operation would exceed bounds.
    * @param offset The offset to write at.
    * @param data The data to write.
    */
