@@ -150,7 +150,7 @@ the name of the Cloudflare account in it. The settings of the project are:
 - Variable `SKIP_DEPENDENCY_INSTALL`: `1`, as Deno installs the packages.
 - Build watch paths: `src/*`, `packages/docs/*`, `deno.jsonc` and
   `.tool-versions`.
-- Comments on pull requests: off.
+- Comments on pull requests: on, for the address of the preview.
 
 ## Git hooks
 
