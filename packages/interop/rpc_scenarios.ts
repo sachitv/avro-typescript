@@ -42,7 +42,7 @@ export interface Client {
 /** A call of a handler: the name of the message, and its parameter. */
 export type HandlerCall = [name: string, parameter: unknown];
 
-/** A server that listens on a port of 127.0.0.1. */
+/** A server that listens on a port of this computer. */
 export interface Server {
   port: number;
   values: Values;
@@ -282,6 +282,9 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
     await expectEcho(context, 1, "z".repeat(1_000_000));
   },
   async "overlapping calls"(context) {
+    // With Apache's server for Java this takes the sum of these, 2.4 seconds, as
+    // it handles the calls of a connection one after another. Shorter delays
+    // would not show that the responses can come in another order.
     const delays = Array.from({ length: 50 }, (_, i) => (i * 37) % 100);
     const calls = delays.map((ms) => context.client.call("slow", { ms }));
     expectEqual(await Promise.all(calls), delays);
@@ -305,6 +308,7 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
     await context.client.call("note", { a: 5 });
     const sleep = () => new Promise((resolve) => setTimeout(resolve, 10));
     // Long enough for a second call, or for a response that should not come.
+    // Nothing tells when that is over, so this cannot end sooner.
     for (let i = 0; i < 30; i++) {
       await sleep();
     }
