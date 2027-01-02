@@ -1,3 +1,4 @@
+import type { ResolverOptions } from "./schemas/complex/record_resolver_cache.ts";
 import {
   AvroFileParser,
   type DecoderRegistry,
@@ -19,15 +20,10 @@ export type { DecoderRegistry, ParsedAvroHeader };
  * Options for reading Avro data, including schema resolution, custom decoders,
  * size limits, and close hooks.
  */
-export interface ReaderSchemaOptions extends ContainerLimits, ValueOptions {
+export interface ReaderSchemaOptions
+  extends ContainerLimits, ResolverOptions, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
-  /**
-   * Match record, enum and fixed names between the writer's and the reader's
-   * schemas by their unqualified name, as the Avro specification says. Off by
-   * default, as this library compares full names.
-   */
-  ignoreNamespaces?: boolean;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */
   decoders?: DecoderRegistry;
   /**

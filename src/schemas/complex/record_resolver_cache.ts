@@ -13,6 +13,27 @@ export interface ResolverOptions {
    * the full name is still preferred.
    */
   ignoreNamespaces?: boolean;
+  /**
+   * In a reader's union, use the writer's own type if it is there, before types
+   * that it can be promoted to. So an `int` read into `["float", "int"]` stays
+   * an `int`. Off by default: the Avro specification takes the first type that
+   * matches, and counts a promotion as a match, which makes it a `float`. Avro's
+   * libraries for Java, C++ and C# do look for the same type first.
+   */
+  preferSameType?: boolean;
+}
+
+/**
+ * Makes the cache for the options of a file reader.
+ * @returns A cache, or undefined if all options are off, as none is needed then.
+ * @internal
+ */
+export function createResolverCache(
+  options?: ResolverOptions,
+): RecordResolverCache | undefined {
+  return options?.ignoreNamespaces || options?.preferSameType
+    ? new RecordResolverCache(options)
+    : undefined;
 }
 
 /**
@@ -27,6 +48,7 @@ export interface ResolverOptions {
  */
 export class RecordResolverCache {
   readonly #ignoreNamespaces: boolean;
+  readonly #preferSameType: boolean;
   readonly #resolvers = new Map<
     RecordType,
     Map<RecordType, RecordResolver | Error>
@@ -40,6 +62,7 @@ export class RecordResolverCache {
    */
   constructor(options?: ResolverOptions) {
     this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
+    this.#preferSameType = options?.preferSameType ?? false;
   }
 
   /**
@@ -49,6 +72,14 @@ export class RecordResolverCache {
    */
   get ignoreNamespaces(): boolean {
     return this.#ignoreNamespaces;
+  }
+
+  /**
+   * Whether a union tries the writer's own type first. It cannot change either.
+   * See {@link ResolverOptions.preferSameType}.
+   */
+  get preferSameType(): boolean {
+    return this.#preferSameType;
   }
 
   /**

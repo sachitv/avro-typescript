@@ -15,6 +15,8 @@ import { DefaultMatcher } from "./default_matcher.ts";
 import { kindOfBranch, kindOfValue, type ValueKind } from "./value_kind.ts";
 import { internString } from "./record_field.ts";
 import { LogicalType } from "../logical/logical_type.ts";
+import { LongType } from "../primitive/long_type.ts";
+import { SafeLongType } from "../primitive/safe_long_type.ts";
 import { Resolver } from "../resolver.ts";
 import { type JSONType, Type } from "../type.ts";
 import { safeStringify } from "../json.ts";
@@ -788,7 +790,8 @@ export class UnionType extends BaseType<UnionValue> {
    * Otherwise uses the first branch that matches, even if a later one is the
    * same type. The specification says: "The first schema in the reader's union
    * that matches the writer's schema is recursively resolved against it."
-   * The exception is a logical type, which goes before the plain types.
+   * The exception is a logical type, which goes before the plain types. With
+   * `preferSameType`, the writer's own type goes before those it is promoted to.
    * @param writerType The writer type to resolve from.
    * @param resolvers The resolvers made so far, when this is part of another one.
    * @returns A resolver for the union value.
@@ -805,7 +808,12 @@ export class UnionType extends BaseType<UnionValue> {
       writerType,
       resolvers?.ignoreNamespaces ?? false,
     );
-    for (const branch of this.#branchesToTry(writerType, candidates)) {
+    const branches = this.#branchesToTry(
+      writerType,
+      candidates,
+      resolvers?.preferSameType ?? false,
+    );
+    for (const branch of branches) {
       try {
         const resolver = branch.type.createResolver(writerType, resolvers);
         return new UnionBranchResolver(this, branch, resolver);
@@ -829,16 +837,27 @@ export class UnionType extends BaseType<UnionValue> {
    * if logical types count. Here the same logical type goes before a plain
    * type, so that `["long", date]` reads a date written with it as a date.
    */
-  #branchesToTry(writerType: Type, branches: BranchInfo[]): BranchInfo[] {
-    if (!isWriterLogicalType(writerType)) {
+  #branchesToTry(
+    writerType: Type,
+    branches: BranchInfo[],
+    preferSameType: boolean,
+  ): BranchInfo[] {
+    const isLogical = isWriterLogicalType(writerType);
+    if (!isLogical && !preferSameType) {
       return branches;
     }
-    // A logical branch refuses a different logical type.
-    const isLogical = (branch: BranchInfo) => isWriterLogicalType(branch.type);
-    return [
-      ...branches.filter((branch) => isLogical(branch)),
-      ...branches.filter((branch) => !isLogical(branch)),
-    ];
+    const written = isLogical ? writerType.getUnderlyingType() : writerType;
+    const rank = ({ type }: BranchInfo) => {
+      if (isWriterLogicalType(type)) {
+        // It refuses a different logical type. Plain data can be anything, such
+        // as a string that is not a UUID, so there it is not the same type.
+        return isLogical ? 0 : 2;
+      }
+      return preferSameType && isSameType(type, written) ? 1 : 2;
+    };
+    return [0, 1, 2].flatMap((wanted) =>
+      branches.filter((branch) => rank(branch) === wanted)
+    );
   }
 
   /**
@@ -1015,6 +1034,13 @@ class UnionBranchResolver extends Resolver<UnionValue> {
       ? wrapUnionValue(this.#branch.name, resolvedValue)
       : resolvedValue as UnionValue;
   }
+}
+
+/** Checks if both are the same type in Avro, whatever the values look like. */
+function isSameType(a: Type, b: Type): boolean {
+  const isLong = (type: Type) =>
+    type instanceof LongType || type instanceof SafeLongType;
+  return a.constructor === b.constructor || (isLong(a) && isLong(b));
 }
 
 /** Checks if both are records, enums or fixed types, subclasses included. */

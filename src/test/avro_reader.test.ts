@@ -672,3 +672,27 @@ describe("AvroReader ignoreNamespaces", () => {
     }
   });
 });
+
+describe("AvroReader preferSameType", () => {
+  const readerSchema = {
+    type: "record",
+    name: "test.Weather",
+    fields: [{ name: "temp", type: ["float", "int"] }],
+  };
+
+  it("is off by default, and uses the writer's own type when on", async () => {
+    const bytes = await Deno.readFile("test-data/weather.avro");
+    for (
+      const [options, expected] of [
+        [{}, { float: 0 }],
+        [{ preferSameType: false }, { float: 0 }],
+        [{ preferSameType: true }, { int: 0 }],
+      ] as const
+    ) {
+      const records = await readAllRecords(
+        AvroReader.fromBuffer(bytes, { readerSchema, ...options }),
+      );
+      assertEquals(records[0], { temp: expected });
+    }
+  });
+});

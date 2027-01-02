@@ -8,7 +8,10 @@ import { describe, it } from "@std/testing/bdd";
 import { SyncReadableTap } from "../../../serialization/tap_sync.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import type { FieldMapping, RecordResolver } from "../record_resolver.ts";
-import { RecordResolverCache } from "../record_resolver_cache.ts";
+import {
+  createResolverCache,
+  RecordResolverCache,
+} from "../record_resolver_cache.ts";
 import { RecordType } from "../record_type.ts";
 import { resolveNames } from "../resolve_names.ts";
 
@@ -159,5 +162,39 @@ describe("RecordResolverCache options", () => {
     const cache = new RecordResolverCache({ ignoreNamespaces: true });
     assertEquals(Reflect.set(cache, "ignoreNamespaces", false), false);
     assertEquals(cache.ignoreNamespaces, true);
+  });
+
+  it("does not prefer the same type by default", () => {
+    assertEquals(new RecordResolverCache().preferSameType, false);
+    assertEquals(
+      new RecordResolverCache({ ignoreNamespaces: true }).preferSameType,
+      false,
+    );
+  });
+
+  it("keeps preferSameType", () => {
+    const cache = new RecordResolverCache({ preferSameType: true });
+    assertEquals(cache.preferSameType, true);
+    assertEquals(cache.ignoreNamespaces, false);
+    assertEquals(Reflect.set(cache, "preferSameType", false), false);
+    assertEquals(cache.preferSameType, true);
+  });
+
+  it("is only made for a file reader when an option is on", () => {
+    for (
+      const options of [
+        undefined,
+        {},
+        { ignoreNamespaces: false, preferSameType: false },
+      ]
+    ) {
+      assertEquals(createResolverCache(options), undefined);
+    }
+    const names = createResolverCache({ ignoreNamespaces: true });
+    assertEquals(names?.ignoreNamespaces, true);
+    assertEquals(names?.preferSameType, false);
+    const types = createResolverCache({ preferSameType: true });
+    assertEquals(types?.ignoreNamespaces, false);
+    assertEquals(types?.preferSameType, true);
   });
 });
