@@ -10,19 +10,23 @@
  * the fixed seeds, it also fails when one of these does not happen any more.
  */
 import { Buffer } from "node:buffer";
+import { fork } from "node:child_process";
+import { availableParallelism } from "node:os";
 import process from "node:process";
 import { SyncWritableTap } from "../../src/serialization/tap_sync.ts";
 import {
+  addFindings,
   check,
   checkFails,
   type ExpectedDifference,
+  type Findings,
+  getFindings,
   printResult,
 } from "./serialization/checks.ts";
 import {
   CODECS,
   DEFAULT,
   FROM,
-  HAS_FIXED_SEEDS,
   lib,
   readers,
   readFile,
@@ -53,6 +57,17 @@ import {
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
+
+/**
+ * With more, the seeds are split over several processes, each with a program for
+ * Java, as neither side uses more than one processor. One for each processor is
+ * enough: on a runner with 4, 3,000 seeds took 57 s with 4 processes, 55 s with
+ * 6 and 60 s with 8.
+ *
+ * With fewer, one process is enough: starting two takes a second or more, and
+ * `interop:serialization:all` has three of them at the same time already.
+ */
+const SEEDS_PER_PROCESS = 200;
 
 /** Each is known, and has a reason. */
 const EXPECTED_DIFFERENCES: ExpectedDifference[] = [
@@ -338,24 +353,76 @@ async function runCase(
   );
 }
 
-const java = PEERS.java();
-if (HAS_FIXED_SEEDS) {
-  await runCase(FIRST_BRANCH_CASE, java);
-  await runCase(NEGATIVE_ZERO_CASE, java);
-  await runCase(OTHER_RECORD_CASE, java);
+/** Returns the task that runs this in the same way. */
+function getTask(): string {
+  if (process.env.DENO_V8_FLAGS?.includes("disallow-code-generation")) {
+    return "interop:serialization:refused";
+  }
+  return process.argv.some((arg) => arg.endsWith("mod_no_codegen.ts"))
+    ? "interop:serialization:no-codegen"
+    : "interop:serialization";
 }
-for (let seed = FROM; seed < TO; seed++) {
+
+/** Compares the seeds in this process, with a program for Java of its own. */
+async function compare(): Promise<void> {
+  const java = PEERS.java();
+  if (FROM === 0) {
+    await runCase(FIRST_BRANCH_CASE, java);
+    await runCase(OTHER_RECORD_CASE, java);
+    await runCase(NEGATIVE_ZERO_CASE, java);
+  }
+  for (let seed = FROM; seed < TO; seed++) {
+    await check(
+      seed,
+      "the case",
+      () => runCase(makeCase(seed), java),
+      undefined,
+    );
+    if (java.hasEnded()) {
+      console.log(`The peer ended at seed ${seed}. The others were not done.`);
+      break;
+    }
+  }
+  await check(TO, "the end", () => java.end(), undefined);
+}
+
+/** Lets a process compare some of the seeds, and takes what it has found. */
+async function compareIn(from: number, to: number): Promise<void> {
+  const args = [...process.argv.slice(2), `--from=${from}`, `--to=${to}`];
+  const worker = fork(process.argv[1], args);
+  let found: Findings | undefined;
+  worker.on("message", (message) => found = message as Findings);
   await check(
-    seed,
-    "the case",
-    () => runCase(makeCase(seed), java),
-    undefined,
+    from,
+    `the process for the seeds ${from} to ${to - 1}`,
+    () => new Promise((resolve) => worker.on("exit", resolve)),
+    0,
   );
-  if (java.hasEnded()) {
-    console.log(`The peer ended at seed ${seed}. The others were not done.`);
-    break;
+  await check(from, "its findings", () => found !== undefined, true);
+  if (found) {
+    addFindings(found);
   }
 }
-await check(TO, "the end", () => java.end(), undefined);
 
-process.exit(printResult(EXPECTED_DIFFERENCES) ? 0 : 1);
+if (process.send) {
+  await compare();
+  process.send(getFindings(), () => process.exit(0));
+} else {
+  const count = Math.min(
+    availableParallelism(),
+    Math.ceil((TO - FROM) / SEEDS_PER_PROCESS),
+  );
+  if (count === 1) {
+    await compare();
+  } else {
+    const bounds = Array.from(
+      { length: count + 1 },
+      (_, i) => FROM + Math.round((TO - FROM) * i / count),
+    );
+    await Promise.all(
+      bounds.slice(1).map((to, i) => compareIn(bounds[i], to)),
+    );
+  }
+  const isFine = printResult(EXPECTED_DIFFERENCES, getTask());
+  process.exit(isFine ? 0 : 1);
+}

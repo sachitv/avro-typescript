@@ -1,7 +1,7 @@
 import process from "node:process";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { JAVA, JAVA_ARGUMENTS } from "../java.ts";
 
 /** A program that answers each line with a line. */
@@ -18,10 +18,27 @@ export interface Peer {
 /** How long a program can take to end, in milliseconds. */
 const TIME_TO_END = 10_000;
 
+/**
+ * Returns the lines of an output. `node:readline` also ends a line at U+2028,
+ * which can be in a random string. Each later answer is then the one before.
+ */
+async function* readLines(output: Readable): AsyncGenerator<string> {
+  output.setEncoding("utf8");
+  let line = "";
+  for await (const chunk of output) {
+    const [end, ...next] = chunk.split("\n");
+    line += end;
+    for (const start of next) {
+      yield line;
+      line = start;
+    }
+  }
+}
+
 /** Starts such a program. */
 export function startPeer(command: string, args: string[]): Peer {
   const peer = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
-  const lines = createInterface({ input: peer.stdout })[Symbol.asyncIterator]();
+  const lines = readLines(peer.stdout);
   let hasEnded = false;
   const closed = new Promise<number | string | null>((resolve) =>
     peer.on("close", (code, signal) => resolve(code ?? signal))

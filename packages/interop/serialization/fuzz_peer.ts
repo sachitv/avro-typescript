@@ -6,6 +6,8 @@
 import { createHash } from "node:crypto";
 import process from "node:process";
 import { createInterface } from "node:readline";
+import { inflateRawSync } from "node:zlib";
+import { EXTRA_BYTES } from "./checks.ts";
 import { toLibrary } from "./convert.ts";
 import { makeCase, type Plain, Random, toHex } from "./generate.ts";
 import {
@@ -42,6 +44,17 @@ const PARTS = [
   [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
 ];
 
+function concat(...parts: ArrayLike<number>[]): Uint8Array {
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  const result = new Uint8Array(length);
+  let position = 0;
+  for (const part of parts) {
+    result.set(part, position);
+    position += part.length;
+  }
+  return result;
+}
+
 /** Returns a changed copy. */
 function damage(random: Random, data: Uint8Array): Uint8Array {
   const copy = data.slice();
@@ -55,16 +68,16 @@ function damage(random: Random, data: Uint8Array): Uint8Array {
       }
       return copy;
     case 2:
-      return Uint8Array.from([
-        ...copy.subarray(0, position),
-        ...random.pick(PARTS),
-        ...copy.subarray(position + random.int(2)),
-      ]);
+      return concat(
+        copy.subarray(0, position),
+        random.pick(PARTS),
+        copy.subarray(position + random.int(2)),
+      );
     case 3:
       copy[position] = random.int(256);
       return copy;
     default:
-      return Uint8Array.from([...copy, random.int(256)]);
+      return concat(copy, [random.int(256)]);
   }
 }
 
@@ -110,6 +123,31 @@ async function read(run: () => unknown): Promise<string> {
     : `${text.slice(0, 100)}... ${
       createHash("md5").update(text).digest("hex")
     }`;
+}
+
+/** Whether a deflate file has a block that goes on after its compressed data. */
+function hasExtraBytes(file: Uint8Array): boolean {
+  let hasExtra = false;
+  // The sync reader takes a decoder of ours, which sees each block. So this
+  // does not have to find the blocks itself.
+  const reader = lib.SyncAvroReader.fromBuffer(file, {
+    decoders: {
+      deflate: {
+        decode: (data: Uint8Array) => {
+          // The types do not have the result with `info`.
+          const { buffer, engine } = inflateRawSync(
+            data,
+            { info: true },
+          ) as Any;
+          // What the decompression has read, despite its name.
+          hasExtra ||= engine.bytesWritten < data.length;
+          return new Uint8Array(buffer);
+        },
+      },
+    },
+  });
+  Array.from(reader.iterRecords());
+  return hasExtra;
 }
 
 /** The ways to read a value, in groups that must agree. */
@@ -199,6 +237,13 @@ for await (const line of createInterface({ input: process.stdin })) {
     for (const [name, run] of Object.entries(ways)) {
       answer.groups[group][name] = await read(run);
     }
+  }
+  const file = answer.groups["a deflate file"];
+  if (
+    file?.async === "an error" && file.sync.startsWith("[") &&
+    hasExtraBytes(data)
+  ) {
+    file.async = EXTRA_BYTES;
   }
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }

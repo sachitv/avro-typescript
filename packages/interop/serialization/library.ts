@@ -29,8 +29,8 @@ if (![FROM, TO].every(Number.isSafeInteger) || FROM < 0 || FROM >= TO) {
   // Without this, a run without any seed has no problems.
   throw new Error(`There are no seeds from ${args.from} to ${args.to}.`);
 }
-/** Whether these are the seeds of every pull request. */
-export const HAS_FIXED_SEEDS = FROM === 0 && TO === FIXED_SEEDS;
+/** Whether these seeds show every difference that is expected. */
+export const HAS_FIXED_SEEDS = FROM === 0 && TO >= FIXED_SEEDS;
 /** The other library, if the comparison is for several. */
 export const OTHER = args.with;
 export const lib = await import(

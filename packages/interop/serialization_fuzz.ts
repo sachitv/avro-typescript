@@ -7,8 +7,14 @@
  * There is no right result for such data. But every way must have the same one,
  * which can be an error, and none can take long or need a deep stack.
  */
+import { availableParallelism } from "node:os";
 import process from "node:process";
-import { check, printResult } from "./serialization/checks.ts";
+import {
+  check,
+  type ExpectedDifference,
+  EXTRA_BYTES,
+  printResult,
+} from "./serialization/checks.ts";
 import type { Answer } from "./serialization/fuzz_peer.ts";
 import { FROM, TO } from "./serialization/library.ts";
 import { type Peer, startPeer } from "./serialization/peer.ts";
@@ -21,14 +27,32 @@ const FILES_PER_SEED = 30;
  */
 const TIME_LIMIT = 60_000;
 
+/**
+ * The sync reader uses zlib, which ignores bytes after the compressed data of a
+ * block. Outside Node, the async one uses DecompressionStream, which refuses
+ * them. That stays as it is, see DeflateDecoder. fuzz_peer.ts checks that a
+ * block really has such bytes, as any other error of only one of them is a bug.
+ */
+const EXPECTED_DIFFERENCES: ExpectedDifference[] = [{
+  reason: "sync ignores bytes after the compressed data of a deflate block, " +
+    "and async refuses them",
+  matches: ({ what, got }) =>
+    what.startsWith("a deflate file, async,") &&
+    got === JSON.stringify(EXTRA_BYTES),
+  // About one of 1,000 seeds has it, such as 2078.
+  isRare: true,
+}];
+
 /** Each has a process of its own, as the generator is for a whole process. */
 const ENTRIES = {
   "generated code": "../../src/mod.ts",
   "no generated code": "../../src/mod_no_codegen.ts",
 };
 
-const peers = new Map<string, Peer>();
-function getPeer(name: string, entry: string): Peer {
+/** The processes that read the inputs of one seed, each in its own way. */
+type Peers = Map<string, Peer>;
+
+function getPeer(peers: Peers, name: string, entry: string): Peer {
   let peer = peers.get(name);
   if (!peer) {
     peer = startPeer(process.execPath, [
@@ -43,8 +67,13 @@ function getPeer(name: string, entry: string): Peer {
 }
 
 /** Asks for the results of an input. Ends a process that takes too long. */
-async function ask(name: string, entry: string, line: string): Promise<Answer> {
-  const peer = getPeer(name, entry);
+async function ask(
+  peers: Peers,
+  name: string,
+  entry: string,
+  line: string,
+): Promise<Answer> {
+  const peer = getPeer(peers, name, entry);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -64,16 +93,27 @@ async function ask(name: string, entry: string, line: string): Promise<Answer> {
 }
 
 /** Reads one input, and checks that each way gives what the first does. */
-async function checkInput(seed: number, index: number, kind: string) {
+async function checkInput(
+  peers: Peers,
+  seed: number,
+  index: number,
+  kind: string,
+) {
   const line = JSON.stringify({ seed, index, kind });
   const firsts: Record<string, string> = {};
   let data: string | undefined;
   let groups: string | undefined;
-  for (const [name, entry] of Object.entries(ENTRIES)) {
-    let answer: Answer;
-    try {
-      answer = await ask(name, entry, line);
-    } catch (error) {
+  const answers = await Promise.all(
+    Object.entries(ENTRIES).map(async ([name, entry]) => {
+      try {
+        return { name, answer: await ask(peers, name, entry, line) };
+      } catch (error) {
+        return { name, error };
+      }
+    }),
+  );
+  for (const { name, answer, error } of answers) {
+    if (!answer) {
       await check(seed, `${line}, ${name}`, () => String(error), "an answer");
       continue;
     }
@@ -97,17 +137,33 @@ async function checkInput(seed: number, index: number, kind: string) {
   }
 }
 
+/**
+ * How many pairs of processes work at the same time. Both of a pair do the same
+ * input at once, so each keeps two processors busy, and this process needs
+ * little. Three or four pairs were not faster than two with 4 processors.
+ */
+const LANES = Math.ceil(availableParallelism() / 2);
+
 let inputs = 0;
-for (let seed = FROM; seed < TO; seed++) {
-  for (let index = 0; index < VALUES_PER_SEED; index++, inputs++) {
-    await checkInput(seed, index, "value");
+let next = FROM;
+
+/** Does one seed after another, until none is left. */
+async function work() {
+  const peers: Peers = new Map();
+  while (next < TO) {
+    const seed = next++;
+    for (let index = 0; index < VALUES_PER_SEED; index++, inputs++) {
+      await checkInput(peers, seed, index, "value");
+    }
+    for (let index = 0; index < FILES_PER_SEED; index++, inputs++) {
+      await checkInput(peers, seed, index, "file");
+    }
   }
-  for (let index = 0; index < FILES_PER_SEED; index++, inputs++) {
-    await checkInput(seed, index, "file");
+  for (const [name, peer] of peers) {
+    await check(TO, `the end, ${name}`, () => peer.end(), undefined);
   }
 }
-for (const [name, peer] of peers) {
-  await check(TO, `the end, ${name}`, () => peer.end(), undefined);
-}
+
+await Promise.all(Array.from({ length: LANES }, work));
 console.log(`${inputs} inputs`);
-process.exit(printResult([]) ? 0 : 1);
+process.exit(printResult(EXPECTED_DIFFERENCES, "interop:fuzz") ? 0 : 1);
