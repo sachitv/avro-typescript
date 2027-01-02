@@ -6,10 +6,12 @@ import {
   SyncReadableTap,
   SyncWritableTap,
 } from "../../../serialization/tap_sync.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
 import { BytesType } from "../bytes_type.ts";
 import { StringType } from "../string_type.ts";
 import { ValidationError } from "../../error.ts";
 import { ReadBufferError } from "../../../serialization/buffers/buffer_error.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
 
 describe("BytesType", () => {
   const type = new BytesType();
@@ -482,5 +484,45 @@ describe("BytesType default strings", () => {
       new BytesType().cloneFromValue("a\u00ff"),
       new Uint8Array([97, 255]),
     );
+  });
+});
+
+describe("reading what a type with a default of NaN wrote as bytes", () => {
+  // A schema with such a default cannot be written as JSON.
+  const record: SchemaLike = {
+    type: "record",
+    name: "Reading",
+    fields: [{ name: "value", type: "double", default: NaN }],
+  };
+  const reader = createType("bytes");
+
+  it("reads the string of a union that also has such a record", async () => {
+    const writer = createType(["string", record]);
+    const resolver = reader.createResolver(writer);
+    const data = writer.toSyncBuffer({ string: "λ" });
+    assertEquals(
+      resolver.readSync(new SyncReadableTap(data)),
+      new Uint8Array([0xce, 0xbb]),
+    );
+    assertEquals(
+      await resolver.read(new ReadableTap(data)),
+      new Uint8Array([0xce, 0xbb]),
+    );
+  });
+
+  it("says that the types do not match, for each that contains it", () => {
+    for (
+      const writer of [
+        record,
+        { type: "array", items: record },
+        { type: "map", values: record },
+      ] as SchemaLike[]
+    ) {
+      assertThrows(
+        () => reader.createResolver(createType(writer)),
+        Error,
+        "Schema evolution not supported from writer type",
+      );
+    }
   });
 });

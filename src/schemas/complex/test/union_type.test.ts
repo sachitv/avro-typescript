@@ -5,7 +5,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { createType } from "../../../type/create_type.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { SchemaJSONScope } from "../../schema_json_scope.ts";
 import {
   getBranchTypeName,
@@ -1522,5 +1522,28 @@ describe("UnionType.createResolver for a logical type", () => {
       Error,
       "Schema evolution not supported",
     );
+  });
+});
+
+describe("UnionType.createResolver with a default of NaN", () => {
+  const record: SchemaLike = {
+    type: "record",
+    name: "Reading",
+    fields: [{ name: "value", type: "double", default: NaN }],
+  };
+
+  it("says that no branch matches, whichever schema has the default", () => {
+    for (
+      const [writer, reader] of [
+        [record, ["null", "int"]],
+        ["int", ["null", record]],
+      ] as SchemaLike[][]
+    ) {
+      assertThrows(
+        () => createType(reader!).createResolver(createType(writer!)),
+        Error,
+        "Schema evolution not supported from writer type",
+      );
+    }
   });
 });

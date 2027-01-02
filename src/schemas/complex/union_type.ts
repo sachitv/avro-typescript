@@ -17,7 +17,7 @@ import { type JSONType, Type } from "../type.ts";
 import { safeStringify } from "../json.ts";
 import { isWriterLogicalType } from "../logical/writer_logical_type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
-import { type ErrorHook, throwInvalidError } from "../error.ts";
+import { describeSchema, type ErrorHook, throwInvalidError } from "../error.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -813,8 +813,8 @@ export class UnionType extends BaseType<UnionValue> {
     // underlying type, and so match a different logical type.
     throw new Error(
       `Schema evolution not supported from writer type: ${
-        safeStringify(writerType.toJSON())
-      } to reader type: ${safeStringify(this.toJSON())}`,
+        describeSchema(writerType)
+      } to reader type: ${describeSchema(this)}`,
     );
   }
 
