@@ -13,8 +13,12 @@
 - In VS Code, install the **Dev Containers** extension, open this repo, and use
   **Dev Containers: Reopen in Container** (or **Open Folder in Container**) from
   the command palette.
-- Pick one of the available definitions (`deno-only` or `deno-and-ai`) to get a
-  consistent environment with Deno ready to go.
+- Pick one of the available definitions to get a consistent environment:
+  - `deno-only` has Deno, and for the `interop` tasks also Node, Java, Maven and
+    Python. Only `interop:cpp` and `interop:golden` do not run there, as they
+    need Docker.
+  - `deno-and-tools` has Deno, Node and coding agents. It mounts their
+    credentials from your home folder, so these files have to exist.
 
 ## Workflows
 
@@ -48,13 +52,15 @@
   in `LIBRARIES` for the next two.
 - `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
   libraries for C++ and Python, but only values and files. The first needs
-  Docker. The second needs
-  `pip install -r packages/interop/python/requirements.txt`, and `PYTHON` can
-  have the path of another Python.
+  Docker. Before you run the second for the first time,
+  `deno task interop:install` installs what it needs, which `deno-only` has
+  already. `PYTHON` can have the path of another Python.
 - `deno task interop:fuzz`: reads damaged data in every way, which must all give
   the same value or an error.
 - `deno task interop:golden`: writes `test-data/interop/files` again, with all
   three libraries. `deno task test` reads these files.
+- `deno task interop:golden:rpc`: records the RPC calls in
+  `test-data/interop/rpc/python` again, with the library for Python.
 
   CI runs `interop:cpp` and `interop:python` for every change, with the same 200
   seeds each time. Every night it runs the comparison for Java and the damaged

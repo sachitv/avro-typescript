@@ -37,6 +37,11 @@
     "coverage:verify": "deno run -A jsr:@ashishkujoy/deno-coverage-checker@0.0.9 --configFile=.denocoveragerc",
     "coverage": "deno task test:exclude-benchmarks --coverage",
     "serve:coverage": "deno run --allow-net --allow-read --allow-sys https://deno.land/std@0.224.0/http/file_server.ts --port 8080 ./coverage/html",
+    // Installs what the tasks below need besides Node, Java and Python. The
+    // devcontainer deno-only and CI do it with these.
+    "interop:install": "deno task interop:install:python",
+    // Not in this folder, as a devcontainer has the same one with another Python.
+    "interop:install:python": "python3 -m venv $HOME/.cache/avro-typescript/python && $HOME/.cache/avro-typescript/python/bin/pip install --quiet --disable-pip-version-check -r packages/interop/python/requirements.txt",
     // The package packages/interop is not part of `deno fmt` and `deno lint`.
     "interop:lint": "cd packages/interop && deno fmt --check && deno lint",
     // Calls between this library and others for JavaScript, which need npm packages.
@@ -51,12 +56,14 @@
     "interop:serialization": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A serialization_java.ts",
     // The same with Apache's for C++, in a container.
     "interop:cpp": "cd packages/interop && docker build -q -t avro-interop-cpp cpp && deno run -A serialization_others.ts --with=cpp",
-    // And for Python, after `pip install -r packages/interop/python/requirements.txt`.
+    // And for Python, after `deno task interop:install:python`.
     "interop:python": "cd packages/interop && deno run -A serialization_others.ts --with=python",
     // Damaged data, read in every way.
     "interop:fuzz": "cd packages/interop && deno run -A serialization_fuzz.ts",
     // Writes test-data/interop/files with all three.
     "interop:golden": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && docker build -q -t avro-interop-cpp cpp && deno run -A golden.ts",
+    // Writes the recorded calls in test-data/interop/rpc/python.
+    "interop:golden:rpc": "$HOME/.cache/avro-typescript/python/bin/python scripts/generate_python_rpc_data.py",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.

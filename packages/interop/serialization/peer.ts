@@ -1,5 +1,6 @@
 import process from "node:process";
 import { spawn } from "node:child_process";
+import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { JAVA, JAVA_ARGUMENTS } from "../java.ts";
 
@@ -51,6 +52,10 @@ export function startPeer(command: string, args: string[]): Peer {
   };
 }
 
+/** The one of `deno task interop:install:python`, or another with avro. */
+const PYTHON = process.env.PYTHON ??
+  `${homedir()}/.cache/avro-typescript/python/bin/python`;
+
 /** Apache's libraries. They need what DEVELOP.md says. */
 export const PEERS = {
   java: () => startPeer(JAVA, [...JAVA_ARGUMENTS, "SerializationPeer"]),
@@ -63,5 +68,5 @@ export const PEERS = {
       "--memory=2g",
       "avro-interop-cpp",
     ]),
-  python: () => startPeer(process.env.PYTHON ?? "python3", ["python/peer.py"]),
+  python: () => startPeer(PYTHON, ["python/peer.py"]),
 };
