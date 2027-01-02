@@ -325,7 +325,9 @@ export class SyncAvroFileParser {
     const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
     this.#resolver = readerType.createResolver(
       writerType,
-      new RecordResolverCache({ ignoreNamespaces: this.#ignoreNamespaces }),
+      this.#ignoreNamespaces
+        ? new RecordResolverCache({ ignoreNamespaces: true })
+        : undefined,
     );
     return this.#resolver;
   }

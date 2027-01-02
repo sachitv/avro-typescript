@@ -50,10 +50,10 @@ export abstract class NamedType<T = unknown> extends BaseType<T> {
    */
   public matchesName(name: string, ignoreNamespaces = false): boolean {
     if (!ignoreNamespaces) {
-      return name === this.#fullName || this.#aliases.includes(name);
+      return name === this.getFullName() || this.getAliases().includes(name);
     }
     const unqualified = unqualify(name);
-    return [this.#fullName, ...this.#aliases].some((candidate) =>
+    return [this.getFullName(), ...this.getAliases()].some((candidate) =>
       unqualify(candidate) === unqualified
     );
   }

@@ -7,9 +7,10 @@ export interface ResolverOptions {
   /**
    * Match the names of records, enums and fixed types, and their aliases, by
    * their unqualified name, so that `a.User` and `b.User` match, as the Avro
-   * specification says. Off by default: this library compares full names, a
-   * deliberate deviation, as types that only share a short name are often not
-   * the same type. In a union, a branch with the full name is still preferred.
+   * specification says for names, but not for aliases. Off by default: this
+   * library compares full names, a deliberate deviation, as types that only
+   * share a short name are often not the same type. In a union, a branch with
+   * the full name is still preferred.
    */
   ignoreNamespaces?: boolean;
 }
@@ -21,14 +22,11 @@ export interface ResolverOptions {
  * go on after one and may come to the same pair many times.
  *
  * The outermost record makes a cache, and each type passes it on to the types
- * it contains.
+ * it contains. To choose options, make one and give it to `createResolver()`. It
+ * can be used for more than one resolver, and keeps all their types in memory.
  */
 export class RecordResolverCache {
-  /**
-   * Whether names of records, enums and fixed types match without their
-   * namespace. See {@link ResolverOptions.ignoreNamespaces}.
-   */
-  readonly ignoreNamespaces: boolean;
+  readonly #ignoreNamespaces: boolean;
   readonly #resolvers = new Map<
     RecordType,
     Map<RecordType, RecordResolver | Error>
@@ -41,7 +39,16 @@ export class RecordResolverCache {
    * @param options How the resolvers that use this cache match schemas.
    */
   constructor(options?: ResolverOptions) {
-    this.ignoreNamespaces = options?.ignoreNamespaces ?? false;
+    this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
+  }
+
+  /**
+   * Whether names of records, enums and fixed types match without their
+   * namespace. It cannot change, as the resolvers kept here depend on it. See
+   * {@link ResolverOptions.ignoreNamespaces}.
+   */
+  get ignoreNamespaces(): boolean {
+    return this.#ignoreNamespaces;
   }
 
   /**

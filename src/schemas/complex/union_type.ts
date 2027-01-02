@@ -6,7 +6,9 @@ import { BaseType } from "../base_type.ts";
 import { isPlainObject } from "./is_plain_object.ts";
 import { getNamedType } from "../internal/get_named_type.ts";
 import type { NamedType } from "./named_type.ts";
+import { EnumType } from "./enum_type.ts";
 import { FixedType } from "./fixed_type.ts";
+import { RecordType } from "./record_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
 import { DefaultMatcher } from "./default_matcher.ts";
@@ -868,7 +870,7 @@ export class UnionType extends BaseType<UnionValue> {
 
     // A record and an enum that share a short name cannot be confused.
     const sameKind = this.#types.map(getNamedType).filter((type) =>
-      type?.constructor === writer.constructor
+      type !== undefined && isSameKind(type, writer)
     );
     let matches = sameKind.filter((type) => type?.matchesName(name));
     if (matches.length === 0) {
@@ -1009,6 +1011,14 @@ class UnionBranchResolver extends Resolver<UnionValue> {
       ? wrapUnionValue(this.#branch.name, resolvedValue)
       : resolvedValue as UnionValue;
   }
+}
+
+/** Checks if both are records, enums or fixed types, subclasses included. */
+function isSameKind(a: NamedType, b: NamedType): boolean {
+  return a.constructor === b.constructor ||
+    [RecordType, EnumType, FixedType].some((kind) =>
+      a instanceof kind && b instanceof kind
+    );
 }
 
 /** Throws when more than one branch of a union has the name. */

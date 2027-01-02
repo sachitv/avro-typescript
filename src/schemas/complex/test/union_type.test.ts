@@ -1,3 +1,4 @@
+import { resolveNames } from "../resolve_names.ts";
 import {
   assertEquals,
   assertInstanceOf,
@@ -1583,6 +1584,39 @@ describe("UnionType.createResolver with ignoreNamespaces", () => {
         ),
       ),
       { "b.Hash": new Uint8Array([1, 2]) },
+    );
+  });
+
+  it("reads types of a subclass like those of the class itself", () => {
+    class OtherFixed extends FixedType {}
+    for (const name of ["a.Hash", "b.Hash"]) {
+      const subclassed = new OtherFixed({ ...resolveNames({ name }), size: 2 });
+      const plain = createType({ type: "fixed", name, size: 2 });
+      const expected = { [name]: new Uint8Array([1, 2]) };
+      for (
+        const [from, to] of [[
+          new OtherFixed({ ...resolveNames({ name: "a.Hash" }), size: 2 }),
+          plain,
+        ], [writer, subclassed]] as const
+      ) {
+        const reader = new UnionType({ types: [createType("null"), to] });
+        assertEquals(
+          reader.createResolver(from, cache()).fromBytes(new Uint8Array(bytes)),
+          expected,
+        );
+      }
+    }
+  });
+
+  it("refuses several branches even if one has the wrong size", () => {
+    const reader = createType([
+      { type: "fixed", name: "b.Hash", size: 3 },
+      { type: "fixed", name: "c.Hash", size: 2 },
+    ]);
+    assertThrows(
+      () => reader.createResolver(writer, cache()),
+      Error,
+      "Cannot tell which type of the union",
     );
   });
 

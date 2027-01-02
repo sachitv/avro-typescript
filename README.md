@@ -630,8 +630,7 @@ const resolver = reader.createResolver(writer);
 ```
 
 To match by the unqualified name as the specification does, turn on
-`ignoreNamespaces`. It applies to records, enums and fixed types, at any depth,
-and to their aliases:
+`ignoreNamespaces`. It applies to records, enums and fixed types, at any depth:
 
 ```typescript
 import {
@@ -658,15 +657,18 @@ const fileReader = AvroReader.fromBuffer(bytes, {
 });
 ```
 
-Two things differ from the specification when a union has more than one type
-with the same unqualified name, where it takes the first that matches:
+With the option on, this still differs from the specification:
 
-- A type with the writer's full name, or with that as an alias, is used if there
-  is one, wherever it is in the union.
-- Otherwise the writer's type is refused rather than guessed, such as an
-  `a.User` for `["b.User", "c.User"]`. When the writer's type is itself in a
-  union, only reading a value of that type is an error, unless no other type of
-  the writer's union can be read either.
+- Aliases are compared by their unqualified name as well, so `b.User` with the
+  alias `c.Person` also reads an `a.Person`. The specification does not say so.
+- In a union, a type with the writer's full name, or with that as an alias, is
+  used if there is one. The specification takes the first type that matches.
+- Otherwise, if several types of the union have the unqualified name, the
+  writer's type is refused rather than guessed, such as an `a.User` for
+  `["b.User", "c.User"]`. That is also so if only one of them would fit, such as
+  a `fixed` of the same size. When the writer's type is itself in a union, only
+  reading a value of that type is an error, unless no other type of the writer's
+  union can be read either.
 
 The option does not apply to RPC, which always compares full names.
 

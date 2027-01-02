@@ -154,4 +154,10 @@ describe("RecordResolverCache options", () => {
       false,
     );
   });
+
+  it("does not let ignoreNamespaces change", () => {
+    const cache = new RecordResolverCache({ ignoreNamespaces: true });
+    assertEquals(Reflect.set(cache, "ignoreNamespaces", false), false);
+    assertEquals(cache.ignoreNamespaces, true);
+  });
 });

@@ -7,6 +7,7 @@ import type {
   SyncReadableTapLike,
   SyncWritableTapLike,
 } from "../../../serialization/tap_sync.ts";
+import { EnumType } from "../enum_type.ts";
 import { NamedType } from "../named_type.ts";
 import { type ResolvedNames, resolveNames } from "../resolve_names.ts";
 import type { JSONType } from "../../type.ts";
@@ -162,5 +163,25 @@ describe("NamedType.matchesName with ignoreNamespaces", () => {
     assert(type.matchesName("Kind", true));
     assert(type.matchesName("d.Old", true));
     assertFalse(type.matchesName("a.Other", true));
+  });
+
+  it("uses the names of a subclass", () => {
+    const resolved = resolveNames({ name: "a.Kind" });
+    class Aliased extends EnumType {
+      override getAliases() {
+        return [...super.getAliases(), "b.Old"];
+      }
+    }
+    const aliased = new Aliased({ ...resolved, symbols: ["X"] });
+    assert(aliased.matchesName("b.Old"));
+    assert(aliased.matchesName("c.Old", true));
+    const writer = new EnumType({
+      ...resolveNames({ name: "b.Old" }),
+      symbols: ["X"],
+    });
+    assertEquals(
+      aliased.createResolver(writer).fromBytes(new Uint8Array([0])),
+      "X",
+    );
   });
 });
