@@ -63,7 +63,9 @@
     "interop:serialization:no-codegen": "deno task interop:serialization --entry=../../src/mod_no_codegen.ts",
     "interop:serialization:refused": "DENO_V8_FLAGS=--disallow-code-generation-from-strings deno task interop:serialization",
     // The same with Apache's for C++. Builds them with clang first.
-    "interop:cpp": "cd packages/interop && cpp/build.sh && deno run -A serialization_others.ts --with=cpp",
+    "interop:cpp": "deno task interop:cpp:build && deno task interop:cpp:run",
+    "interop:cpp:build": "packages/interop/cpp/build.sh",
+    "interop:cpp:run": "cd packages/interop && deno run -A serialization_others.ts --with=cpp",
     // And for Python, after `deno task interop:install:python`.
     "interop:python": "cd packages/interop && deno run -A serialization_others.ts --with=python",
     // Damaged data, read in every way.
