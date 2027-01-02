@@ -14,6 +14,7 @@ import {
   SyncWritableTap,
 } from "../../../serialization/tap_sync.ts";
 import { DirectSyncReadableTap } from "../../../serialization/direct_tap_sync.ts";
+import { ReadBufferError } from "../../../serialization/buffers/buffer_error.ts";
 import { ArrayType, readArrayInto } from "../array_type.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { LongType } from "../../primitive/long_type.ts";
@@ -1204,6 +1205,39 @@ describe("ArrayType recursive schemas", () => {
       assertEquals(type.fromSyncBuffer(buffer), value);
     });
   }
+
+  // Damaged data can have a level in each byte, and every call of a level takes
+  // stack. How many levels fit depends on what V8 has optimised by then, so this
+  // counts the calls: the record, its field, the array and its items. Generated
+  // code does the first two in one.
+  it("needs at most four calls for each level of a recursive array", () => {
+    const type = createType({
+      type: "record",
+      name: "Node",
+      fields: [{ name: "children", type: { type: "array", items: "Node" } }],
+    });
+    const levels = 100;
+    // Each byte is an array of one node, and the last one has no end.
+    const data = new Uint8Array(levels).fill(2);
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = Infinity;
+    try {
+      const error = assertThrows(
+        () => type.fromSyncBuffer(data.buffer),
+        ReadBufferError,
+      );
+      const calls = error.stack!.split("\n    at ")
+        .filter((call) => !call.includes("/test/"));
+      assert(calls.length > levels);
+      // A few more are for the start and the end.
+      assert(
+        calls.length < 4 * levels + 50,
+        `${calls.length} calls for ${levels} levels`,
+      );
+    } finally {
+      Error.stackTraceLimit = limit;
+    }
+  });
 
   it("reads a populated recursive tree synchronously", () => {
     const type = createType({
