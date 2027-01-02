@@ -43,6 +43,8 @@ interface Implementation {
     protocol: Any,
     transport: Transport,
     calls: HandlerCall[],
+    /** Only for ours: does not send the protocol to unknown clients. */
+    exposeProtocol?: boolean,
   ): net.Server;
   connect(protocol: Any, transport: Transport, port: number): Promise<Client>;
 }
@@ -107,7 +109,7 @@ const framingOf = (transport: Transport) =>
 
 const ours: Implementation = {
   errorText: "internal error",
-  serve(definition, transport, calls) {
+  serve(definition, transport, calls, exposeProtocol) {
     const protocol = Protocol.create(definition)
       .on("echo", (request: Any) => {
         calls.push(["echo", request.r]);
@@ -137,11 +139,15 @@ const ours: Implementation = {
         protocol.createListener(toDuplex(socket), {
           mode: "stateful",
           framing: framingOf(transport),
+          exposeProtocol,
         })
           .addEventListener("error", (event) => onError(errorOf(event)));
       });
     }
-    const handle = createFetchHandler(protocol, { onError });
+    const handle = createFetchHandler(protocol, {
+      onError,
+      exposeProtocol,
+    });
     return http.createServer(async (request, response) => {
       const answer = await handle(
         new Request(`http://${HOST}/`, {
@@ -325,9 +331,15 @@ async function listen(
   implementation: Implementation,
   protocol: unknown,
   transport: Transport,
+  exposeProtocol: boolean,
 ): Promise<Server> {
   const calls: HandlerCall[] = [];
-  const server = implementation.serve(protocol, transport, calls);
+  const server = implementation.serve(
+    protocol,
+    transport,
+    calls,
+    exposeProtocol,
+  );
   await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   const { port } = server.address() as net.AddressInfo;
   return { port, calls, close: () => server.close() };
@@ -365,13 +377,24 @@ for (const transport of TRANSPORTS) {
       continue;
     }
     const key = `${pair}, ${transport}`;
-    for (const [version, definition] of Object.entries(SERVER_PROTOCOLS)) {
+    const versions = Object.entries(SERVER_PROTOCOLS).flatMap((
+      [version, definition],
+    ) =>
+      // Only our server can hide its protocol.
+      (servers === ours ? [true, false] : [true]).map((exposeProtocol) => ({
+        version: exposeProtocol ? version : `hidden ${version}`,
+        definition,
+        exposeProtocol,
+      }))
+    );
+    for (const { version, definition, exposeProtocol } of versions) {
       events = [];
       // avro-js changes the definition that it gets.
       const server = await listen(
         servers,
         structuredClone(definition),
         transport,
+        exposeProtocol,
       );
       const client = await clients.connect(
         structuredClone(PROTOCOL),
@@ -386,7 +409,8 @@ for (const transport of TRANSPORTS) {
         // Those of a scenario that failed.
         server.calls.length = 0;
         // Only that framing has a small limit, and avro-js would take long.
-        if (name === "many calls" && framingOf(transport) !== "netty") {
+        const canHaveMany = framingOf(transport) === "netty" && exposeProtocol;
+        if (name === "many calls" && !canHaveMany) {
           continue;
         }
         const shouldFail = EXPECTED_FAILURES[key]?.includes(name) ?? false;

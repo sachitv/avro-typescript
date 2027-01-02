@@ -162,7 +162,7 @@ describe("RequestHandler", () => {
       assertEquals(result.response, {
         match: "NONE",
         serverProtocol: null,
-        serverHash: protocol.getHashBytes(),
+        serverHash: null,
         meta: errorMeta("Error: unknown client protocol hash"),
       });
       assertEquals(result.client, undefined);
@@ -217,7 +217,7 @@ describe("RequestHandler", () => {
       assertEquals(result.response, {
         match: "NONE",
         serverProtocol: null,
-        serverHash: protocol.getHashBytes(),
+        serverHash: null,
         meta: errorMeta("Error: The protocol does not match its hash."),
       });
       assertEquals(result.client, undefined);
