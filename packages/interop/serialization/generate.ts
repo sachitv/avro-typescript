@@ -678,7 +678,13 @@ class ReaderMaker {
       union = union.filter((branch) => typeOf(branch) !== "bytes");
     }
     if (union.length > 1 && random.chance(0.08)) {
-      union.splice(random.int(union.length), 1);
+      const [removed] = union.splice(random.int(union.length), 1);
+      // See OTHER_RECORD_CASE.
+      const isRecord = (branch: Schema) =>
+        (this.names.get(branch) ?? branch).type === "record";
+      if (isRecord(removed) && union.some(isRecord)) {
+        union.push(removed);
+      }
     }
     return union.length === 1 && random.chance(0.05) ? union[0] : union;
   }
@@ -864,6 +870,24 @@ export const FIRST_BRANCH_CASE: Case = {
   names: new Map(),
   values: ["0", "1", "-1", "2", "3"],
   reader: ["float", "long"],
+  readerNames: new Map(),
+};
+
+/**
+ * Another one: if the union of the reader has no record of that name, Java takes
+ * another record whose fields fit. This library refuses that, as records only
+ * match by name in the specification.
+ */
+export const OTHER_RECORD_CASE: Case = {
+  seed: -3,
+  schema: ["null", {
+    type: "record",
+    name: "A",
+    fields: [{ name: "a", type: "int" }],
+  }],
+  names: new Map(),
+  values: [[1, [0]], [1, [1]], [1, [-1]], [1, [2]], [1, [3]]],
+  reader: ["null", { type: "record", name: "B", fields: [] }],
   readerNames: new Map(),
 };
 

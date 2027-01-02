@@ -46,6 +46,7 @@ import {
   hasOnlySafeLongs,
   makeCase,
   NEGATIVE_ZERO_CASE,
+  OTHER_RECORD_CASE,
   type Plain,
   toHex,
 } from "./serialization/generate.ts";
@@ -73,6 +74,15 @@ const EXPECTED_DIFFERENCES: ExpectedDifference[] = [
       return branch === 1 &&
         got === JSON.stringify([0, floatToHex(Number(value))]);
     },
+  },
+  {
+    reason:
+      "Java takes another record of a union if none has the right name, " +
+      "and its fields fit",
+    matches: ({ seed, what, got, expected }) =>
+      seed === OTHER_RECORD_CASE.seed && what.startsWith("resolve") &&
+      expected === "[1,[]]" &&
+      got.startsWith("failed: Error: Cannot read a value of branch 1"),
   },
   {
     reason: "Java reads bytes that are not UTF-8 as a string, with U+FFFD",
@@ -332,6 +342,7 @@ const java = PEERS.java();
 if (HAS_FIXED_SEEDS) {
   await runCase(FIRST_BRANCH_CASE, java);
   await runCase(NEGATIVE_ZERO_CASE, java);
+  await runCase(OTHER_RECORD_CASE, java);
 }
 for (let seed = FROM; seed < TO; seed++) {
   await check(
