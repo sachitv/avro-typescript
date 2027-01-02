@@ -46,5 +46,7 @@ are tested in Node.
   schemas you will deploy.
 - Browsers have no built-in synchronous `deflate`. Use `AvroReader` and
   `AvroWriter` on supported browsers, or supply a synchronous codec.
+- Damaged files do not only throw an `AvroContainerError`. Data that ends too early
+  inside a record throws a `ReadBufferError`. See [Errors](/files/reading/#data-that-ends-too-early).
 - RPC delivery depends on the transport. An aborted call may still have run on
   the server, and a stateful one-way call does not report the handler's result.

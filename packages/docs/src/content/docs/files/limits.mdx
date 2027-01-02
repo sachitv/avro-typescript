@@ -18,16 +18,25 @@ made to turn little data into very many values in other ways. Read such files in
 a process of their own, with a memory limit.
 :::
 
-## Items that take no space
+## Items and records that take no space
 
 Array items such as nulls, and records of nulls, take no space in a file. Those
 can make 10 million values, or as many as `maxItemsPerRecord` when it is higher.
 `ReadableTap` and `SyncReadableTap` have the same limit of 10 million, for all
 that is read with one tap.
 
-Records of a file that take no space themselves can make as many values, in the
-whole file. Going over that throws an `InvalidBlockError` before any record of
-that block is read.
+The records of a file can take no space either, with a schema such as `"null"` or
+a record without fields. They have the same limit, for the whole file:
+
+- Each record counts, and so does each of its fields. Defaults that `readerSchema`
+  adds do not.
+- Going over it throws an `InvalidBlockError` before any record of that block is
+  read. The blocks before it are still read.
+- It also refuses a valid file with more of them, which a writer can make. To read
+  one, set `maxItemsPerRecord` to the number of values in it.
+
+Versions up to 0.6.1 do not have this limit for records: a file of 64 bytes can
+claim a trillion of them.
 
 ## What counts towards `maxItemsPerRecord`
 

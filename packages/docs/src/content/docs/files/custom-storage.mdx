@@ -48,5 +48,8 @@ the results or the errors from the underlying buffer.
 For web streams, `StreamChunkSource` and `StreamChunkSink` wrap the stream, and
 `ChunkSourceBuffer` and `ChunkSinkBuffer` make a buffer of that for a tap.
 
+Import `ReadBufferError` and `WriteBufferError` from the package, also with the
+entry point `no-codegen`, [to throw or to catch them](/files/reading/#data-that-ends-too-early).
+
 When the data is already in memory, [a `SyncReadableTap`](/schemas/types/#read-several-values)
 is much faster.

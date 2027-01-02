@@ -81,7 +81,7 @@ Failure to parse the container structure throws a subclass of
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `InvalidMagicError`     | It is not an Avro file                                                                                         |
 | `InvalidHeaderError`    | The header is malformed, too large, or has an invalid schema. Schema errors carry the original error as `cause` |
-| `InvalidBlockError`     | A block has an invalid count or length, exceeds `maxBlockBytes`, or has data left over after its last record     |
+| `InvalidBlockError`     | A block has an invalid count or length, exceeds `maxBlockBytes`, has data left over after its last record, or brings the file over [the limit for records that take no space](/files/limits/#items-and-records-that-take-no-space) |
 | `SyncMismatchError`     | The marker after a block is not that of the file                                                               |
 | `UnsupportedCodecError` | There is no decoder for the codec                                                                              |
 | `TruncatedFileError`    | The file ends partway through its header or a block                                                            |
@@ -89,7 +89,8 @@ Failure to parse the container structure throws a subclass of
 - **A mistake inside a nested record** of the schema is only found when that
   record is first used, and throws a plain `Error`.
 - **Problems inside the data of a record** keep their own errors, for example a
-  `ReadBufferError`, a `RangeError`, or what the decoder throws. An
+  [`ReadBufferError`](#data-that-ends-too-early), a `RangeError`, or what the
+  decoder throws. They are not an `AvroContainerError`. An
   enum index that is out of range throws a plain `Error`.
 - **After an error,** the iterator of an `AvroReader` does not go on: its `next()`
   throws the same error each time. Close the reader in `finally` to cancel an
@@ -98,3 +99,15 @@ Failure to parse the container structure throws a subclass of
   `SyncAvroFileParser` again after a `SyncMismatchError`. It continues with the
   next block. That relies on the block's length being intact; the parser does not
   search for the next marker.
+
+### Data that ends too early
+
+Reading beyond the end of the data throws a `ReadBufferError`, for a single value
+as well as inside a record. Writing beyond the end of a buffer with a fixed size
+throws a `WriteBufferError`. Both have the `offset` and the `bufferLength`, and the
+size of what did not fit: `size` for a read, and `dataSize` for a write.
+
+<Example name="buffer_errors" />
+
+Versions up to 0.6.1 throw these errors too, but do not export the classes. Compare
+`error.name` there.
