@@ -25,13 +25,16 @@ import {
 } from "../protocol/wire_format/messages.ts";
 import { toRequiredMetadataMap } from "../protocol/wire_format/metadata.ts";
 import { ReadableTap } from "../../serialization/tap.ts";
-import { createType } from "../../type/create_type.ts";
 import { abandon, untilAborted } from "./abort.ts";
 import { MessageEmitter } from "./emitter.ts";
-import { readResponsePayload } from "./helpers.ts";
+import { PING, readResponsePayload, type RequestContent } from "./helpers.ts";
 import { PendingCalls } from "./pending_calls.ts";
 
-const NULL_TYPE = createType("null");
+/**
+ * A response without metadata, error or value. Apache's Java server responds to
+ * a ping with an empty message instead, once the handshake is done.
+ */
+const PING_RESPONSE = new Uint8Array(2);
 
 /**
  * Emitter that uses one connection for all its calls, which can overlap.
@@ -53,7 +56,11 @@ export class StatefulEmitter extends MessageEmitter {
    */
   readonly #waiting = new Map<
     number,
-    { signal: AbortSignal; resolve: (response: CallResponseEnvelope) => void }
+    {
+      signal: AbortSignal;
+      isPing: boolean;
+      resolve: (response: CallResponseEnvelope) => void;
+    }
   >();
   /** The calls that have their response, and only have to read it. */
   readonly #answered = new WeakSet<AbortSignal>();
@@ -111,11 +118,54 @@ export class StatefulEmitter extends MessageEmitter {
   async send(
     message: Message,
     request: unknown,
-    { metadata: init, onMetadata, signal: callerSignal }: CallOptions = {},
+    options: CallOptions = {},
+  ): Promise<unknown> {
+    const content = {
+      messageName: message.name,
+      request,
+      requestType: message.requestType,
+    };
+    return await this.#request(content, {
+      ...options,
+      isOneWay: message.oneWay,
+      read: async (envelope, serverHash) => {
+        options.onMetadata?.(envelope.metadata);
+        const resolvers = this.getResponseResolvers(serverHash, message);
+        return await readResponsePayload(envelope, message, resolvers);
+      },
+    });
+  }
+
+  /** Checks that the server still answers on this connection. */
+  override async ping(
+    { signal }: Pick<CallOptions, "signal"> = {},
+  ): Promise<void> {
+    // An error is an answer too.
+    await this.#request(PING, { signal, read: () => Promise.resolve() });
+  }
+
+  /** Waits for the calls that are not done. */
+  protected override waitForCalls(): Promise<void> {
+    return this.#calls.waitUntilEmpty();
+  }
+
+  /** Sends a request, and reads its response unless it is one-way. */
+  async #request(
+    content: RequestContent,
+    { metadata: init, signal: callerSignal, isOneWay = false, read }:
+      & Pick<CallOptions, "metadata" | "signal">
+      & {
+        isOneWay?: boolean;
+        read: (
+          envelope: CallResponseEnvelope,
+          serverHash: Uint8Array,
+        ) => Promise<unknown>;
+      },
   ): Promise<unknown> {
     if (this.destroyed) {
       throw this.#closeReason;
     }
+    this.assertOpen();
     return await this.#calls.run(callerSignal, async (signal) => {
       // Before waiting, as it can change in the meantime.
       const metadata = toRequiredMetadataMap(init);
@@ -124,28 +174,24 @@ export class StatefulEmitter extends MessageEmitter {
       let id = hasSerials ? 0 : this.#takeId();
       const encoded = await encodeCallRequest({
         metadata: hasSerials ? metadata : metadataWithId(id, metadata),
-        messageName: message.name,
-        request,
-        requestType: message.requestType,
+        ...content,
       });
       signal.throwIfAborted();
       if (hasSerials) {
         // Right before it is used, so that no other call can take the same.
         id = this.#takeId();
       }
-      if (message.oneWay) {
+      if (isOneWay) {
         await untilAborted(this.#write(encoded, id), signal);
         return undefined;
       }
       // Added right before writing, so that the order is that of the requests.
       const response = new Promise<CallResponseEnvelope>((resolve) =>
-        this.#waiting.set(id, { signal, resolve })
+        this.#waiting.set(id, { signal, isPing: content === PING, resolve })
       );
       this.#write(encoded, id);
       const envelope = await untilAborted(response, signal);
-      onMetadata?.(envelope.metadata);
-      const resolvers = this.getResponseResolvers(serverHash, message);
-      return await readResponsePayload(envelope, message, resolvers);
+      return await read(envelope, serverHash);
     });
   }
 
@@ -185,9 +231,7 @@ export class StatefulEmitter extends MessageEmitter {
         await encodeCallRequest({
           handshake: request,
           metadata: this.#framing.maxSerial ? null : metadataWithId(id),
-          messageName: "",
-          request: null,
-          requestType: NULL_TYPE,
+          ...PING,
         }),
         id,
       );
@@ -215,17 +259,29 @@ export class StatefulEmitter extends MessageEmitter {
       await this.#connected;
       let response;
       while ((response = await this.#reader.next())) {
+        const { payload, serial } = response;
         this.#receive(
-          await decodeCallResponseEnvelope(toArrayBuffer(response.payload), {
-            expectHandshake: false,
-          }),
-          response.serial,
+          await decodeCallResponseEnvelope(
+            toArrayBuffer(
+              payload.length === 0 && this.#isForPing(serial)
+                ? PING_RESPONSE
+                : payload,
+            ),
+            { expectHandshake: false },
+          ),
+          serial,
         );
       }
       this.#close(new Error("The server closed the connection."));
     } catch (error) {
       this.#fail(error);
     }
+  }
+
+  /** Whether an empty response is for a ping. Without a serial it is in order. */
+  #isForPing(serial?: number): boolean {
+    const id = serial ?? this.#waiting.keys().next().value;
+    return this.#waiting.get(id!)?.isPing ?? false;
   }
 
   #receive(envelope: CallResponseEnvelope, serial?: number): void {

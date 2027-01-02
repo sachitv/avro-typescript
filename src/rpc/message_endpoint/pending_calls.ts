@@ -4,6 +4,7 @@ import { abortAfter, untilAborted } from "./abort.ts";
 export class PendingCalls {
   readonly #calls = new Set<AbortController>();
   readonly #timeout: number;
+  #onEmpty: (() => void)[] = [];
 
   /**
    * Creates an empty collection.
@@ -16,6 +17,13 @@ export class PendingCalls {
   /** How many calls are not done yet. */
   get size(): number {
     return this.#calls.size;
+  }
+
+  /** Waits until there are no calls. */
+  async waitUntilEmpty(): Promise<void> {
+    if (this.#calls.size > 0) {
+      await new Promise<void>((resolve) => this.#onEmpty.push(resolve));
+    }
   }
 
   /**
@@ -66,6 +74,9 @@ export class PendingCalls {
       this.#calls.delete(controller);
       stopTimer();
       callerSignal?.removeEventListener("abort", stop);
+      if (this.#calls.size === 0) {
+        this.#onEmpty.splice(0).forEach((resolve) => resolve());
+      }
     }
   }
 }

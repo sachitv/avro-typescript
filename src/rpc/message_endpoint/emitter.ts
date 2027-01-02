@@ -5,10 +5,12 @@ import {
   encodeCallRequest,
 } from "../protocol/wire_format/messages.ts";
 import { frameMessage } from "../protocol/wire_format/framing.ts";
-import type {
-  HandshakeRequestInit,
-  HandshakeResponseMessage,
+import {
+  type HandshakeRequestInit,
+  type HandshakeResponseMessage,
+  readHandshakeResponseFromTap,
 } from "../protocol/wire_format/handshake.ts";
+import { ReadableTap } from "../../serialization/tap.ts";
 import {
   bytesToHex,
   metadataWithId,
@@ -30,7 +32,9 @@ import { readPeerProtocol } from "../protocol/peer_protocols.ts";
 import {
   exchangeMessage,
   exchangeOverNewTransport,
+  PING,
   readResponsePayload,
+  type RequestContent,
 } from "./helpers.ts";
 
 /**
@@ -41,6 +45,7 @@ export abstract class MessageEmitter extends MessageEndpoint {
   #serverHash: Uint8Array;
   #serverHashKey: string;
   #destroyed = false;
+  #closing = false;
   readonly #protocolFactory?: ProtocolFactory;
 
   /**
@@ -73,6 +78,35 @@ export abstract class MessageEmitter extends MessageEndpoint {
    */
   destroy(): void {
     this.markDestroyed(0);
+  }
+
+  /**
+   * Waits for the calls that are not done, and then destroys the emitter. Later
+   * calls fail. To stop waiting, use `destroy()`.
+   * @returns A promise that does not fail, also if a call does.
+   */
+  async close(): Promise<void> {
+    this.#closing = true;
+    // An emitter of your own can wait for its calls in a way that fails.
+    await this.waitForCalls().catch(() => {});
+    // The callers get their results first, as there can be nothing after this.
+    await new Promise((resolve) => setTimeout(resolve));
+    this.destroy();
+  }
+
+  /** Throws if the emitter takes no more calls. */
+  protected assertOpen(): void {
+    if (this.#closing) {
+      throw new Error("emitter closed");
+    }
+  }
+
+  /**
+   * Waits until no call is pending, for `close`. An emitter of your own has to
+   * override it, as this one does not know its calls and does not wait.
+   */
+  protected waitForCalls(): Promise<void> {
+    return Promise.resolve();
   }
 
   /**
@@ -211,6 +245,19 @@ export abstract class MessageEmitter extends MessageEndpoint {
     request: unknown,
     options?: CallOptions,
   ): Promise<unknown>;
+
+  /**
+   * Checks that the server answers, without calling a handler. It also does the
+   * handshake, if that is not done yet.
+   *
+   * It sends a request without a message name, which the specification has for
+   * this. A server that does not know it answers with an error. That counts too.
+   * @param options A signal that stops waiting for the answer.
+   * @throws Error when there is no answer, or when the server refuses the protocol.
+   */
+  ping(_options?: Pick<CallOptions, "signal">): Promise<void> {
+    return Promise.reject(new Error("This emitter cannot send a ping."));
+  }
 }
 
 /**
@@ -267,26 +314,67 @@ export class StatelessEmitter extends MessageEmitter {
     request: unknown,
     options: CallOptions = {},
   ): Promise<unknown> {
-    if (this.destroyed) {
-      throw new Error("emitter destroyed");
-    }
-    return await this.#calls.run(
-      options.signal,
-      (signal) => this.#performCall(message, request, options, signal),
+    const content = {
+      messageName: message.name,
+      request,
+      requestType: message.requestType,
+    };
+    return await this.#run(options.signal, async (signal) => {
+      const { response, serverHash } = await this.#shakeHands(
+        content,
+        options.metadata,
+        signal,
+      );
+      const envelope = await decodeCallResponseEnvelope(response, {
+        expectHandshake: false,
+      });
+      options.onMetadata?.(envelope.metadata);
+      if (message.oneWay && !envelope.isError) {
+        return undefined;
+      }
+      const resolvers = this.getResponseResolvers(serverHash, message);
+      return await readResponsePayload(envelope, message, resolvers);
+    });
+  }
+
+  /** Checks that the server answers. Opens a transport, like a call. */
+  override async ping(
+    { signal }: Pick<CallOptions, "signal"> = {},
+  ): Promise<void> {
+    // What follows the handshake is not read, as not all servers send the same.
+    await this.#run(
+      signal,
+      (signal) => this.#shakeHands(PING, undefined, signal),
     );
   }
 
+  /** Waits for the calls that are not done. */
+  protected override waitForCalls(): Promise<void> {
+    return this.#calls.waitUntilEmpty();
+  }
+
+  async #run<T>(
+    callerSignal: AbortSignal | undefined,
+    call: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    if (this.destroyed) {
+      throw new Error("emitter destroyed");
+    }
+    this.assertOpen();
+    return await this.#calls.run(callerSignal, call);
+  }
+
   /**
-   * Performs the actual RPC call. Sends the request again, with the client's
-   * protocol, to a server that does not know it yet.
-   * @returns Promise resolving to response payload or undefined for one-way.
+   * Sends a request with a handshake. Sends it again, with the client's protocol,
+   * to a server that does not know that yet.
+   * @returns What follows the handshake in the response, and the hash of the
+   * server's protocol.
    */
-  async #performCall(
-    message: Message,
-    request: unknown,
-    { metadata: init, onMetadata }: CallOptions,
+  async #shakeHands(
+    content: RequestContent,
+    init: CallOptions["metadata"],
     signal: AbortSignal,
-  ): Promise<unknown> {
+  ): Promise<{ response: Uint8Array; serverHash: Uint8Array }> {
     // Once, as an iterator has nothing left for a second request.
     const metadata = toRequiredMetadataMap(init);
     let omitProtocol = true;
@@ -295,30 +383,19 @@ export class StatelessEmitter extends MessageEmitter {
       const encoded = await encodeCallRequest({
         handshake,
         metadata: metadataWithId(this.#nextId++, metadata),
-        messageName: message.name,
-        request,
-        requestType: message.requestType,
+        ...content,
       });
       signal.throwIfAborted();
       const payload = await this.#exchange(encoded, signal);
-      const envelope = await decodeCallResponseEnvelope(
-        toArrayBuffer(payload),
-        { expectHandshake: true },
-      );
+      const tap = new ReadableTap(toArrayBuffer(payload));
       const { retry, serverHash } = this.finalizeHandshake(
         handshake,
-        envelope.handshake!,
+        await readHandshakeResponseFromTap(tap),
       );
-      if (retry) {
-        omitProtocol = false;
-        continue;
+      if (!retry) {
+        return { response: payload.subarray(tap.getPos()), serverHash };
       }
-      onMetadata?.(envelope.metadata);
-      if (message.oneWay && !envelope.isError) {
-        return undefined;
-      }
-      const resolvers = this.getResponseResolvers(serverHash, message);
-      return await readResponsePayload(envelope, message, resolvers);
+      omitProtocol = false;
     }
   }
 

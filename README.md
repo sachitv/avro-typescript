@@ -1324,7 +1324,7 @@ const [first, second] = await Promise.all([
   catalog.emit("lookup", { sku: "ABC-123" }, emitter),
   catalog.emit("lookup", { sku: "ABC-124" }, emitter),
 ]);
-emitter.destroy();
+await emitter.close();
 ```
 
 Any other pair of a readable and a writable stream of bytes works too, such as a
@@ -1364,6 +1364,14 @@ ms with it.
   response can each take as long as `requestTimeout`. A listener handles at most
   100 requests of a connection at the same time, and does not read from it
   before one is done. A connection without requests stays open.
+- `emitter.close()` waits for the calls that are not done, and then closes the
+  connection. `emitter.destroy()` closes it at once, and those calls fail.
+- `emitter.ping()` checks that the server answers. It calls no handler. Use it
+  to find out that a connection is broken, or to keep one open that something
+  closes when it is not used. Set a limit with the `requestTimeout` of the
+  emitter, or for one ping:
+  `emitter.ping({ signal: AbortSignal.timeout(5_000) })`. Both also work with an
+  emitter that opens a transport for each call.
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
   that, use `listener.waitForClose()`.
