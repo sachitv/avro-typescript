@@ -1,6 +1,10 @@
 import { bigIntToSafeNumber } from "./conversion.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { decodeWithFastPath, encode } from "./text_encoding.ts";
+import {
+  claimEmptyValues,
+  MAX_EMPTY_VALUES,
+} from "./internal/empty_value_limit.ts";
 import type { IReadableBuffer, IWritableBuffer } from "./buffers/buffer.ts";
 import { ReadBufferError, WriteBufferError } from "./buffers/buffer_error.ts";
 import {
@@ -41,6 +45,18 @@ export interface ReadableTapLike {
    * Reads a variable-length zig-zag encoded 64-bit signed integer as bigint.
    */
   readLong(): Promise<bigint>;
+  /**
+   * Called with an array or map block's item count before the block is read or
+   * skipped. A block skipped by its byte size is claimed too, but the blocks
+   * nested inside it are never visited, so they are not. A tap without it has no
+   * item limit, so a few bytes of corrupt data can fill the memory.
+   * @param count The block's item count. It may be beyond the safe integer
+   * range, and so rounded, for a map block skipped by its byte size.
+   * @param emptyValues How many values each item makes out of no bytes, or 0
+   * (the default) when it takes up bytes.
+   * @throws RangeError when an item limit is exceeded.
+   */
+  claimItems?(count: number, emptyValues?: number): void;
   /**
    * Skips a zig-zag encoded 32-bit integer by delegating to `skipLong`.
    */
@@ -267,6 +283,7 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
   /** The readable buffer backing this tap. */
   protected readonly buffer: IReadableBuffer;
   #lengthHint?: number;
+  #emptyValuesLeft = MAX_EMPTY_VALUES;
 
   /** Creates a new ReadableTap with the given buffer and initial position. */
   constructor(buf: ArrayBuffer | IReadableBuffer, pos = 0) {
@@ -308,6 +325,19 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
    */
   async canReadMore(): Promise<boolean> {
     return await this.buffer.canReadMore(this.pos);
+  }
+
+  /**
+   * Limits the values in array items that take no bytes, such as nulls, to 10
+   * million in all. There is no other item limit.
+   */
+  claimItems(count: number, emptyValues = 0): void {
+    if (emptyValues > 0) {
+      this.#emptyValuesLeft = claimEmptyValues(
+        this.#emptyValuesLeft,
+        count * emptyValues,
+      );
+    }
   }
 
   /**
