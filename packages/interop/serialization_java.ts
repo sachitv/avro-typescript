@@ -50,6 +50,7 @@ import {
   hasOnlySafeLongs,
   makeCase,
   NEGATIVE_ZERO_CASE,
+  OTHER_LOGICAL_TYPE_CASE,
   OTHER_RECORD_CASE,
   type Plain,
   toHex,
@@ -98,6 +99,16 @@ const EXPECTED_DIFFERENCES: ExpectedDifference[] = [
       seed === OTHER_RECORD_CASE.seed && what.startsWith("resolve") &&
       expected === "[1,[]]" &&
       got.startsWith("failed: Error: Cannot read a value of branch 1"),
+  },
+  {
+    reason: "Java reads a value of a logical type as one of another, such as " +
+      "milliseconds as microseconds",
+    matches: ({ seed, what, got, expected }) =>
+      seed === OTHER_LOGICAL_TYPE_CASE.seed && what.startsWith("resolve") &&
+      OTHER_LOGICAL_TYPE_CASE.values.some((value) =>
+        expected === JSON.stringify([0, String((value as Any)[1])])
+      ) &&
+      got.startsWith("failed: Error: Cannot read a value of branch 0"),
   },
   {
     reason: "Java reads bytes that are not UTF-8 as a string, with U+FFFD",
@@ -369,6 +380,7 @@ async function compare(): Promise<void> {
   if (FROM === 0) {
     await runCase(FIRST_BRANCH_CASE, java);
     await runCase(OTHER_RECORD_CASE, java);
+    await runCase(OTHER_LOGICAL_TYPE_CASE, java);
     await runCase(NEGATIVE_ZERO_CASE, java);
   }
   for (let seed = FROM; seed < TO; seed++) {
