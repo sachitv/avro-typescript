@@ -5,6 +5,11 @@
 - The only required tooling is
   [Deno](https://deno.com/manual/getting_started/installation), which covers
   formatting, linting, testing, and local execution.
+- `.tool-versions` has the version of Deno that CI uses, and those of Java, Node
+  and Python for the `interop` tasks. [mise](https://mise.jdx.dev) installs them
+  with `mise install`; Deno itself does not read the file. To change a version,
+  change it there and in both files in `.devcontainer`. A test fails if they
+  differ, or if a workflow has a version of its own.
 
 ## Devcontainer
 

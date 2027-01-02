@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Set release flags
         run: |
           if [ "${{ inputs.release_type }}" == "draft" ]; then
@@ -80,7 +80,7 @@ jobs:
         if: inputs.publish_npm
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version-file: .tool-versions
           registry-url: https://registry.npmjs.org/
       - name: Update npm
         if: inputs.publish_npm

@@ -35,11 +35,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25"
+          java-version-file: .tool-versions
           cache: maven
           cache-dependency-path: packages/interop/java/pom.xml
       - run: deno task interop:serialization "--from=$FROM" "--to=$((FROM + COUNT))"
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - run: deno task interop:fuzz "--from=$FROM" "--to=$((FROM + 500))"
         env:
           FROM: ${{ needs.seeds.outputs.from }}

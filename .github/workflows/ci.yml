@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Run deno lint
         run: deno lint
       - name: The same and the format for packages/interop
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Run deno fmt --check
         run: deno fmt --check
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Run JSDoc lint
         run: deno task jsdoc:lint
 
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Run tests with coverage enabled
         run: deno task test:ci
       - name: Check coverage
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
@@ -110,11 +110,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25"
+          java-version-file: .tool-versions
           cache: maven
           cache-dependency-path: packages/interop/java/pom.xml
       - name: Call Apache's library for Java, and the other way around
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       # The program only changes with these files, so most runs need no compiler.
       - uses: actions/cache@v6
         id: program
@@ -158,10 +158,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          python-version-file: .tool-versions
       - run: deno task interop:install:python
       - name: Compare the data with Apache's library for Python
         run: deno task interop:python
