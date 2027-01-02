@@ -112,7 +112,13 @@ export class RequestHandler {
       if (problem !== undefined) {
         const meta = new Map([["error", textEncoder.encode(String(problem))]]);
         return {
-          response: { match: "NONE", serverProtocol, serverHash, meta },
+          response: {
+            match: "NONE",
+            serverProtocol,
+            // avsc takes a hash as a sign that the protocol is there too.
+            serverHash: serverProtocol === null ? null : serverHash,
+            meta,
+          },
         };
       }
     }

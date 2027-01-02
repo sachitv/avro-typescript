@@ -583,6 +583,8 @@ describe("StatelessListener", () => {
     );
     assertEquals(response.handshake?.match, "NONE");
     assertEquals(response.handshake?.serverProtocol, null);
+    // avsc fails if there is a hash without the protocol.
+    assertEquals(response.handshake?.serverHash, null);
     listener.destroy();
   });
 
@@ -615,6 +617,8 @@ describe("StatelessListener", () => {
     );
     assertEquals(response.handshake?.match, "NONE");
     assertEquals(response.handshake?.serverProtocol, null);
+    // avsc fails if there is a hash without the protocol.
+    assertEquals(response.handshake?.serverHash, null);
     listener.destroy();
   });
 
@@ -647,6 +651,7 @@ describe("StatelessListener", () => {
     );
     assertEquals(response.handshake?.match, "NONE");
     assertEquals(response.handshake?.serverProtocol, protocol.toString());
+    assertEquals(response.handshake?.serverHash, protocol.getHashBytes());
     listener.destroy();
   });
 

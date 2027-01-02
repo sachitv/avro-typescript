@@ -1478,9 +1478,9 @@ console.log(protocol.getMessageNames());
 
 Listeners send their protocol to clients that they do not know. With
 `exposeProtocol: false` they only do so after the client has sent its own, which
-stops `discoverProtocol`, and clients that need it in the first response, such
-as Apache's for Python. It does not keep the protocol secret, as anyone can send
-a protocol.
+stops `discoverProtocol`, and clients that need it in the first response: those
+of Apache's implementations for Java and Python. It does not keep the protocol
+secret, as anyone can send a protocol.
 
 #### Observing emitter/listener events
 
