@@ -30,6 +30,7 @@ import { HeaderParser } from "./container/parse_header.ts";
 import { chunksFromBytes, viewBytes } from "./internal/chunk_sources.ts";
 import { ForwardReader } from "./internal/forward_reader.ts";
 import { type Block, BlockIterator } from "./internal/block_iterator.ts";
+import { EmptyRecordLimit } from "./internal/empty_record_limit.ts";
 import { RecordBlock, type RecordReading } from "./internal/record_block.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ILockableChunkSource } from "./streams/streams.ts";
@@ -94,6 +95,8 @@ export class AvroFileParser {
   #headerParser: HeaderParser;
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
+  /** For the whole file, also when its records are read with several iterators. */
+  #emptyRecords: EmptyRecordLimit | undefined;
   #readerSchema: unknown;
   #resolverCache: RecordResolverCache | undefined;
   #valueOptions: ValueOptions;
@@ -204,6 +207,10 @@ export class AvroFileParser {
           decoder,
           records: this.#getResolver(schemaType) ?? schemaType,
           maxItemsPerRecord: this.#maxItemsPerRecord,
+          emptyRecords: this.#emptyRecords ??= new EmptyRecordLimit(
+            schemaType,
+            this.#maxItemsPerRecord,
+          ),
           assertNotReleased: () => reader.assertNotReleased(),
         };
       }

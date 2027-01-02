@@ -35,6 +35,11 @@ export interface ContainerLimits {
    * option when it is higher. Null fields that the reader schema drops count
    * too. A wrong count in a tiny file could otherwise use up all memory.
    *
+   * The records of a file that take up no space themselves have the same limit,
+   * for the whole file. Going over it throws an `InvalidBlockError` before any
+   * record of that block is read. Defaults that the reader schema adds to them do
+   * not count.
+   *
    * This does not make files from untrusted sources safe to read: a schema can
    * be made to turn little data into very many values in other ways. Read such
    * files in a process of their own, with a memory limit.
@@ -42,7 +47,8 @@ export interface ContainerLimits {
    * It counts the record as written, so fields the reader schema drops count
    * too. The exception is a dropped array or map block stored with its byte
    * size: it is skipped whole, so its own items count but not those nested in
-   * them. Reading a record over the limit throws a `RangeError`.
+   * them. A record with more items than this, or more values in items that take
+   * up no space, throws a `RangeError` when it is read.
    */
   maxItemsPerRecord?: number;
 }

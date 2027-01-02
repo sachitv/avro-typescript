@@ -36,6 +36,7 @@ import { syncChunksFromBytes } from "./internal/chunk_sources_sync.ts";
 import { SyncForwardReader } from "./internal/forward_reader_sync.ts";
 import type { Block } from "./internal/block_iterator.ts";
 import { SyncBlockIterator } from "./internal/block_iterator_sync.ts";
+import { EmptyRecordLimit } from "./internal/empty_record_limit.ts";
 import { RecordBlock, type RecordReading } from "./internal/record_block.ts";
 import { createReaderType, createWriterType } from "./internal/schema_types.ts";
 import type { ISyncLockableChunkSource } from "./streams/streams_sync.ts";
@@ -70,6 +71,8 @@ export class SyncAvroFileParser {
   #headerParser: HeaderParser;
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
+  /** For the whole file, also when its records are read with several iterators. */
+  #emptyRecords: EmptyRecordLimit | undefined;
   #readerSchema: unknown;
   #resolverCache: RecordResolverCache | undefined;
   #valueOptions: ValueOptions;
@@ -183,6 +186,10 @@ export class SyncAvroFileParser {
           decoder,
           records: this.#getResolver(schemaType) ?? schemaType,
           maxItemsPerRecord: this.#maxItemsPerRecord,
+          emptyRecords: this.#emptyRecords ??= new EmptyRecordLimit(
+            schemaType,
+            this.#maxItemsPerRecord,
+          ),
           assertNotReleased: () => reader.assertNotReleased(),
         };
       }

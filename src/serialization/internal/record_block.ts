@@ -2,6 +2,7 @@ import type { SyncReadableTapLike } from "../tap_sync.ts";
 import { InvalidBlockError } from "../container/errors.ts";
 import { DirectSyncReadableTap } from "../direct_tap_sync.ts";
 import type { Block } from "./block_iterator.ts";
+import type { EmptyRecordLimit } from "./empty_record_limit.ts";
 
 /** What reads the records of a block, for all blocks of a file. */
 export interface RecordReading {
@@ -9,6 +10,8 @@ export interface RecordReading {
   readonly records: { readSync(tap: SyncReadableTapLike): unknown };
   /** The parser's limit on array items and map entries, if it has one. */
   readonly maxItemsPerRecord: number | undefined;
+  /** What is left of the limit on records that take no bytes, for all blocks. */
+  readonly emptyRecords: EmptyRecordLimit;
   /** Throws when the parser has given up its source. */
   assertNotReleased(): void;
 }
@@ -25,11 +28,13 @@ export class RecordBlock implements Block {
    * Makes a block that starts at its first record.
    * @param reading What reads the records.
    * @param block The block's place in the file, record count and data.
+   * @throws InvalidBlockError when the file has too many records without bytes.
    */
   constructor(
     reading: RecordReading,
     block: { offset: number; count: number; data: Uint8Array },
   ) {
+    reading.emptyRecords.claim(block.offset, block.count);
     this.#reading = reading;
     this.#tap = new DirectSyncReadableTap(block.data);
     this.#offset = block.offset;
