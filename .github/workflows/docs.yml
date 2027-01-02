@@ -9,6 +9,7 @@ on:
       - "deno.jsonc"
       - "README.md"
       - ".github/workflows/docs.yml"
+      - ".tool-versions"
   workflow_dispatch:
   pull_request:
     paths: *paths
@@ -31,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: "2.9.10"
+          deno-version-file: .tool-versions
       - name: Run each example in Deno
         run: deno task docs:test
       - name: Check the format and the types

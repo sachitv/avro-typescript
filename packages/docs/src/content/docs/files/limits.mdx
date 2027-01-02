@@ -25,6 +25,10 @@ can make 10 million values, or as many as `maxItemsPerRecord` when it is higher.
 `ReadableTap` and `SyncReadableTap` have the same limit of 10 million, for all
 that is read with one tap.
 
+Records of a file that take no space themselves can make as many values, in the
+whole file. Going over that throws an `InvalidBlockError` before any record of
+that block is read.
+
 ## What counts towards `maxItemsPerRecord`
 
 It has to be a positive safe integer. Iterating to a record over the limit throws

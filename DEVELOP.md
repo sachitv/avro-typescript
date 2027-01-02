@@ -143,11 +143,13 @@ It is Pages and not Workers, as the address of a preview on `workers.dev` has
 the name of the Cloudflare account in it. The settings of the project are:
 
 - Production branch: `main`, with previews for all other branches.
-- Root directory: empty, as the site is built from `src` too.
-- Build command: `npx -y deno@2.9.10 task docs:build`. Cloudflare does not have
-  Deno. Keep the version the same as in the workflow.
-- Build output directory: `packages/docs/dist`.
-- Build watch paths: `src/*`, `packages/docs/*` and `deno.jsonc`.
+- Root directory: `packages/docs`. In the main folder, Cloudflare would try to
+  install all of `.tool-versions`, and it cannot install Deno or Java.
+- Build command: `./build_cloudflare.sh`, which installs Deno first.
+- Build output directory: `dist`.
+- Variable `SKIP_DEPENDENCY_INSTALL`: `1`, as Deno installs the packages.
+- Build watch paths: `src/*`, `packages/docs/*`, `deno.jsonc` and
+  `.tool-versions`.
 - Comments on pull requests: off.
 
 ## Git hooks
