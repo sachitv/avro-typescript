@@ -1,0 +1,28 @@
+{
+  "version": "5",
+  "specifiers": {
+    "npm:avro-js@1.12.2": "1.12.2",
+    "npm:avsc@5.7.10": "5.7.10",
+    "npm:underscore@1.13.9": "1.13.9"
+  },
+  "npm": {
+    "avro-js@1.12.2": {
+      "integrity": "sha512-SVfkg8nIQ0fYQL3a1HsgXUtBIX9M8Wym2YPQGZV6tBJy/YBC6tylt3gh1Np54C5duxRAm1nowT15eAxwmDYFpA=="
+    },
+    "avsc@5.7.10": {
+      "integrity": "sha512-lYAGVXQZLFf4V0L8/Smzd950GYLbNjC9yHA7UhD20hCiFzjyfUFvgABeP2kEOL0rVIVv2JD3Wywkb+HLcxBzbg=="
+    },
+    "underscore@1.13.9": {
+      "integrity": "sha512-y2RkMDBH2wfhXRMqposfjiR3ne+4MgNPEjyDYMjIdKwUv3WAjC9GrX+XMcKdZyI/GIGeXxHs530FHjERpQfuRA=="
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:avro-js@1.12.2",
+        "npm:avsc@5.7.10",
+        "npm:underscore@1.13.9"
+      ]
+    }
+  }
+}

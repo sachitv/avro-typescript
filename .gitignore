@@ -29,3 +29,6 @@ temp/
 
 # Generated npm project
 npm/
+
+# Packages for the tests in packages/interop/
+node_modules/
