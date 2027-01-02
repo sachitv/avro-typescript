@@ -163,6 +163,12 @@ them.
   Without it, the release is there after the next push to `main` that builds the
   site.
 
+A configuration rule of the `sachit.me` zone at Cloudflare turns off Rocket
+Loader and Email Obfuscation for this site. Rocket Loader delays scripts, so a
+click on Run was lost when it came right after the page had loaded. Email
+Obfuscation changes the addresses in the examples. `pages.dev` has neither, so a
+preview does not show such problems.
+
 It is Pages and not Workers, as the address of a preview on `workers.dev` has
 the name of the Cloudflare account in it. The settings of the project are:
 

@@ -3162,7 +3162,7 @@
     },
     "links": {
       "jsr:@avro/benchmarks@0.1.0": {},
-      "jsr:@sachitv/avro-typescript@0.6.1": {
+      "jsr:@sachitv/avro-typescript@0.7.0": {
         "dependencies": [
           "jsr:@std/assert@^1.0.19",
           "jsr:@std/expect@^1.0.20",

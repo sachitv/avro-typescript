@@ -1,6 +1,6 @@
 {
   "name": "@sachitv/avro-typescript",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "exports": {
     ".": "./src/mod.ts",
     // The same without `new Function`; see src/mod_no_codegen.ts.
