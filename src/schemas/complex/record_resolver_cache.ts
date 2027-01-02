@@ -2,6 +2,18 @@ import { type FieldMapping, RecordResolver } from "./record_resolver.ts";
 import type { RecordField } from "./record_field.ts";
 import type { RecordType } from "./record_type.ts";
 
+/** Options for resolving a writer's schema against a reader's schema. */
+export interface ResolverOptions {
+  /**
+   * Match the names of records, enums and fixed types, and their aliases, by
+   * their unqualified name, so that `a.User` and `b.User` match, as the Avro
+   * specification says. Off by default: this library compares full names, a
+   * deliberate deviation, as types that only share a short name are often not
+   * the same type.
+   */
+  ignoreNamespaces?: boolean;
+}
+
 /**
  * Keeps one resolver for each pair of a reader and a writer record. A record
  * that contains itself then refers back to its own resolver, instead of making
@@ -12,12 +24,25 @@ import type { RecordType } from "./record_type.ts";
  * it contains.
  */
 export class RecordResolverCache {
+  /**
+   * Whether names of records, enums and fixed types match without their
+   * namespace. See {@link ResolverOptions.ignoreNamespaces}.
+   */
+  readonly ignoreNamespaces: boolean;
   readonly #resolvers = new Map<
     RecordType,
     Map<RecordType, RecordResolver | Error>
   >();
   /** All pairs with a resolver, in the order they were added. */
   readonly #pairs: [reader: RecordType, writer: RecordType][] = [];
+
+  /**
+   * Creates an empty cache.
+   * @param options How the resolvers that use this cache match schemas.
+   */
+  constructor(options?: ResolverOptions) {
+    this.ignoreNamespaces = options?.ignoreNamespaces ?? false;
+  }
 
   /**
    * Returns the resolver for a pair of records, making it if there is none yet.

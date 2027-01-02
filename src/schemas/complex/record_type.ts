@@ -778,12 +778,9 @@ export class RecordType extends NamedType<Record<string, unknown>> {
       return super.createResolver(writerType, resolvers);
     }
 
-    const acceptableNames = new Set<string>([
-      this.getFullName(),
-      ...this.getAliases(),
-    ]);
-
-    if (!acceptableNames.has(writerType.getFullName())) {
+    if (
+      !this.matchesName(writerType.getFullName(), resolvers.ignoreNamespaces)
+    ) {
       throw new Error(
         `Schema evolution not supported from writer type: ${writerType.getFullName()} to reader type: ${this.getFullName()}`,
       );

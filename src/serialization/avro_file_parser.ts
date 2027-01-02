@@ -1,4 +1,5 @@
 import type { Resolver } from "../schemas/resolver.ts";
+import { RecordResolverCache } from "../schemas/complex/record_resolver_cache.ts";
 import type { Type } from "../schemas/type.ts";
 import { getValueOptions, type ValueOptions } from "../type/create_type.ts";
 import type { Decoder, DecoderRegistry } from "./decoders/decoder.ts";
@@ -73,6 +74,12 @@ export interface ParsedAvroHeader {
 export interface AvroFileParserOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
+  /**
+   * Match record, enum and fixed names between the writer's and the reader's
+   * schemas by their unqualified name, as the Avro specification says. Off by
+   * default, as this library compares full names.
+   */
+  ignoreNamespaces?: boolean;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */
   decoders?: DecoderRegistry;
 }
@@ -89,6 +96,7 @@ export class AvroFileParser {
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
+  #ignoreNamespaces: boolean;
   #valueOptions: ValueOptions;
   #resolver: Resolver | undefined;
   #decoders: DecoderRegistry;
@@ -118,6 +126,7 @@ export class AvroFileParser {
       ? undefined
       : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
+    this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
     this.#valueOptions = getValueOptions(options);
 
     this.#builtInDecoders = {
@@ -343,7 +352,10 @@ export class AvroFileParser {
     }
 
     const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
-    this.#resolver = readerType.createResolver(writerType);
+    this.#resolver = readerType.createResolver(
+      writerType,
+      new RecordResolverCache({ ignoreNamespaces: this.#ignoreNamespaces }),
+    );
     return this.#resolver;
   }
 }

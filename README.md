@@ -380,6 +380,10 @@ await reader.close();
 ### Reader options
 
 - `readerSchema`: supply a second schema for schema evolution.
+- `ignoreNamespaces`: match named types between the writer's schema and
+  `readerSchema` by their unqualified name, as the specification does (default:
+  `false`). See
+  [Named types are matched by their full name](#named-types-are-matched-by-their-full-name).
 - `decoders`: register custom codec decoders (must not include built-in `"null"`
   or `"deflate"`). `SyncAvroReader` does accept a decoder for `"deflate"`, and
   uses it instead of its own. A decoder is given a view of the input, which it
@@ -623,6 +627,35 @@ const reader = createType({
 });
 
 const resolver = reader.createResolver(writer);
+```
+
+To match by the unqualified name as the specification does, turn on
+`ignoreNamespaces`. It applies to records, enums and fixed types, at any depth,
+and to their aliases. A reader union whose branches then share a name, such as
+`["b.User", "c.User"]` for a writer's `a.User`, is refused rather than guessed:
+
+```typescript
+import {
+  AvroReader,
+  createType,
+  RecordResolverCache,
+} from "jsr:@sachitv/avro-typescript";
+
+const fields = [{ name: "id", type: "int" }];
+const writer = createType({ type: "record", name: "a.User", fields });
+const reader = createType({ type: "record", name: "b.User", fields });
+
+// For values:
+const resolver = reader.createResolver(
+  writer,
+  new RecordResolverCache({ ignoreNamespaces: true }),
+);
+
+// For files, with AvroReader or SyncAvroReader:
+const fileReader = AvroReader.fromBuffer(bytes, {
+  readerSchema: { type: "record", name: "b.User", fields },
+  ignoreNamespaces: true,
+});
 ```
 
 ## Keys of a logical type on a `fixed` in a union

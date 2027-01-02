@@ -790,7 +790,7 @@ export class UnionType extends BaseType<UnionValue> {
     writerType: Type,
     resolvers?: RecordResolverCache,
   ): Resolver<UnionValue> {
-    this.#checkNameIsUnique(writerType);
+    this.#checkNameIsUnique(writerType, resolvers?.ignoreNamespaces ?? false);
 
     if (writerType instanceof UnionType) {
       return createWriterUnionResolver(this, writerType, resolvers);
@@ -841,13 +841,13 @@ export class UnionType extends BaseType<UnionValue> {
    *
    * @throws Error when it is a name or an alias of more than one branch.
    */
-  #checkNameIsUnique(writerType: Type): void {
+  #checkNameIsUnique(writerType: Type, ignoreNamespaces: boolean): void {
     const name = getNamedType(writerType)?.getFullName();
     if (name === undefined) {
       return;
     }
     const matches = this.#types.map(getNamedType).filter((type) =>
-      type?.matchesName(name)
+      type?.matchesName(name, ignoreNamespaces)
     );
     if (matches.length > 1) {
       throw new Error(

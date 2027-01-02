@@ -21,6 +21,12 @@ export interface SyncReaderSchemaOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: SyncAvroFileParserOptions["readerSchema"];
   /**
+   * Match record, enum and fixed names between the writer's and the reader's
+   * schemas by their unqualified name, as the Avro specification says. Off by
+   * default, as this library compares full names.
+   */
+  ignoreNamespaces?: boolean;
+  /**
    * Custom codec decoders. Cannot include "null" as it is built-in. One for
    * "deflate" is used instead of the built-in one.
    */
