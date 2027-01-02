@@ -209,7 +209,10 @@ const MESSAGE_SCHEMA: SchemaLike = {
     );
 
   const avscWriter = avsc.Type.forSchema(writerSchema as AvscSchema);
-  const avscReader = avsc.Type.forSchema(readerSchema as AvscSchema);
+  // Wrapped unions, as in the other two libraries.
+  const avscReader = avsc.Type.forSchema(readerSchema as AvscSchema, {
+    wrapUnions: true,
+  });
   const makeAvscResolver = () =>
     avscReader.createResolver(avscWriter, { ignoreNamespaces: true });
 
@@ -225,28 +228,26 @@ const MESSAGE_SCHEMA: SchemaLike = {
       address: i % 4 ? { "old.Address": { city: `city-${i}` } } : null,
     })),
   );
+  const bytes = new Uint8Array(encoded);
   const nodeEncoded = Buffer.from(encoded);
 
   const resolver = makeResolver();
   const avscResolver = makeAvscResolver();
   const avroJsResolver = makeAvroJsResolver();
   const readers: [BenchmarkLibrary, () => unknown][] = [
-    [
-      "avro-typescript",
-      () => resolver.readSync(new SyncReadableTap(encoded)),
-    ],
+    ["avro-typescript", () => resolver.fromBytes(bytes)],
     ["avsc", () => avscReader.fromBuffer(nodeEncoded, avscResolver)],
     ["avro-js", () => avroJsReader.fromBuffer(nodeEncoded, avroJsResolver)],
   ];
 
-  // The libraries differ in how they give unions and fixed values.
+  // The libraries differ in the class of fixed values.
   const plain = (result: unknown) =>
     // deno-lint-ignore no-explicit-any
     (result as any[]).map(({ id, kind, hash, address }) => ({
       id,
       kind,
       hash: [...hash],
-      city: (address?.["new.Address"] ?? address)?.city ?? null,
+      city: address?.["new.Address"].city ?? null,
     }));
   const expected = Array.from({ length: 1000 }, (_, i) => ({
     id: i,
