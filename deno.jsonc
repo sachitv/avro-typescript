@@ -38,7 +38,7 @@
     "coverage": "deno task test:exclude-benchmarks --coverage",
     "serve:coverage": "deno run --allow-net --allow-read --allow-sys https://deno.land/std@0.224.0/http/file_server.ts --port 8080 ./coverage/html",
     // Installs what the tasks below need besides Node, Java and Python. The
-    // devcontainer deno-only and CI do it with these.
+    // devcontainers and CI do it with these.
     "interop:install": "deno task interop:install:python",
     // Not in this folder, as a devcontainer has the same one with another Python.
     "interop:install:python": "python3 -m venv $HOME/.cache/avro-typescript/python && $HOME/.cache/avro-typescript/python/bin/pip install --quiet --disable-pip-version-check -r packages/interop/python/requirements.txt",
