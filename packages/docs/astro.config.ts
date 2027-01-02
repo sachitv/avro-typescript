@@ -23,8 +23,13 @@ const EXTRA: Record<string, { label: string; link: string }[]> = {
  * Where the site will be. GitHub Pages has it in a folder, such as
  * `DOCS_SITE=https://sachitv.github.io DOCS_BASE=/avro-typescript`.
  */
-// CI passes an empty text for a pull request, which Astro refuses.
-const site = process.env.DOCS_SITE || undefined;
+// CI passes an empty text for a pull request, which Astro refuses. Cloudflare
+// builds previews with the same command as the site, so the branch tells them
+// apart: the links of a preview have to stay in the preview.
+const site = process.env.DOCS_SITE ||
+  (process.env.CF_PAGES_BRANCH === "main"
+    ? "https://avro-typescript.sachit.me"
+    : undefined);
 const base = (process.env.DOCS_BASE ?? "").replace(/\/$/, "");
 
 /** Adds the base to the links in the pages, which Astro leaves as they are. */

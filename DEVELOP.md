@@ -134,14 +134,21 @@ The first two programs in the README are those of the examples `quickstart` and
 ### Hosting
 
 CI builds and tests the site for every change, in `.github/workflows/docs.yml`.
-When they pass on `main`, it also deploys the site to GitHub Pages, at
-<https://avro-typescript.sachit.me>. That needs no token. Pull requests are not
-deployed: use `deno task docs:build` and `deno task docs:preview` to see one.
+Cloudflare Pages is connected to the repository, and builds and deploys it on
+its own: `main` to <https://avro-typescript.sachit.me>, and each other branch to
+a preview on `pages.dev`. GitHub has no token for it. Cloudflare does not wait
+for CI, so merge only when the `docs` check has passed.
 
-To set it up, in the settings of the repository under "Pages", select "GitHub
-Actions" as the source and add the domain. Its DNS has a `CNAME` record for
-`avro-typescript` with the value `sachitv.github.io`. At Cloudflare, set it to
-"DNS only", as GitHub cannot renew its certificate behind the proxy.
+It is Pages and not Workers, as the address of a preview on `workers.dev` has
+the name of the Cloudflare account in it. The settings of the project are:
+
+- Production branch: `main`, with previews for all other branches.
+- Root directory: empty, as the site is built from `src` too.
+- Build command: `npx -y deno@2.9.10 task docs:build`. Cloudflare does not have
+  Deno. Keep the version the same as in the workflow.
+- Build output directory: `packages/docs/dist`.
+- Build watch paths: `src/*`, `packages/docs/*` and `deno.jsonc`.
+- Comments on pull requests: off.
 
 ## Git hooks
 

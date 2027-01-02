@@ -44,23 +44,3 @@ jobs:
         run: deno task docs:test:site
         env:
           DOCS_BROWSERS: chromium,firefox,webkit
-      - uses: actions/upload-pages-artifact@v5
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        with:
-          path: packages/docs/dist
-
-  # GitHub Pages trusts the identity of this job, so there is no token to store.
-  deploy:
-    needs: docs
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v5
-        id: deployment

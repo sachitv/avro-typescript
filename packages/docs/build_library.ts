@@ -80,7 +80,8 @@ async function getBuildInfo() {
   const ciBranch =
     githubCheckout && Deno.env.get("GITHUB_REF_TYPE") === "branch"
       ? Deno.env.get("GITHUB_REF_NAME")
-      : undefined;
+      // Cloudflare builds the tip of a branch, and names it here.
+      : Deno.env.get("CF_PAGES_BRANCH");
   if (pullBranch) parts.push(`PR branch ${pullBranch} (merge checkout)`);
   else if (branch || ciBranch) parts.push(`branch ${branch || ciBranch}`);
   else if (commit && !release) parts.push("detached HEAD");
