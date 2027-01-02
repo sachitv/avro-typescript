@@ -660,8 +660,13 @@ class ReaderMaker {
     const random = this.#random;
     const branches = new Map<string, Schema>();
     for (const branch of writer.flatMap((branch) => this.make(branch))) {
-      if (!branches.has(branchName(branch))) {
-        branches.set(branchName(branch), branch);
+      const name = branchName(branch);
+      // One without a logical type can read both, see OTHER_LOGICAL_TYPE_CASE.
+      if (
+        !branches.has(name) ||
+        (branches.get(name)!.logicalType && !branch.logicalType)
+      ) {
+        branches.set(name, branch);
       }
     }
     let union = [...branches.values()];
@@ -670,23 +675,36 @@ class ReaderMaker {
     }
     // Java takes the branch of exactly the same type, and this library the first
     // that can read the value. These are the same in this order, and without
-    // both string and bytes.
+    // both string and bytes. A uuid and a decimal can stay, as neither of these
+    // reads the other, see OTHER_LOGICAL_TYPE_CASE.
     const typeOf = (branch: Schema) => branch.type ?? branch;
     const isNumber = (branch: Schema) => NUMBERS.includes(typeOf(branch));
     const numbers = union.filter(isNumber).sort((a, b) =>
       NUMBERS.indexOf(typeOf(a)) - NUMBERS.indexOf(typeOf(b))
     );
     union = union.map((branch) => isNumber(branch) ? numbers.shift() : branch);
-    if (union.some((branch) => typeOf(branch) === "string")) {
-      union = union.filter((branch) => typeOf(branch) !== "bytes");
+    const text = union.find((branch) => typeOf(branch) === "string");
+    if (text) {
+      union = union.filter((branch) =>
+        typeOf(branch) !== "bytes" || (text.logicalType && branch.logicalType)
+      );
     }
     if (union.length > 1 && random.chance(0.08)) {
-      const [removed] = union.splice(random.int(union.length), 1);
+      const index = random.int(union.length);
+      const [removed] = union.splice(index, 1);
       // See OTHER_RECORD_CASE.
       const isRecord = (branch: Schema) =>
         (this.names.get(branch) ?? branch).type === "record";
-      if (isRecord(removed) && union.some(isRecord)) {
-        union.push(removed);
+      // See OTHER_LOGICAL_TYPE_CASE. Without a logical type it has to stay too:
+      // an empty string is the decimal 0 here, and Java gives its bytes.
+      const isOtherLogicalType = (branch: Schema) =>
+        branch.logicalType &&
+        PROMOTIONS[typeOf(removed)]?.includes(branch.type);
+      if (
+        isRecord(removed) && union.some(isRecord) ||
+        union.some(isOtherLogicalType)
+      ) {
+        union.splice(index, 0, removed);
       }
     }
     return union.length === 1 && random.chance(0.05) ? union[0] : union;
@@ -891,6 +909,24 @@ export const OTHER_RECORD_CASE: Case = {
   names: new Map(),
   values: [[1, [0]], [1, [1]], [1, [-1]], [1, [2]], [1, [3]]],
   reader: ["null", { type: "record", name: "B", fields: [] }],
+  readerNames: new Map(),
+};
+
+/**
+ * Another one: if the union of the reader has lost the branch of a logical type,
+ * Java takes another one that the plain type can be promoted to, and reads
+ * milliseconds as microseconds here. This library refuses that, as the value
+ * would be wrong. Java does the same with the bytes of a decimal and a uuid.
+ */
+export const OTHER_LOGICAL_TYPE_CASE: Case = {
+  seed: -4,
+  schema: [
+    { type: "int", logicalType: "time-millis" },
+    { type: "long", logicalType: "time-micros" },
+  ],
+  names: new Map(),
+  values: [[0, 0], [0, 1], [0, 2], [0, 1000], [0, 86_399_999]],
+  reader: [{ type: "long", logicalType: "time-micros" }],
   readerNames: new Map(),
 };
 
