@@ -56,12 +56,14 @@ const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
  *
  * @param tap The tap to read from.
  * @param emptyValues How many values each item makes out of no bytes.
- * @param readRun Reads `count` items into `items`, from index `start`.
+ * @param readRun Reads `count` items into `items`, from index `start`. It gets
+ * the tap, so that the compiled reader of records can be given as it is: a
+ * closure around it would be one more call for each level of a recursive type.
  */
-function readItemsSync<T>(
-  tap: SyncReadableTapLike,
+function readItemsSync<T, Tap extends SyncReadableTapLike>(
+  tap: Tap,
   emptyValues: number,
-  readRun: (items: T[], start: number, count: number) => void,
+  readRun: (tap: Tap, items: T[], start: number, count: number) => void,
 ): T[] {
   let left = readBlockCountSync(tap, "Array block length", emptyValues);
   assertArrayLength(left);
@@ -72,7 +74,7 @@ function readItemsSync<T>(
   const items: T[] = new Array(count);
   let end = 0;
   while (count > 0) {
-    readRun(items, end, count);
+    readRun(tap, items, end, count);
     end += count;
     left -= count;
     if (left === 0) {
@@ -476,14 +478,21 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
 
     const recordBlockReader = this.#getRecordBlockReader();
     if (recordBlockReader) {
-      return this.#readSyncRecordBlocks(tap, recordBlockReader);
+      // Nothing may come between these calls. Each one takes stack at every level
+      // of a recursive type, and damaged data can have a level in each byte: with
+      // two calls more, 1,600 levels were too many before V8 optimised the code.
+      return readItemsSync(
+        tap,
+        this.#getEmptyValues(),
+        recordBlockReader,
+      ) as T[];
     }
 
     const itemsType = this.#itemsType;
-    return readItemsSync<T>(
+    return readItemsSync<T, SyncReadableTapLike>(
       tap,
       this.#getEmptyValues(),
-      (items, start, count) => {
+      (tap, items, start, count) => {
         for (let i = start; i < start + count; i++) {
           items[i] = itemsType.readSync(tap);
         }
@@ -504,19 +513,13 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     return this.#recordBlockReader;
   }
 
-  #readSyncRecordBlocks(
-    tap: SyncReadableTapLike,
-    readBlock: CompiledSyncRecordBlockReader,
-  ): T[] {
-    return readItemsSync<Record<string, unknown>>(
-      tap,
-      this.#getEmptyValues(),
-      (items, start, count) => readBlock(tap, items, start, count),
-    ) as T[];
-  }
-
   #readSyncBulk(tap: DirectSyncReadableTap, kind: BulkArrayKind): T[] {
-    return readItemsSync<unknown>(tap, 0, (items, start, count) => {
+    return readItemsSync<unknown, DirectSyncReadableTap>(tap, 0, (
+      tap,
+      items,
+      start,
+      count,
+    ) => {
       switch (kind) {
         case "int":
           tap.readIntArrayInto(items as number[], start, count);
@@ -788,10 +791,10 @@ class ArrayResolver<T> extends Resolver<T[]> {
 
   public override readSync(tap: SyncReadableTapLike): T[] {
     const itemResolver = this.#itemResolver;
-    return readItemsSync<T>(
+    return readItemsSync<T, SyncReadableTapLike>(
       tap,
       this.#getEmptyValues(),
-      (items, start, count) => {
+      (tap, items, start, count) => {
         for (let i = start; i < start + count; i++) {
           items[i] = itemResolver.readSync(tap);
         }
