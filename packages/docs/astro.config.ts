@@ -48,7 +48,8 @@ const addBase: AstroIntegration = {
         const result = html.replace(
           /(<a\b[^>]*\bhref=")(\/(?!\/)[^"]*)/g,
           (match, start, link) =>
-            link === base || link.startsWith(`${base}/`)
+            link === base || link.startsWith(`${base}/`) ||
+              start.includes("data-other-version")
               ? match
               : start + base + link,
         );
@@ -78,6 +79,7 @@ export default defineConfig({
       components: {
         PageTitle: "./src/components/PageTitle.astro",
         Footer: "./src/components/Footer.astro",
+        Sidebar: "./src/components/Sidebar.astro",
       },
       expressiveCode: {
         themes: ["github-dark", "github-light"],

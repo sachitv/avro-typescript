@@ -10,4 +10,11 @@ version=$(sed -n 's/^deno //p' .tool-versions)
 export DENO_INSTALL="${TMPDIR:-/tmp}/deno-$version"
 curl -fsSL https://deno.land/install.sh | sh -s "v$version"
 export PATH="$DENO_INSTALL/bin:$PATH"
-deno task docs:build
+if [ "${CF_PAGES_BRANCH:-}" = main ]; then
+  # Cloudflare only clones the last commit, without tags.
+  git fetch --quiet --depth=1 --tags origin
+  export DOCS_SITE=https://avro-typescript.sachit.me
+  deno task docs:build:versions
+else
+  deno task docs:build
+fi

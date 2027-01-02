@@ -150,6 +150,19 @@ only when the `docs` check has passed.
 - Only a push that changes one of the build watch paths below makes a new one.
 - Search engines do not index previews.
 
+**The site also has releases**, next to `main`: the newest one of each of the
+last two major versions, in a folder such as `/1.2.0/`. The sidebar links to
+them.
+
+- `deno task docs:build:versions` builds them, from the tag of each. Cloudflare
+  only does so for `main`. Releases from before this was there are left out.
+- The folder of an older release leads to the newest one of its major version,
+  or to `/` if that is no longer built.
+- The release workflow starts a build with the secret `CLOUDFLARE_DEPLOY_HOOK`,
+  a deploy hook for `main` from the settings of the project at Cloudflare.
+  Without it, the release is there after the next push to `main` that builds the
+  site.
+
 It is Pages and not Workers, as the address of a preview on `workers.dev` has
 the name of the Cloudflare account in it. The settings of the project are:
 

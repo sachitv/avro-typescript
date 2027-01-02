@@ -1,0 +1,71 @@
+---
+/* The sidebar, below links to the other versions of the site. */
+import Default from "@astrojs/starlight/components/Sidebar.astro";
+import type { Version } from "../versions.ts";
+
+// Only build_versions.ts sets it, so a local build has no links that lead nowhere.
+const versions: Version[] = JSON.parse(process.env.DOCS_VERSIONS || "[]");
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const current = versions.find(({ path }) => path === base);
+---
+
+{
+  versions.length > 1 && (
+    <nav class="versions" aria-label="Version">
+      <ul>
+        {versions.map(({ label, path }) => (
+          <li>
+            {/* data-other-version keeps the base out of it: see astro.config.ts. */}
+            <a
+              data-other-version
+              href={path}
+              aria-current={path === base ? "true" : undefined}
+            >
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {current?.path === "/" && (
+        <p>This is the main branch. It can have changes that are not released.</p>
+      )}
+    </nav>
+  )
+}
+<Default><slot /></Default>
+
+<style>
+  .versions {
+    padding-bottom: 1rem;
+    font-size: var(--sl-text-sm);
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: block;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 4px;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+
+  a:hover,
+  a[aria-current] {
+    border-color: var(--sl-color-gray-3);
+    color: var(--sl-color-white);
+  }
+
+  p {
+    margin-top: 0.5rem;
+    color: var(--sl-color-gray-3);
+  }
+</style>

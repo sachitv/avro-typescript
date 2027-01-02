@@ -107,3 +107,16 @@ jobs:
       - name: Publish to npm
         if: inputs.publish_npm
         run: cd npm && npm publish
+      # The site has the last releases in folders, but Cloudflare only builds it for
+      # a push to a branch, and not for a tag. The secret is a deploy hook: an
+      # address that can start a build of main, and nothing else.
+      - name: Build the docs with this release
+        if: inputs.release_type == 'full'
+        run: |
+          if [ -n "$HOOK" ]; then
+            curl -fsS -X POST "$HOOK" > /dev/null
+          else
+            echo "::warning::Without CLOUDFLARE_DEPLOY_HOOK, the docs have this release after the next push to main."
+          fi
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
