@@ -45,6 +45,15 @@ type BulkArrayKind = "int" | "long" | "float" | "double" | "boolean" | "string";
  */
 const MAX_PREALLOCATED_ITEMS = 4096;
 
+/**
+ * How many more items to read before checking whether the data has ended. Sync
+ * and async use the same, so that both stop at the same item.
+ * @param end How many items of the array were read already.
+ */
+function getRunLength(end: number): number {
+  return Math.max(MAX_PREALLOCATED_ITEMS, 3 * end);
+}
+
 /** The largest length a JavaScript array can have. */
 const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
 
@@ -77,10 +86,13 @@ function readItemsSync<T, Tap extends SyncReadableTapLike>(
     readRun(tap, items, end, count);
     end += count;
     left -= count;
-    if (left === 0) {
+    // A long block has more runs. If the data has ended, reading the next count
+    // throws. Items whose fields a resolver skips do not notice that themselves,
+    // as a tap can skip past the end: a wrong count made this read for minutes.
+    if (left === 0 || !tap.isValid()) {
       left = readBlockCountSync(tap, "Array block length", emptyValues);
     }
-    count = Math.min(left, Math.max(MAX_PREALLOCATED_ITEMS, 3 * end));
+    count = Math.min(left, getRunLength(end));
     if (count > 0) {
       assertArrayLength(end + left);
       items.length = end + count;
@@ -109,6 +121,7 @@ export async function readArrayInto<T>(
   collect: (value: T) => void,
   emptyValues = 0,
 ): Promise<void> {
+  let end = 0;
   while (true) {
     const rawCount = await tap.readLong();
     if (rawCount === 0n) {
@@ -122,8 +135,18 @@ export async function readArrayInto<T>(
       await tap.skipLong();
     }
     tap.claimItems?.(count, emptyValues);
-    for (let i = 0; i < count; i++) {
+    const blockEnd = end + count;
+    let runEnd = end + getRunLength(end);
+    while (end < blockEnd) {
+      if (end === runEnd) {
+        // As in readItemsSync: after the end, reading the next count throws.
+        if (!(await tap.isValid())) {
+          break;
+        }
+        runEnd += getRunLength(end);
+      }
       collect(await readElement(tap));
+      end++;
     }
   }
 }
@@ -637,22 +660,26 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   ): Promise<number> {
     let n1 = await this.#readArraySize(tap1);
     let n2 = await this.#readArraySize(tap2);
+    let compared = 0;
     let f: number;
     while (n1 !== 0n && n2 !== 0n) {
       f = await this.#itemsType.match(tap1, tap2);
       if (f !== 0) {
         return f;
       }
+      // Fields that are ignored are skipped, and a tap can skip past the end of
+      // the data. After that, reading the next count throws, as in readItemsSync.
+      const isCheck = ++compared % MAX_PREALLOCATED_ITEMS === 0;
       if (n1 > 0n) {
         n1--;
       }
-      if (n1 === 0n) {
+      if (n1 === 0n || (isCheck && !(await tap1.isValid()))) {
         n1 = await this.#readArraySize(tap1);
       }
       if (n2 > 0n) {
         n2--;
       }
-      if (n2 === 0n) {
+      if (n2 === 0n || (isCheck && !(await tap2.isValid()))) {
         n2 = await this.#readArraySize(tap2);
       }
     }
@@ -674,21 +701,24 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   ): number {
     let n1 = this.#readArraySizeSync(tap1);
     let n2 = this.#readArraySizeSync(tap2);
+    let compared = 0;
     while (n1 !== 0n && n2 !== 0n) {
       const f = this.#itemsType.matchSync(tap1, tap2);
       if (f !== 0) {
         return f;
       }
+      // As in match.
+      const isCheck = ++compared % MAX_PREALLOCATED_ITEMS === 0;
       if (n1 > 0n) {
         n1--;
       }
-      if (n1 === 0n) {
+      if (n1 === 0n || (isCheck && !tap1.isValid())) {
         n1 = this.#readArraySizeSync(tap1);
       }
       if (n2 > 0n) {
         n2--;
       }
-      if (n2 === 0n) {
+      if (n2 === 0n || (isCheck && !tap2.isValid())) {
         n2 = this.#readArraySizeSync(tap2);
       }
     }
