@@ -10,6 +10,7 @@ import type {
 import { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
 import { NamedType } from "./named_type.ts";
+import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import { namedTypeJSON, SchemaJSONScope } from "../schema_json_scope.ts";
 import { isValidName, type ResolvedNames } from "./resolve_names.ts";
 import { type ErrorHook, throwInvalidError } from "../error.ts";
@@ -252,17 +253,16 @@ export class EnumType extends NamedType<string> {
   /**
    * Creates a resolver for schema evolution between enum types.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
     if (!(writerType instanceof EnumType)) {
-      return super.createResolver(writerType);
+      return super.createResolver(writerType, resolvers);
     }
 
-    const acceptableNames = new Set<string>([
-      this.getFullName(),
-      ...this.getAliases(),
-    ]);
-    const writerName = writerType.getFullName();
-    if (!acceptableNames.has(writerName)) {
+    const ignoreNamespaces = resolvers?.ignoreNamespaces ?? false;
+    if (!this.matchesName(writerType.getFullName(), ignoreNamespaces)) {
       throw new Error(
         `Schema evolution not supported from writer type: ${writerType.getFullName()} to reader type: ${this.getFullName()}`,
       );

@@ -44,8 +44,22 @@ export abstract class NamedType<T = unknown> extends BaseType<T> {
 
   /**
    * Checks whether the provided name matches either the full name or any alias.
+   * @param name The full name to check.
+   * @param ignoreNamespaces Compare only the part of each name after its last
+   * dot, as the specification does. Off by default.
    */
-  public matchesName(name: string): boolean {
-    return name === this.#fullName || this.#aliases.includes(name);
+  public matchesName(name: string, ignoreNamespaces = false): boolean {
+    if (!ignoreNamespaces) {
+      return name === this.getFullName() || this.getAliases().includes(name);
+    }
+    const unqualified = unqualify(name);
+    return [this.getFullName(), ...this.getAliases()].some((candidate) =>
+      unqualify(candidate) === unqualified
+    );
   }
+}
+
+/** Returns the part of a full name after its last dot. */
+function unqualify(name: string): string {
+  return name.slice(name.lastIndexOf(".") + 1);
 }

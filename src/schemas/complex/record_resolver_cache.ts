@@ -2,6 +2,19 @@ import { type FieldMapping, RecordResolver } from "./record_resolver.ts";
 import type { RecordField } from "./record_field.ts";
 import type { RecordType } from "./record_type.ts";
 
+/** Options for resolving a writer's schema against a reader's schema. */
+export interface ResolverOptions {
+  /**
+   * Match the names of records, enums and fixed types, and their aliases, by
+   * their unqualified name, so that `a.User` and `b.User` match, as the Avro
+   * specification says for names, but not for aliases. Off by default: this
+   * library compares full names, a deliberate deviation, as types that only
+   * share a short name are often not the same type. In a union, a branch with
+   * the full name is still preferred.
+   */
+  ignoreNamespaces?: boolean;
+}
+
 /**
  * Keeps one resolver for each pair of a reader and a writer record. A record
  * that contains itself then refers back to its own resolver, instead of making
@@ -9,15 +22,34 @@ import type { RecordType } from "./record_type.ts";
  * go on after one and may come to the same pair many times.
  *
  * The outermost record makes a cache, and each type passes it on to the types
- * it contains.
+ * it contains. To choose options, make one and give it to `createResolver()`. It
+ * can be used for more than one resolver, and keeps all their types in memory.
  */
 export class RecordResolverCache {
+  readonly #ignoreNamespaces: boolean;
   readonly #resolvers = new Map<
     RecordType,
     Map<RecordType, RecordResolver | Error>
   >();
   /** All pairs with a resolver, in the order they were added. */
   readonly #pairs: [reader: RecordType, writer: RecordType][] = [];
+
+  /**
+   * Creates an empty cache.
+   * @param options How the resolvers that use this cache match schemas.
+   */
+  constructor(options?: ResolverOptions) {
+    this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
+  }
+
+  /**
+   * Whether names of records, enums and fixed types match without their
+   * namespace. It cannot change, as the resolvers kept here depend on it. See
+   * {@link ResolverOptions.ignoreNamespaces}.
+   */
+  get ignoreNamespaces(): boolean {
+    return this.#ignoreNamespaces;
+  }
 
   /**
    * Returns the resolver for a pair of records, making it if there is none yet.

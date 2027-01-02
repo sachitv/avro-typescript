@@ -137,3 +137,27 @@ describe("RecordResolverCache", () => {
     assertStrictEquals(get(cache, b, c), earlier);
   });
 });
+
+describe("RecordResolverCache options", () => {
+  it("does not ignore namespaces by default", () => {
+    assertEquals(new RecordResolverCache().ignoreNamespaces, false);
+    assertEquals(new RecordResolverCache({}).ignoreNamespaces, false);
+  });
+
+  it("keeps ignoreNamespaces", () => {
+    assertEquals(
+      new RecordResolverCache({ ignoreNamespaces: true }).ignoreNamespaces,
+      true,
+    );
+    assertEquals(
+      new RecordResolverCache({ ignoreNamespaces: false }).ignoreNamespaces,
+      false,
+    );
+  });
+
+  it("does not let ignoreNamespaces change", () => {
+    const cache = new RecordResolverCache({ ignoreNamespaces: true });
+    assertEquals(Reflect.set(cache, "ignoreNamespaces", false), false);
+    assertEquals(cache.ignoreNamespaces, true);
+  });
+});

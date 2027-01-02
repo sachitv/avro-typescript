@@ -415,6 +415,10 @@ await reader.close();
 ### Reader options
 
 - `readerSchema`: supply a second schema for schema evolution.
+- `ignoreNamespaces`: match named types between the writer's schema and
+  `readerSchema` by their unqualified name, as the specification does (default:
+  `false`). See
+  [Named types are matched by their full name](#named-types-are-matched-by-their-full-name).
 - `decoders`: register custom codec decoders (must not include built-in `"null"`
   or `"deflate"`). `SyncAvroReader` does accept a decoder for `"deflate"`, and
   uses it instead of its own. A decoder is given a view of the input, which it
@@ -662,6 +666,49 @@ const reader = createType({
 
 const resolver = reader.createResolver(writer);
 ```
+
+To match by the unqualified name as the specification does, turn on
+`ignoreNamespaces`. It applies to records, enums and fixed types, at any depth:
+
+```typescript
+import {
+  AvroReader,
+  createType,
+  RecordResolverCache,
+} from "jsr:@sachitv/avro-typescript";
+
+const fields = [{ name: "id", type: "int" }];
+const writer = createType({ type: "record", name: "a.User", fields });
+const reader = createType({ type: "record", name: "b.User", fields });
+
+// For values:
+const resolver = reader.createResolver(
+  writer,
+  new RecordResolverCache({ ignoreNamespaces: true }),
+);
+
+// For files, with AvroReader or SyncAvroReader:
+const bytes = await Deno.readFile("users.avro");
+const fileReader = AvroReader.fromBuffer(bytes, {
+  readerSchema: { type: "record", name: "b.User", fields },
+  ignoreNamespaces: true,
+});
+```
+
+With the option on, this still differs from the specification:
+
+- Aliases are compared by their unqualified name as well, so `b.User` with the
+  alias `c.Person` also reads an `a.Person`. The specification does not say so.
+- In a union, a type with the writer's full name, or with that as an alias, is
+  used if there is one. The specification takes the first type that matches.
+- Otherwise, if several types of the union have the unqualified name, the
+  writer's type is refused rather than guessed, such as an `a.User` for
+  `["b.User", "c.User"]`. That is also so if only one of them would fit, such as
+  a `fixed` of the same size. When the writer's type is itself in a union, only
+  reading a value of that type is an error, unless no other type of the writer's
+  union can be read either.
+
+The option does not apply to RPC, which always compares full names.
 
 ## Keys of a logical type on a `fixed` in a union
 

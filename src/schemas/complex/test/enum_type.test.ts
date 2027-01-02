@@ -18,6 +18,7 @@ import { EnumType } from "../enum_type.ts";
 import { resolveNames } from "../resolve_names.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { createType } from "../../../type/create_type.ts";
+import { RecordResolverCache } from "../record_resolver_cache.ts";
 
 function createEnum(params: {
   name: string;
@@ -848,5 +849,83 @@ describe("EnumType defaults", () => {
     const type = createType({ type: "enum", name: "E", symbols: ["A", "B"] });
     assertEquals(type.defaultToJSON("B"), "B");
     assertEquals(type.defaultFromJSON("B"), "B");
+  });
+});
+
+describe("EnumType.createResolver with ignoreNamespaces", () => {
+  const writer = createType({ type: "enum", name: "a.Kind", symbols: ["X"] });
+  const reader = createType({
+    type: "enum",
+    name: "b.Kind",
+    symbols: ["X", "Y"],
+  });
+  const bytes = writer.toSyncBuffer("X");
+
+  it("refuses another namespace by default", () => {
+    assertThrows(() => reader.createResolver(writer), Error, "a.Kind");
+    assertThrows(
+      () =>
+        reader.createResolver(
+          writer,
+          new RecordResolverCache({ ignoreNamespaces: false }),
+        ),
+      Error,
+      "a.Kind",
+    );
+  });
+
+  it("matches the unqualified name", async () => {
+    const resolver = reader.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    assertEquals(resolver.readSync(new SyncReadableTap(bytes)), "X");
+    assertEquals(await resolver.read(new ReadableTap(bytes)), "X");
+  });
+
+  it("matches an alias by its unqualified name", () => {
+    const aliased = createType({
+      type: "enum",
+      name: "c.Sort",
+      aliases: ["d.Kind"],
+      symbols: ["X"],
+    });
+    const resolver = aliased.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    assertEquals(resolver.readSync(new SyncReadableTap(bytes)), "X");
+  });
+
+  it("still refuses another unqualified name", () => {
+    const other = createType({ type: "enum", name: "b.Sort", symbols: ["X"] });
+    assertThrows(
+      () =>
+        other.createResolver(
+          writer,
+          new RecordResolverCache({ ignoreNamespaces: true }),
+        ),
+      Error,
+      "a.Kind",
+    );
+  });
+
+  it("passes the option on to a writer's union", () => {
+    const union = createType(["null", {
+      type: "enum",
+      name: "a.Kind",
+      symbols: ["X"],
+    }]);
+    const resolver = reader.createResolver(
+      union,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    assertEquals(
+      resolver.readSync(
+        new SyncReadableTap(union.toSyncBuffer({ "a.Kind": "X" })),
+      ),
+      "X",
+    );
+    assertThrows(() => reader.createResolver(union));
   });
 });

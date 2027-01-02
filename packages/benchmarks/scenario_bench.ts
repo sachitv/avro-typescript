@@ -16,6 +16,7 @@ import {
   AvroReader,
   AvroWriter,
   createType,
+  RecordResolverCache,
   SyncAvroReader,
   SyncAvroWriter,
   SyncReadableTap,
@@ -159,6 +160,118 @@ const MESSAGE_SCHEMA: SchemaLike = {
       () => summary(avroJsType.fromBuffer(nodeEncoded, avroJsResolver)),
     ],
   ]);
+}
+
+// --- Schema evolution with another namespace ---------------------------------
+
+{
+  // avro-js cannot ignore namespaces, so its reader has the writer's full names
+  // as aliases. That gives the same values, and is what its users have to do.
+  const users = (namespace: string, id: string, aliasOf?: string) => {
+    const named = (name: string) => ({
+      name: `${namespace}.${name}`,
+      ...(aliasOf === undefined ? {} : { aliases: [`${aliasOf}.${name}`] }),
+    });
+    return {
+      type: "array",
+      items: {
+        type: "record",
+        ...named("User"),
+        fields: [
+          { name: "id", type: id },
+          {
+            name: "kind",
+            type: { type: "enum", ...named("Kind"), symbols: ["X", "Y"] },
+          },
+          { name: "hash", type: { type: "fixed", ...named("Hash"), size: 4 } },
+          {
+            name: "address",
+            type: ["null", {
+              type: "record",
+              ...named("Address"),
+              fields: [{ name: "city", type: "string" }],
+            }],
+          },
+        ],
+      },
+    } as SchemaLike;
+  };
+  const writerSchema = users("old", "int");
+  const readerSchema = users("new", "double");
+  const aliasedSchema = users("new", "double", "old");
+
+  const writer = createType(writerSchema);
+  const reader = createType(readerSchema);
+  const makeResolver = () =>
+    reader.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+
+  const avscWriter = avsc.Type.forSchema(writerSchema as AvscSchema);
+  // Wrapped unions, as in the other two libraries.
+  const avscReader = avsc.Type.forSchema(readerSchema as AvscSchema, {
+    wrapUnions: true,
+  });
+  const makeAvscResolver = () =>
+    avscReader.createResolver(avscWriter, { ignoreNamespaces: true });
+
+  const avroJsWriter = avrojs.parse(writerSchema as AvroJsSchema);
+  const avroJsReader = avrojs.parse(aliasedSchema as AvroJsSchema);
+  const makeAvroJsResolver = () => avroJsReader.createResolver(avroJsWriter);
+
+  const encoded = writer.toSyncBuffer(
+    Array.from({ length: 1000 }, (_, i) => ({
+      id: i,
+      kind: i % 2 ? "Y" : "X",
+      hash: new Uint8Array([1, 2, 3, i % 256]),
+      address: i % 4 ? { "old.Address": { city: `city-${i}` } } : null,
+    })),
+  );
+  const bytes = new Uint8Array(encoded);
+  const nodeEncoded = Buffer.from(encoded);
+
+  const resolver = makeResolver();
+  const avscResolver = makeAvscResolver();
+  const avroJsResolver = makeAvroJsResolver();
+  const readers: [BenchmarkLibrary, () => unknown][] = [
+    ["avro-typescript", () => resolver.fromBytes(bytes)],
+    ["avsc", () => avscReader.fromBuffer(nodeEncoded, avscResolver)],
+    ["avro-js", () => avroJsReader.fromBuffer(nodeEncoded, avroJsResolver)],
+  ];
+
+  // The libraries differ in the class of fixed values.
+  const plain = (result: unknown) =>
+    // deno-lint-ignore no-explicit-any
+    (result as any[]).map(({ id, kind, hash, address }) => ({
+      id,
+      kind,
+      hash: [...hash],
+      city: address?.["new.Address"].city ?? null,
+    }));
+  const expected = Array.from({ length: 1000 }, (_, i) => ({
+    id: i,
+    kind: i % 2 ? "Y" : "X",
+    hash: [1, 2, 3, i % 256],
+    city: i % 4 ? `city-${i}` : null,
+  }));
+
+  await benchmark(
+    "read 1000 records written in another namespace",
+    expected,
+    readers,
+    plain,
+  );
+  await benchmark<unknown>(
+    "make a resolver for another namespace",
+    true,
+    [
+      ["avro-typescript", makeResolver],
+      ["avsc", makeAvscResolver],
+      ["avro-js", makeAvroJsResolver],
+    ],
+    (result) => typeof result === "object" && result !== null,
+  );
 }
 
 // --- Files with "deflate" ----------------------------------------------------

@@ -382,3 +382,40 @@ describe("SyncAvroFileParser", () => {
     );
   });
 });
+
+describe("SyncAvroFileParser ignoreNamespaces", () => {
+  const NS_READER_SCHEMA = {
+    type: "record",
+    name: "elsewhere.Weather",
+    fields: [{ name: "station", type: "string" }],
+  } as const;
+
+  it("refuses a reader schema in another namespace by default", () => {
+    const bytes = Deno.readFileSync("test-data/weather.avro");
+    assertThrows(() =>
+      Array.from(
+        new SyncAvroFileParser(bytes, { readerSchema: NS_READER_SCHEMA })
+          .iterRecords(),
+      )
+    );
+    assertThrows(() =>
+      Array.from(
+        new SyncAvroFileParser(bytes, {
+          readerSchema: NS_READER_SCHEMA,
+          ignoreNamespaces: false,
+        }).iterRecords(),
+      )
+    );
+  });
+
+  it("matches the unqualified name when asked", () => {
+    const bytes = Deno.readFileSync("test-data/weather.avro");
+    const records = Array.from(
+      new SyncAvroFileParser(bytes, {
+        readerSchema: NS_READER_SCHEMA,
+        ignoreNamespaces: true,
+      }).iterRecords(),
+    );
+    assertEquals(records[0], { station: "011990-99999" });
+  });
+});

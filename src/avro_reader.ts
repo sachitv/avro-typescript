@@ -22,6 +22,12 @@ export type { DecoderRegistry, ParsedAvroHeader };
 export interface ReaderSchemaOptions extends ContainerLimits, ValueOptions {
   /** Optional reader schema used to resolve records written with a different schema. */
   readerSchema?: unknown;
+  /**
+   * Match record, enum and fixed names between the writer's and the reader's
+   * schemas by their unqualified name, as the Avro specification says. Off by
+   * default, as this library compares full names.
+   */
+  ignoreNamespaces?: boolean;
   /** Custom codec decoders. Cannot include "null" or "deflate" as they are built-in. */
   decoders?: DecoderRegistry;
   /**

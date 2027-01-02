@@ -1,3 +1,4 @@
+import { resolveNames } from "../resolve_names.ts";
 import {
   assertEquals,
   assertInstanceOf,
@@ -41,6 +42,8 @@ import {
 } from "../../../serialization/tap_sync.ts";
 import { ValidationError } from "../../error.ts";
 import { LogicalType } from "../../logical/logical_type.ts";
+import { RecordResolverCache } from "../record_resolver_cache.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
 
 describe("UnionType.createResolver with clashing aliases", () => {
   const record = (name: string, ...aliases: string[]) =>
@@ -1545,5 +1548,176 @@ describe("UnionType.createResolver with a default of NaN", () => {
         "Schema evolution not supported from writer type",
       );
     }
+  });
+});
+
+describe("UnionType.createResolver with ignoreNamespaces", () => {
+  const writer = createType({ type: "fixed", name: "a.Hash", size: 2 });
+  const bytes = writer.toSyncBuffer(new Uint8Array([1, 2]));
+  const cache = () => new RecordResolverCache({ ignoreNamespaces: true });
+
+  it("refuses a branch in another namespace by default", () => {
+    const reader = createType(["null", {
+      type: "fixed",
+      name: "b.Hash",
+      size: 2,
+    }]);
+    assertThrows(() => reader.createResolver(writer));
+  });
+
+  it("picks a branch by its unqualified name", async () => {
+    const reader = createType([
+      "null",
+      { type: "fixed", name: "b.Hash", size: 2 },
+    ]);
+    const resolver = reader.createResolver(writer, cache());
+    const expected = { "b.Hash": new Uint8Array([1, 2]) };
+    assertEquals(resolver.readSync(new SyncReadableTap(bytes)), expected);
+    assertEquals(await resolver.read(new ReadableTap(bytes)), expected);
+  });
+
+  it("refuses branches that then share a name", () => {
+    const reader = createType([
+      { type: "fixed", name: "b.Hash", size: 2 },
+      { type: "fixed", name: "c.Hash", size: 2 },
+    ]);
+    assertThrows(
+      () => reader.createResolver(writer, cache()),
+      Error,
+      "Cannot tell which type of the union",
+    );
+  });
+
+  it("passes the option on to a writer's union", () => {
+    const writerUnion = createType(["null", {
+      type: "fixed",
+      name: "a.Hash",
+      size: 2,
+    }]);
+    const reader = createType(["null", {
+      type: "fixed",
+      name: "b.Hash",
+      size: 2,
+    }]);
+    const resolver = reader.createResolver(writerUnion, cache());
+    assertEquals(
+      resolver.readSync(
+        new SyncReadableTap(
+          writerUnion.toSyncBuffer({ "a.Hash": new Uint8Array([1, 2]) }),
+        ),
+      ),
+      { "b.Hash": new Uint8Array([1, 2]) },
+    );
+  });
+
+  it("reads types of a subclass like those of the class itself", () => {
+    class OtherFixed extends FixedType {}
+    for (const name of ["a.Hash", "b.Hash"]) {
+      const subclassed = new OtherFixed({ ...resolveNames({ name }), size: 2 });
+      const plain = createType({ type: "fixed", name, size: 2 });
+      const expected = { [name]: new Uint8Array([1, 2]) };
+      for (
+        const [from, to] of [[
+          new OtherFixed({ ...resolveNames({ name: "a.Hash" }), size: 2 }),
+          plain,
+        ], [writer, subclassed]] as const
+      ) {
+        const reader = new UnionType({ types: [createType("null"), to] });
+        assertEquals(
+          reader.createResolver(from, cache()).fromBytes(new Uint8Array(bytes)),
+          expected,
+        );
+      }
+    }
+  });
+
+  it("refuses several branches even if one has the wrong size", () => {
+    const reader = createType([
+      { type: "fixed", name: "b.Hash", size: 3 },
+      { type: "fixed", name: "c.Hash", size: 2 },
+    ]);
+    assertThrows(
+      () => reader.createResolver(writer, cache()),
+      Error,
+      "Cannot tell which type of the union",
+    );
+  });
+
+  describe("when several branches share an unqualified name", () => {
+    const user = (name: string, aliases: string[] = []) => ({
+      type: "record",
+      name,
+      aliases,
+      fields: [{ name: "id", type: "int" }],
+    });
+    /** Reads the value with the option on. */
+    const read = (writer: SchemaLike, reader: SchemaLike, value: unknown) => {
+      const writerType = createType(writer);
+      return createType(reader).createResolver(writerType, cache()).readSync(
+        new SyncReadableTap(writerType.toSyncBuffer(value)),
+      );
+    };
+
+    it("prefers the full name, wherever it is", () => {
+      const expected = { "a.User": { id: 1 } };
+      for (
+        const reader of [
+          [user("a.User"), user("b.User")],
+          [user("b.User"), user("a.User")],
+        ]
+      ) {
+        assertEquals(read(user("a.User"), reader, { id: 1 }), expected);
+      }
+    });
+
+    it("prefers an alias that is the full name", () => {
+      assertEquals(
+        read(user("a.User"), [user("b.User"), user("c.Person", ["a.User"])], {
+          id: 1,
+        }),
+        { "c.Person": { id: 1 } },
+      );
+    });
+
+    it("reads a union with the same schema", () => {
+      const union = [user("a.User"), user("b.User")];
+      for (const name of ["a.User", "b.User"]) {
+        const value = { [name]: { id: 1 } };
+        assertEquals(read(union, union, value), value);
+      }
+    });
+
+    it("does not fall back when the type with the full name does not fit", () => {
+      const reader = createType([
+        {
+          type: "record",
+          name: "a.User",
+          fields: [{ name: "other", type: "int" }],
+        },
+        user("b.User"),
+      ]);
+      assertThrows(
+        () => reader.createResolver(createType(user("a.User")), cache()),
+        Error,
+        "Schema evolution not supported",
+      );
+    });
+
+    it("does not confuse types of another kind", () => {
+      const reader = [
+        { type: "fixed", name: "b.User", size: 1 },
+        user("c.User"),
+      ];
+      assertEquals(read(user("a.User"), reader, { id: 1 }), {
+        "c.User": { id: 1 },
+      });
+    });
+
+    it("refuses only the values of an ambiguous type in a writer's union", () => {
+      const writer = [user("a.User"), "int"];
+      const reader = [user("b.User"), user("c.User"), "long"];
+      assertEquals(read(writer, reader, { int: 1 }), { long: 1n });
+      assertThrows(() => read(writer, reader, { "a.User": { id: 1 } }));
+    });
   });
 });

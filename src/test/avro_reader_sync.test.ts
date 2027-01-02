@@ -276,3 +276,42 @@ describe("SyncAvroReader", () => {
     assertEquals(callCount, 1);
   });
 });
+
+describe("SyncAvroReader ignoreNamespaces", () => {
+  const readerSchema = {
+    type: "record",
+    name: "elsewhere.Weather",
+    fields: [{ name: "station", type: "string" }],
+  } as const;
+
+  it("refuses a reader schema in another namespace by default", () => {
+    const bytes = Deno.readFileSync("test-data/weather.avro");
+    assertThrows(() =>
+      readAll(SyncAvroReader.fromBuffer(bytes, { readerSchema }))
+    );
+    assertThrows(() =>
+      readAll(
+        SyncAvroReader.fromBuffer(bytes, {
+          readerSchema,
+          ignoreNamespaces: false,
+        }),
+      )
+    );
+  });
+
+  it("matches the unqualified name for buffers and streams", () => {
+    const bytes = Deno.readFileSync("test-data/weather.avro");
+    const options = { readerSchema, ignoreNamespaces: true };
+    for (
+      const reader of [
+        SyncAvroReader.fromBuffer(bytes, options),
+        SyncAvroReader.fromStream(
+          new SyncBytesChunkSource(bytes, 256),
+          options,
+        ),
+      ]
+    ) {
+      assertEquals(readAll(reader)[0], { station: "011990-99999" });
+    }
+  });
+});

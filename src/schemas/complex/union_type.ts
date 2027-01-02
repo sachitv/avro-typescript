@@ -5,7 +5,10 @@ import type { DirectSyncWritableTap } from "../../serialization/direct_writable_
 import { BaseType } from "../base_type.ts";
 import { isPlainObject } from "./is_plain_object.ts";
 import { getNamedType } from "../internal/get_named_type.ts";
+import type { NamedType } from "./named_type.ts";
+import { EnumType } from "./enum_type.ts";
 import { FixedType } from "./fixed_type.ts";
+import { RecordType } from "./record_type.ts";
 import { ArrayType } from "./array_type.ts";
 import { MapType } from "./map_type.ts";
 import { DefaultMatcher } from "./default_matcher.ts";
@@ -794,13 +797,15 @@ export class UnionType extends BaseType<UnionValue> {
     writerType: Type,
     resolvers?: RecordResolverCache,
   ): Resolver<UnionValue> {
-    this.#checkNameIsUnique(writerType);
-
     if (writerType instanceof UnionType) {
       return createWriterUnionResolver(this, writerType, resolvers);
     }
 
-    for (const branch of this.#branchesToTry(writerType)) {
+    const candidates = this.#branchesByName(
+      writerType,
+      resolvers?.ignoreNamespaces ?? false,
+    );
+    for (const branch of this.#branchesToTry(writerType, candidates)) {
       try {
         const resolver = branch.type.createResolver(writerType, resolvers);
         return new UnionBranchResolver(this, branch, resolver);
@@ -824,42 +829,62 @@ export class UnionType extends BaseType<UnionValue> {
    * if logical types count. Here the same logical type goes before a plain
    * type, so that `["long", date]` reads a date written with it as a date.
    */
-  #branchesToTry(writerType: Type): BranchInfo[] {
+  #branchesToTry(writerType: Type, branches: BranchInfo[]): BranchInfo[] {
     if (!isWriterLogicalType(writerType)) {
-      return this.#branches;
+      return branches;
     }
     // A logical branch refuses a different logical type.
     const isLogical = (branch: BranchInfo) => isWriterLogicalType(branch.type);
     return [
-      ...this.#branches.filter((branch) => isLogical(branch)),
-      ...this.#branches.filter((branch) => !isLogical(branch)),
+      ...branches.filter((branch) => isLogical(branch)),
+      ...branches.filter((branch) => !isLogical(branch)),
     ];
   }
 
   /**
-   * Checks that at most one branch has the name of the writer's type.
+   * Returns the branches that the name of the writer's type leaves to try,
+   * after checking that it does not mean more than one of them.
    *
    * The specification says that aliases are "subject to the same uniqueness
    * constraints as names". That is only checked here, where aliases are used:
    * data written with such a schema can still be read without them.
    *
+   * With `ignoreNamespaces`, a branch with the full name still wins. Only when
+   * there is none do unqualified names count, so that the option never changes
+   * which branch a value is read as when its full name already says so.
+   *
    * @throws Error when it is a name or an alias of more than one branch.
    */
-  #checkNameIsUnique(writerType: Type): void {
-    const name = getNamedType(writerType)?.getFullName();
-    if (name === undefined) {
-      return;
+  #branchesByName(
+    writerType: Type,
+    ignoreNamespaces: boolean,
+  ): BranchInfo[] {
+    const writer = getNamedType(writerType);
+    if (writer === undefined) {
+      return this.#branches;
     }
-    const matches = this.#types.map(getNamedType).filter((type) =>
-      type?.matchesName(name)
-    );
-    if (matches.length > 1) {
-      throw new Error(
-        `Cannot tell which type of the union to read ${name} as: it is a name or an alias of ${
-          matches.map((type) => type!.getFullName()).join(" and ")
-        }.`,
+    const name = writer.getFullName();
+    if (!ignoreNamespaces) {
+      checkNameIsUnique(
+        name,
+        this.#types.map(getNamedType).filter((type) => type?.matchesName(name)),
       );
+      return this.#branches;
     }
+
+    // A record and an enum that share a short name cannot be confused.
+    const sameKind = this.#types.map(getNamedType).filter((type) =>
+      type !== undefined && isSameKind(type, writer)
+    );
+    let matches = sameKind.filter((type) => type?.matchesName(name));
+    if (matches.length === 0) {
+      matches = sameKind.filter((type) => type?.matchesName(name, true));
+    }
+    checkNameIsUnique(name, matches);
+    return this.#branches.filter((branch) => {
+      const named = getNamedType(branch.type);
+      return named === undefined || matches.includes(named);
+    });
   }
 
   #resolveBranch(
@@ -989,5 +1014,27 @@ class UnionBranchResolver extends Resolver<UnionValue> {
     return this.#isWrapped
       ? wrapUnionValue(this.#branch.name, resolvedValue)
       : resolvedValue as UnionValue;
+  }
+}
+
+/** Checks if both are records, enums or fixed types, subclasses included. */
+function isSameKind(a: NamedType, b: NamedType): boolean {
+  return a.constructor === b.constructor ||
+    [RecordType, EnumType, FixedType].some((kind) =>
+      a instanceof kind && b instanceof kind
+    );
+}
+
+/** Throws when more than one branch of a union has the name. */
+function checkNameIsUnique(
+  name: string,
+  matches: (NamedType | undefined)[],
+): void {
+  if (matches.length > 1) {
+    throw new Error(
+      `Cannot tell which type of the union to read ${name} as: it is a name or an alias of ${
+        matches.map((type) => type!.getFullName()).join(" and ")
+      }.`,
+    );
   }
 }

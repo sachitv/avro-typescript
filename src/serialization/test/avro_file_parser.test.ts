@@ -815,3 +815,44 @@ it("should match the sync parser across multiple blocks with a resolver", async 
   assertEquals(asyncRecords, syncRecords);
   assertEquals(asyncRecords[199], { id: 199n, name: "item-199", score: 0.5 });
 });
+
+describe("AvroFileParser ignoreNamespaces", () => {
+  const NS_READER_SCHEMA = {
+    type: "record",
+    name: "elsewhere.Weather",
+    fields: [{ name: "station", type: "string" }],
+  } as const;
+
+  async function readAll(parser: AvroFileParser): Promise<unknown[]> {
+    const records = [];
+    for await (const record of parser.iterRecords()) records.push(record);
+    return records;
+  }
+
+  it("refuses a reader schema in another namespace by default", async () => {
+    const bytes = await Deno.readFile("test-data/weather.avro");
+    await assertRejects(
+      () =>
+        readAll(new AvroFileParser(bytes, { readerSchema: NS_READER_SCHEMA })),
+    );
+    await assertRejects(() =>
+      readAll(
+        new AvroFileParser(bytes, {
+          readerSchema: NS_READER_SCHEMA,
+          ignoreNamespaces: false,
+        }),
+      )
+    );
+  });
+
+  it("matches the unqualified name when asked", async () => {
+    const bytes = await Deno.readFile("test-data/weather.avro");
+    const records = await readAll(
+      new AvroFileParser(bytes, {
+        readerSchema: NS_READER_SCHEMA,
+        ignoreNamespaces: true,
+      }),
+    );
+    assertEquals(records[0], { station: "011990-99999" });
+  });
+});

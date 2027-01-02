@@ -8,6 +8,7 @@ import type {
   SyncWritableTapLike,
 } from "../../serialization/tap_sync.ts";
 import { NamedType } from "./named_type.ts";
+import type { RecordResolverCache } from "./record_resolver_cache.ts";
 import { namedTypeJSON, SchemaJSONScope } from "../schema_json_scope.ts";
 import { Resolver } from "../resolver.ts";
 import type { JSONType, Type } from "../type.ts";
@@ -250,15 +251,19 @@ export class FixedType extends NamedType<Uint8Array> {
    * @param writerType The writer's type to resolve against.
    * @returns A resolver for reading data written with the writer type.
    */
-  public override createResolver(writerType: Type): Resolver {
+  public override createResolver(
+    writerType: Type,
+    resolvers?: RecordResolverCache,
+  ): Resolver {
     if (!(writerType instanceof FixedType)) {
-      return super.createResolver(writerType);
+      return super.createResolver(writerType, resolvers);
     }
 
     // Only the aliases of the reader count, not those of the writer. The
     // specification: "Aliases function by re-writing the writer's schema using
     // aliases from the reader's schema."
-    if (!this.matchesName(writerType.getFullName())) {
+    const ignoreNamespaces = resolvers?.ignoreNamespaces ?? false;
+    if (!this.matchesName(writerType.getFullName(), ignoreNamespaces)) {
       throw new Error(
         `Schema evolution not supported from writer type: ${writerType.getFullName()} to reader type: ${this.getFullName()}`,
       );

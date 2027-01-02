@@ -1,4 +1,5 @@
 import type { Resolver } from "../schemas/resolver.ts";
+import { RecordResolverCache } from "../schemas/complex/record_resolver_cache.ts";
 import type { Type } from "../schemas/type.ts";
 import { getValueOptions, type ValueOptions } from "../type/create_type.ts";
 import { MAGIC_BYTES } from "./avro_constants.ts";
@@ -43,6 +44,12 @@ export interface SyncAvroFileParserOptions
   /** Optional reader schema used when resolving writer data to a different schema. */
   readerSchema?: unknown;
   /**
+   * Match record, enum and fixed names between the writer's and the reader's
+   * schemas by their unqualified name, as the Avro specification says. Off by
+   * default, as this library compares full names.
+   */
+  ignoreNamespaces?: boolean;
+  /**
    * Custom codec decoders. Cannot include "null" as it is built-in. One for
    * "deflate" is used instead of the built-in one.
    */
@@ -66,6 +73,7 @@ export class SyncAvroFileParser {
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
+  #ignoreNamespaces: boolean;
   #valueOptions: ValueOptions;
   #resolver: Resolver | undefined;
   #decoders: SyncDecoderRegistry;
@@ -95,6 +103,7 @@ export class SyncAvroFileParser {
       ? undefined
       : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
+    this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
     this.#valueOptions = getValueOptions(options);
 
     this.#builtInDecoders = {
@@ -314,7 +323,12 @@ export class SyncAvroFileParser {
     }
 
     const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
-    this.#resolver = readerType.createResolver(writerType);
+    this.#resolver = readerType.createResolver(
+      writerType,
+      this.#ignoreNamespaces
+        ? new RecordResolverCache({ ignoreNamespaces: true })
+        : undefined,
+    );
     return this.#resolver;
   }
 }
