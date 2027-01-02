@@ -5,7 +5,7 @@
  *   deno task interop:fuzz
  *
  * There is no right result for such data. But every way must have the same one,
- * which can be an error, and none can take long or need a deep stack.
+ * which can be an error, and none can take long or recurse without an end.
  */
 import { availableParallelism } from "node:os";
 import process from "node:process";
@@ -26,6 +26,15 @@ const FILES_PER_SEED = 30;
  * that is read, can take 2 seconds for one of them.
  */
 const TIME_LIMIT = 60_000;
+/**
+ * In KB, where 984 is the default of V8. Each level of a value takes stack, as
+ * the docs of the readers say, and a damaged block of 98 bytes had almost 3,000
+ * levels (seed 1213228). With the default, about one of 20,000 seeds fails for
+ * that. Recursion without an end still fails. A test of ArrayType checks how
+ * many calls a level takes. The system has to allow more than this, which is
+ * 8,192 on Linux and macOS.
+ */
+const STACK_SIZE = 3_900;
 
 /**
  * The sync reader uses zlib, which ignores bytes after the compressed data of a
@@ -58,6 +67,7 @@ function getPeer(peers: Peers, name: string, entry: string): Peer {
     peer = startPeer(process.execPath, [
       "run",
       "-A",
+      `--v8-flags=--stack-size=${STACK_SIZE}`,
       "serialization/fuzz_peer.ts",
       `--entry=${entry}`,
     ]);
