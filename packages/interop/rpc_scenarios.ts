@@ -18,15 +18,25 @@ export class CallError extends Error {
   }
 }
 
+/** How an implementation has the values that differ between them. */
+export interface Values {
+  long(value: number): unknown;
+  bytes(value: number[]): unknown;
+  map(entries: Record<string, unknown>): unknown;
+  /** The value of a union, and the name of its branch. */
+  union(branch: string, value: unknown): unknown;
+}
+
 /** A client that is connected to a server. */
 export interface Client {
+  values: Values;
   /** Rejects with a `CallError` if the server responds with an error. */
   call(message: string, request: Record<string, unknown>): Promise<unknown>;
   /** Checks that the server answers. Not all implementations have it. */
   ping?(): Promise<void>;
   /** Asks the server for its protocol. Returns the JSON of that. */
   discover?(): Promise<string>;
-  close(): void;
+  close(): void | Promise<void>;
 }
 
 /** A call of a handler: the name of the message, and its parameter. */
@@ -35,9 +45,10 @@ export type HandlerCall = [name: string, parameter: unknown];
 /** A server that listens on a port of 127.0.0.1. */
 export interface Server {
   port: number;
-  /** Each call of a handler since the last time that they were taken. */
-  calls: HandlerCall[];
-  close(): void;
+  values: Values;
+  /** Returns each call of a handler since the last time. */
+  takeCalls(): Promise<HandlerCall[]>;
+  close(): void | Promise<void>;
 }
 
 const RECORD = {
@@ -45,9 +56,38 @@ const RECORD = {
   name: "R",
   fields: [{ name: "a", type: "int" }, { name: "s", type: "string" }],
 };
+/** Every type of Avro. avro-js cannot have a field with the name `null`. */
+const ALL = {
+  type: "record",
+  name: "All",
+  fields: [
+    { name: "null_", type: "null" },
+    { name: "boolean_", type: "boolean" },
+    { name: "int_", type: "int" },
+    { name: "long_", type: "long" },
+    { name: "float_", type: "float" },
+    { name: "double_", type: "double" },
+    { name: "bytes_", type: "bytes" },
+    { name: "string_", type: "string" },
+    { name: "enum_", type: { type: "enum", name: "E", symbols: ["X", "Y"] } },
+    { name: "fixed_", type: { type: "fixed", name: "F", size: 3 } },
+    { name: "array_", type: { type: "array", items: "long" } },
+    { name: "map_", type: { type: "map", values: "bytes" } },
+    { name: "union_", type: ["null", "string", "int"] },
+    {
+      name: "record_",
+      type: {
+        type: "record",
+        name: "Inner",
+        fields: [{ name: "a", type: "int" }],
+      },
+    },
+  ],
+};
 const TYPES = [
   { type: "error", name: "Bad", fields: [{ name: "code", type: "int" }] },
   RECORD,
+  ALL,
 ];
 const MESSAGES = {
   // Fails with `n.Bad` if `s` is "bad", and with another error if it is "boom".
@@ -56,6 +96,8 @@ const MESSAGES = {
     response: "R",
     errors: ["Bad"],
   },
+  // Responds with its parameter.
+  all: { request: [{ name: "r", type: "All" }], response: "All" },
   // Responds after `ms` milliseconds.
   slow: { request: [{ name: "ms", type: "int" }], response: "double" },
   // No server has a handler for it.
@@ -87,7 +129,7 @@ export const SERVER_PROTOCOLS = {
         type: "int",
         default: 9,
       }],
-    }],
+    }, ALL],
     messages: {
       ...MESSAGES,
       // Another number type, in the directions that the specification permits.
@@ -117,8 +159,11 @@ function expectEqual(actual: unknown, expected: unknown): void {
 }
 
 /** Checks that each call reached a handler once, with the right value. */
-function expectCalls({ server }: Context, expected: HandlerCall[]): void {
-  const calls = server.calls.splice(0).map(([name, value]) => [
+async function expectCalls(
+  { server }: Context,
+  expected: HandlerCall[],
+): Promise<void> {
+  const calls = (await server.takeCalls()).map(([name, value]) => [
     name,
     // It can be an instance of a class, with the fields in any order.
     typeof value === "object" ? pickFields(value) : value,
@@ -138,7 +183,7 @@ async function expectEcho(context: Context, a: number, s: string) {
   expectEqual(pickFields(response), { a, s });
   // The record of the later version of the server has another field.
   const isLater = JSON.stringify(context.protocol).includes('"z"');
-  expectCalls(context, [["echo", isLater ? { a, s, z: 9 } : { a, s }]]);
+  await expectCalls(context, [["echo", isLater ? { a, s, z: 9 } : { a, s }]]);
 }
 
 async function getError({ client }: Context, name: string, request: Any) {
@@ -156,7 +201,43 @@ async function getError({ client }: Context, name: string, request: Any) {
 async function expectError(context: Context, s: string, expected: unknown) {
   const error = await getError(context, "echo", { r: { a: 1, s } });
   expectEqual(error, expected);
-  expectEqual(context.server.calls.splice(0).length, 1);
+  expectEqual((await context.server.takeCalls()).length, 1);
+}
+
+/** Returns a record of the type `All`, as an implementation has it. */
+function createAll({ long, bytes, map, union }: Values) {
+  return {
+    null_: null,
+    boolean_: true,
+    int_: -(2 ** 31),
+    // avro-js reads smaller ones with the wrong sign.
+    long_: long(-(2 ** 52)),
+    float_: 1.5,
+    double_: -1e300,
+    bytes_: bytes(Array.from({ length: 256 }, (_, i) => i)),
+    string_: "\u{1F600} \u0000 \u00e9",
+    enum_: "Y",
+    fixed_: bytes([0, 128, 255]),
+    array_: [long(0), long(-1), long(2 ** 40)],
+    map_: map({ "": bytes([]), "\u00e9": bytes([255]) }),
+    union_: union("int", 7),
+    record_: { a: 1 },
+  };
+}
+
+/** Returns a value that can be compared as JSON. */
+function toPlain(value: unknown): unknown {
+  if (typeof value === "bigint") {
+    return Number(value);
+  }
+  if (value instanceof Uint8Array || Array.isArray(value)) {
+    return Array.from(value, toPlain);
+  }
+  if (typeof value === "object" && value !== null) {
+    const entries = value instanceof Map ? [...value] : Object.entries(value);
+    return Object.fromEntries(entries.map(([key, v]) => [key, toPlain(v)]));
+  }
+  return value;
 }
 
 /** Each of these throws if something is wrong. */
@@ -178,7 +259,7 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
   },
   async "ping"({ client, server }) {
     await client.ping!();
-    expectEqual(server.calls, []);
+    expectEqual(await server.takeCalls(), []);
   },
   async "discovery"({ client, server, protocol: definition }) {
     const { protocol, namespace, messages } = JSON.parse(
@@ -188,7 +269,13 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
     expectEqual([namespace, protocol].filter(Boolean).join("."), "n.P");
     // Those of this version of the server.
     expectEqual(Object.keys(messages), Object.keys(definition.messages));
-    expectEqual(server.calls, []);
+    expectEqual(await server.takeCalls(), []);
+  },
+  async "every type"({ client, server }) {
+    const response = await client.call("all", { r: createAll(client.values) });
+    expectEqual(toPlain(response), toPlain(createAll(client.values)));
+    const calls = await server.takeCalls();
+    expectEqual(toPlain(calls), [["all", toPlain(createAll(server.values))]]);
   },
   async "large message"(context) {
     // More than one frame, in implementations that have a small maximum.
@@ -198,7 +285,7 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
     const delays = Array.from({ length: 50 }, (_, i) => (i * 37) % 100);
     const calls = delays.map((ms) => context.client.call("slow", { ms }));
     expectEqual(await Promise.all(calls), delays);
-    expectCalls(context, delays.map((ms) => ["slow", ms]));
+    await expectCalls(context, delays.map((ms) => ["slow", ms]));
   },
   async "many calls"(context) {
     // Serials that do not fit into 16 bits do not work with avsc.
@@ -212,19 +299,16 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
       expectEqual(values.map(({ a }) => a), numbers);
       count += calls.length;
     }
-    expectEqual(context.server.calls.length, count);
+    expectEqual((await context.server.takeCalls()).length, count);
   },
   async "one-way message"(context) {
     await context.client.call("note", { a: 5 });
     const sleep = () => new Promise((resolve) => setTimeout(resolve, 10));
-    for (let i = 0; i < 20 && context.server.calls.length === 0; i++) {
-      await sleep();
-    }
     // Long enough for a second call, or for a response that should not come.
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 30; i++) {
       await sleep();
     }
-    expectCalls(context, [["note", 5]]);
+    await expectCalls(context, [["note", 5]]);
     await expectEcho(context, 1, "after");
   },
 };
