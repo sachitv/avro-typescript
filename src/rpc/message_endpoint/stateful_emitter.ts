@@ -5,6 +5,10 @@ import type {
   ProtocolFactory,
   ProtocolLike,
 } from "../definitions/protocol_definitions.ts";
+import {
+  type ConnectionFraming,
+  getConnectionFraming,
+} from "../protocol/connection_framing.ts";
 import { MessageReader } from "../protocol/message_reader.ts";
 import { MessageWriter } from "../protocol/message_writer.ts";
 import { metadataWithId, toArrayBuffer } from "../protocol/protocol_helpers.ts";
@@ -37,6 +41,7 @@ const NULL_TYPE = createType("null");
  */
 export class StatefulEmitter extends MessageEmitter {
   readonly #duplex: BinaryDuplex;
+  readonly #framing: ConnectionFraming;
   readonly #reader: MessageReader;
   readonly #writer: MessageWriter;
   readonly #calls: PendingCalls;
@@ -70,8 +75,16 @@ export class StatefulEmitter extends MessageEmitter {
   ) {
     super(protocol, opts, protocolFactory);
     this.#duplex = toBinaryDuplex(transport);
-    this.#reader = new MessageReader(this.#duplex.readable);
-    this.#writer = new MessageWriter(this.#duplex.writable, this.frameSize);
+    this.#framing = getConnectionFraming(opts);
+    this.#reader = new MessageReader(this.#duplex.readable, {
+      framing: this.#framing,
+    });
+    this.#writer = new MessageWriter(
+      this.#duplex.writable,
+      this.frameSize,
+      undefined,
+      this.#framing,
+    );
     this.#calls = new PendingCalls(opts.requestTimeout ?? Infinity);
     this.#connected = this.#connect();
     this.#run();
@@ -107,23 +120,28 @@ export class StatefulEmitter extends MessageEmitter {
       // Before waiting, as it can change in the meantime.
       const metadata = toRequiredMetadataMap(init);
       const serverHash = await untilAborted(this.#connected, signal);
-      const id = this.#takeId();
+      const hasSerials = this.#framing.maxSerial !== undefined;
+      let id = hasSerials ? 0 : this.#takeId();
       const encoded = await encodeCallRequest({
-        metadata: metadataWithId(id, metadata),
+        metadata: hasSerials ? metadata : metadataWithId(id, metadata),
         messageName: message.name,
         request,
         requestType: message.requestType,
       });
       signal.throwIfAborted();
+      if (hasSerials) {
+        // Right before it is used, so that no other call can take the same.
+        id = this.#takeId();
+      }
       if (message.oneWay) {
-        await untilAborted(this.#write(encoded), signal);
+        await untilAborted(this.#write(encoded, id), signal);
         return undefined;
       }
       // Added right before writing, so that the order is that of the requests.
       const response = new Promise<CallResponseEnvelope>((resolve) =>
         this.#waiting.set(id, { signal, resolve })
       );
-      this.#write(encoded);
+      this.#write(encoded, id);
       const envelope = await untilAborted(response, signal);
       onMetadata?.(envelope.metadata);
       const resolvers = this.getResponseResolvers(serverHash, message);
@@ -132,18 +150,29 @@ export class StatefulEmitter extends MessageEmitter {
   }
 
   /** Writes a message. If that fails, the connection is of no use any more. */
-  async #write(message: Uint8Array): Promise<void> {
+  async #write(message: Uint8Array, id: number): Promise<void> {
     try {
-      await this.#writer.write(message);
+      await this.#writer.write(message, id);
     } catch (error) {
       this.#fail(error);
     }
   }
 
+  /** Returns an id that no call without a response has. */
   #takeId(): number {
-    const id = this.#nextId;
-    // It is sent as an int.
-    this.#nextId = id % (2 ** 31 - 1) + 1;
+    // In the metadata it is sent as an int.
+    const { maxSerial: max = 2 ** 31 - 1 } = this.#framing;
+    if (this.#waiting.size >= max) {
+      // Calls that were stopped count too, as their responses can still come.
+      throw new Error(
+        `The connection has ${max} calls without a response. Use another one.`,
+      );
+    }
+    let id;
+    do {
+      id = this.#nextId;
+      this.#nextId = id % max + 1;
+    } while (this.#waiting.has(id));
     return id;
   }
 
@@ -151,14 +180,16 @@ export class StatefulEmitter extends MessageEmitter {
     let omitProtocol = true;
     while (true) {
       const request = this.buildHandshakeRequest(omitProtocol);
+      const id = this.#takeId();
       await this.#writer.write(
         await encodeCallRequest({
           handshake: request,
-          metadata: metadataWithId(this.#takeId()),
+          metadata: this.#framing.maxSerial ? null : metadataWithId(id),
           messageName: "",
           request: null,
           requestType: NULL_TYPE,
         }),
+        id,
       );
       const response = await this.#reader.next();
       if (!response) {
@@ -169,7 +200,7 @@ export class StatefulEmitter extends MessageEmitter {
       const { retry, serverHash } = this.finalizeHandshake(
         request,
         await readHandshakeResponseFromTap(
-          new ReadableTap(toArrayBuffer(response)),
+          new ReadableTap(toArrayBuffer(response.payload)),
         ),
       );
       if (!retry) {
@@ -185,9 +216,10 @@ export class StatefulEmitter extends MessageEmitter {
       let response;
       while ((response = await this.#reader.next())) {
         this.#receive(
-          await decodeCallResponseEnvelope(toArrayBuffer(response), {
+          await decodeCallResponseEnvelope(toArrayBuffer(response.payload), {
             expectHandshake: false,
           }),
+          response.serial,
         );
       }
       this.#close(new Error("The server closed the connection."));
@@ -196,19 +228,24 @@ export class StatefulEmitter extends MessageEmitter {
     }
   }
 
-  #receive(envelope: CallResponseEnvelope): void {
-    const sent = envelope.metadata.get("id");
-    // A server that does not send the id back responds in order. Apache's
-    // avro-js sends its negative. Ours are always positive.
-    const id = sent?.length === 4
-      ? Math.abs(new DataView(sent.buffer, sent.byteOffset).getInt32(0))
-      : this.#waiting.keys().next().value;
+  #receive(envelope: CallResponseEnvelope, serial?: number): void {
+    const id = serial ?? this.#findId(envelope);
     const call = this.#waiting.get(id!);
     if (call) {
       this.#waiting.delete(id!);
       this.#answered.add(call.signal);
       call.resolve(envelope);
     }
+  }
+
+  /** Returns the id of the call that a response without a serial is for. */
+  #findId({ metadata }: CallResponseEnvelope): number | undefined {
+    const sent = metadata.get("id");
+    // A server that does not send the id back responds in order. Apache's
+    // avro-js sends its negative. Ours are always positive.
+    return sent?.length === 4
+      ? Math.abs(new DataView(sent.buffer, sent.byteOffset).getInt32(0))
+      : this.#waiting.keys().next().value;
   }
 
   /** Closes the emitter because of an error, unless it is closed already. */

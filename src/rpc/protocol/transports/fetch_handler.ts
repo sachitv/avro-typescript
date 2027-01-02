@@ -5,7 +5,7 @@ import { AVRO_CONTENT_TYPE } from "./fetch.ts";
 
 /** Options for a handler of HTTP requests. */
 export interface FetchHandlerOptions
-  extends Omit<MessageTransportOptions, "mode"> {
+  extends Omit<MessageTransportOptions, "mode" | "framing"> {
   /**
    * Called with what goes wrong on the server: what a handler throws, a request
    * that cannot be read, or a response that does not fit its schema. It is not

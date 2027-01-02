@@ -17,6 +17,7 @@ import type {
   ProtocolFactory,
   ProtocolLike,
 } from "../definitions/protocol_definitions.ts";
+import { requireStandardFraming } from "../protocol/connection_framing.ts";
 import { FrameAssembler } from "../protocol/frame_assembler.ts";
 
 /**
@@ -63,6 +64,7 @@ export class StatelessListener extends MessageListener {
     protocolFactory: ProtocolFactory,
   ) {
     super(protocol, opts);
+    requireStandardFraming(opts);
     this.#transport = transport;
     this.#handler = new RequestHandler(
       this,

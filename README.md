@@ -1330,6 +1330,11 @@ emitter.destroy();
 Any other pair of a readable and a writable stream of bytes works too, such as a
 `Deno.TcpConn`.
 
+For TCP, call `setNoDelay()` of the `Deno.TcpConn`, or `setNoDelay(true)` of the
+socket in Node, on both ends. Otherwise the system holds small messages back: in
+a test on one computer, 10 calls at the same time took 42 ms without it, and 1
+ms with it.
+
 - **The emitter does not connect again.** When the connection ends, all calls
   that are not done fail, `emitter.destroyed` is true, and later calls fail too.
   Create a new emitter then.
@@ -1341,11 +1346,19 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
   listener responds in the order of the requests. The emitter expects that order
   from a server that does not send the `id` back, and no response to one-way
   messages, as the specification says.
+- **avsc, and Java's `NettyTransceiver` and `NettyServer`**, separate messages
+  in another way than the specification says. Use `framing: "netty"` to talk to
+  them, with `createEmitter` or with `createListener`. Over HTTP they work
+  without it. An emitter with this framing can have 65,535 calls at the same
+  time, and calls that you stop count until their response arrives. avsc clients
+  with `noPing` do not work, and a connection is for one avsc `scope`.
 - **Apache's `avro-js` works too**, as a client and as a server. It starts with
   a handshake only, and answers an `id` with its negative, so a listener makes
   the negative ids of a client that starts that way positive. `avro-js` does not
   tell the server which messages are one-way, so it gets a response to them, and
   reports that as an `orphan response`. The call itself works.
+- **The listener closes the connection** when a client sends its protocol and it
+  is refused, for the second time. Until then the client can try again.
 - **Limits are for each request**, and not for the connection: `requestTimeout`
   and `maxRequestSize`. Receiving a request, handling it and sending the
   response can each take as long as `requestTimeout`. A listener handles at most
@@ -1429,6 +1442,7 @@ await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
 ```
 
 The key `id` is taken: it has the number of the request, in both directions.
+With `framing: "netty"` that number is in the frame, and there is no `id`.
 
 #### When client and server have different protocols
 

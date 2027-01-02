@@ -30,8 +30,8 @@ describe("MessageReader", () => {
         chunks.push(data.slice(i, i + size));
       }
       const reader = new MessageReader(createReadable(chunks));
-      assertEquals(await reader.next(), message(1, 2, 3));
-      assertEquals(await reader.next(), message(4));
+      assertEquals(await reader.next(), { payload: message(1, 2, 3) });
+      assertEquals(await reader.next(), { payload: message(4) });
       assertEquals(await reader.next(), null);
     }
   });
@@ -70,7 +70,7 @@ describe("MessageReader", () => {
     for (let i = 1; i < framed.length; i++) {
       const chunks = [framed.slice(0, i), framed.slice(i)];
       const reader = new MessageReader(createReadable(chunks), { maxSize: 20 });
-      assertEquals((await reader.next())?.length, 20);
+      assertEquals((await reader.next())?.payload.length, 20);
     }
   });
 
@@ -92,7 +92,7 @@ describe("MessageReader", () => {
     const first = reader.next();
     await new Promise((resolve) => setTimeout(resolve, 40));
     arrive(framed);
-    assertEquals(await first, message(1));
+    assertEquals(await first, { payload: message(1) });
 
     const second = reader.next();
     arrive(framed.slice(0, 2));
@@ -105,7 +105,7 @@ describe("MessageReader", () => {
     const reader = new MessageReader(
       createReadable([new Uint8Array(4 * count)]),
     );
-    assertEquals(await reader.next(), message());
+    assertEquals(await reader.next(), { payload: message() });
   });
 
   it("gives no more messages when it is stopped", async () => {

@@ -111,7 +111,7 @@ async function startListener(
   const writer = new MessageWriter(client.writable, 2048);
   const read = async () => {
     const message = await reader.next();
-    return message ? toArrayBuffer(message) : null;
+    return message ? toArrayBuffer(message.payload) : null;
   };
   const write = (message: Uint8Array) => writer.write(message);
   const handshake: HandshakeRequestInit = {

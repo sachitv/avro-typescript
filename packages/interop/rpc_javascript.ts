@@ -31,7 +31,8 @@ const { createFetchHandler, createFetchTransport, Protocol, RpcError } =
     new URL(process.argv[2] ?? "../../src/mod.ts", import.meta.url).href
   ) as typeof import("../../src/mod.ts");
 
-type Transport = "HTTP" | "TCP";
+type Transport = "HTTP" | "TCP" | "TCP with Netty framing";
+
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
@@ -46,12 +47,8 @@ interface Implementation {
   connect(protocol: Any, transport: Transport, port: number): Promise<Client>;
 }
 
-/** All the scenarios of these fail. */
-const EXPECTED_FAILURES: Record<string, string[]> = {
-  // avsc has the framing of Netty on connections, not that of the specification.
-  "ours -> avsc, TCP": Object.keys(SCENARIOS),
-  "avsc -> ours, TCP": Object.keys(SCENARIOS),
-};
+/** Which scenarios are known to fail. */
+const EXPECTED_FAILURES: Record<string, string[]> = {};
 /**
  * avro-js does not tell the server that a message is one-way, so that one sends
  * a response, which avro-js then does not expect. The call itself works. It
@@ -77,12 +74,12 @@ process.on("unhandledRejection", report("unhandled"));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function connectSocket(port: number): net.Socket {
-  return net.connect(port, HOST).on("error", report("socket"));
+  return net.connect(port, HOST).setNoDelay(true).on("error", report("socket"));
 }
 
 function createTcpServer(accept: (socket: net.Socket) => void): net.Server {
   return net.createServer((socket) => {
-    accept(socket.on("error", report("server socket")));
+    accept(socket.setNoDelay(true).on("error", report("server socket")));
   });
 }
 
@@ -104,6 +101,9 @@ const toDuplex = (socket: net.Socket) =>
     readable: Readable.toWeb(socket),
     writable: Writable.toWeb(socket),
   }) as Any;
+
+const framingOf = (transport: Transport) =>
+  transport === "TCP with Netty framing" ? "netty" : "standard";
 
 const ours: Implementation = {
   errorText: "internal error",
@@ -132,9 +132,12 @@ const ours: Implementation = {
         report("our server")(error);
       }
     };
-    if (transport === "TCP") {
+    if (transport !== "HTTP") {
       return createTcpServer((socket) => {
-        protocol.createListener(toDuplex(socket), { mode: "stateful" })
+        protocol.createListener(toDuplex(socket), {
+          mode: "stateful",
+          framing: framingOf(transport),
+        })
           .addEventListener("error", (event) => onError(errorOf(event)));
       });
     }
@@ -154,8 +157,11 @@ const ours: Implementation = {
   async connect(definition, transport, port) {
     const protocol = Protocol.create(definition);
     const options = { requestTimeout: TIMEOUT };
-    const emitter = transport === "TCP"
-      ? protocol.createEmitter(toDuplex(connectSocket(port)), options)
+    const emitter = transport !== "HTTP"
+      ? protocol.createEmitter(toDuplex(connectSocket(port)), {
+        ...options,
+        framing: framingOf(transport),
+      })
       : protocol.createEmitter(
         createFetchTransport(`http://${HOST}:${port}/`),
         options,
@@ -210,7 +216,7 @@ const ofAvsc: Implementation = {
         report("avsc server")(error);
       }
     });
-    return transport === "TCP"
+    return transport !== "HTTP"
       ? createTcpServer((socket) => server.createChannel(socket))
       : http.createServer((request, response) =>
         server.createChannel((done: Any) => {
@@ -225,7 +231,7 @@ const ofAvsc: Implementation = {
     });
     client.on("error", report("avsc client"));
     const channel = client.createChannel(
-      transport === "TCP"
+      transport !== "HTTP"
         ? connectSocket(port)
         : (done: Any) => post(port, (response) => done(null, response)),
     );
@@ -327,10 +333,10 @@ async function listen(
   return { port, calls, close: () => server.close() };
 }
 
-/** Rejects if something takes much longer than the timeout of a client. */
+/** Rejects if something never ends, also without an error of a client. */
 function limit<T>(promise: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("hangs")), TIMEOUT * 2);
+    const timer = setTimeout(() => reject(new Error("hangs")), 30_000);
     promise.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
@@ -346,8 +352,18 @@ const PAIRS: [string, Implementation, Implementation][] = [
 let problems = 0;
 let passed = 0;
 let expected = 0;
-for (const transport of ["HTTP", "TCP"] as const) {
+const TRANSPORTS = ["HTTP", "TCP", "TCP with Netty framing"] as const;
+/** What each of the others has on a connection that stays open. */
+const CONNECTIONS = new Map<Implementation, Transport>([
+  [ofAvsc, "TCP with Netty framing"],
+  [ofAvroJs, "TCP"],
+]);
+for (const transport of TRANSPORTS) {
   for (const [pair, clients, servers] of PAIRS) {
+    const other = CONNECTIONS.get(clients) ?? CONNECTIONS.get(servers);
+    if (transport !== "HTTP" && other && other !== transport) {
+      continue;
+    }
     const key = `${pair}, ${transport}`;
     for (const [version, definition] of Object.entries(SERVER_PROTOCOLS)) {
       events = [];
@@ -369,6 +385,10 @@ for (const transport of ["HTTP", "TCP"] as const) {
         }
         // Those of a scenario that failed.
         server.calls.length = 0;
+        // Only that framing has a small limit, and avro-js would take long.
+        if (name === "many calls" && framingOf(transport) !== "netty") {
+          continue;
+        }
         const shouldFail = EXPECTED_FAILURES[key]?.includes(name) ?? false;
         const failure = await limit(
           run({
