@@ -98,6 +98,11 @@ export default defineConfig({
   ],
   vite: {
     worker: { format: "es" },
+    // Vite does not look in workers for dependencies when it starts, so it found
+    // this one at the first Run, and replaced its cache. All dev servers of this
+    // folder share that, and one that was running answered 504 for the file:
+    // "The worker failed". Listed here, the cache stays as it is.
+    optimizeDeps: { include: ["es-module-lexer"] },
     build: { chunkSizeWarningLimit: 10_000 },
   },
 });
