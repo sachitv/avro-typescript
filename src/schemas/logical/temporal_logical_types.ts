@@ -158,6 +158,8 @@ export class TimeMicrosLogicalType extends LogicalType<bigint, bigint> {
 /**
  * Logical type for `timestamp-millis`.
  * Represents an instant in time as the number of milliseconds since the epoch.
+ * The values are instances of `Date`, which holds 8,640,000,000,000,000 of them
+ * before and after the epoch. Reading a value beyond that is an error.
  */
 export class TimestampMillisLogicalType extends LogicalType<Date, bigint> {
   /**
@@ -189,10 +191,18 @@ export class TimestampMillisLogicalType extends LogicalType<Date, bigint> {
     return BigInt(Math.trunc(millis));
   }
 
-  /** Converts the underlying value to the logical representation. */
+  /**
+   * Converts the underlying value to the logical representation.
+   * @throws RangeError if a `Date` cannot hold the value.
+   */
   protected override fromUnderlying(value: bigint): Date {
-    const millis = bigIntToSafeNumber(value, "timestamp-millis");
-    return new Date(millis);
+    const date = new Date(Number(value));
+    if (Number.isNaN(date.getTime())) {
+      throw new RangeError(
+        `timestamp-millis value ${value} is outside the range of a Date.`,
+      );
+    }
+    return date;
   }
 
   /** Generates a random value for testing. */

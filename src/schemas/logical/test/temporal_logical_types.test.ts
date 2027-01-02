@@ -15,6 +15,11 @@ import {
 import { IntType } from "../../primitive/int_type.ts";
 import { LongType } from "../../primitive/long_type.ts";
 import { ValidationError } from "../../error.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
+import { SyncReadableTap } from "../../../serialization/tap_sync.ts";
+
+/** What a Date can hold at most, before and after the epoch. */
+const MAX_DATE_MILLIS = 8_640_000_000_000_000n;
 
 describe("Temporal logical types", () => {
   describe("DateLogicalType", () => {
@@ -149,6 +154,114 @@ describe("Temporal logical types", () => {
         },
         ValidationError,
       );
+    });
+
+    describe("at the limits of a Date", () => {
+      const long = new LongType();
+      const record = createType({
+        type: "record",
+        name: "Event",
+        fields: [{
+          name: "at",
+          type: { type: "long", logicalType: "timestamp-millis" },
+        }],
+      });
+      const sameRecord = createType(record.toJSON() as never);
+      const resolver = type.createResolver(long);
+      const ways: Record<string, (data: ArrayBuffer) => unknown> = {
+        fromBuffer: (data) => type.fromBuffer(data),
+        fromSyncBuffer: (data) => type.fromSyncBuffer(data),
+        read: (data) => type.read(new ReadableTap(data)),
+        readSync: (data) => type.readSync(new SyncReadableTap(data)),
+        "a resolver's read": (data) => resolver.read(new ReadableTap(data)),
+        "a resolver's readSync": (data) =>
+          resolver.readSync(new SyncReadableTap(data)),
+        "a record's fromBuffer": async (data) =>
+          (await record.fromBuffer(data) as { at: Date }).at,
+        "a record's fromSyncBuffer": (data) =>
+          (record.fromSyncBuffer(data) as { at: Date }).at,
+        "a record resolver's read": async (data) =>
+          (await record.createResolver(sameRecord).read(
+            new ReadableTap(data),
+          ) as { at: Date }).at,
+        "a record resolver's readSync": (data) =>
+          (record.createResolver(sameRecord).readSync(
+            new SyncReadableTap(data),
+          ) as { at: Date }).at,
+      };
+
+      for (const [name, read] of Object.entries(ways)) {
+        it(`reads the first and last one with ${name}`, async () => {
+          for (const millis of [MAX_DATE_MILLIS, -MAX_DATE_MILLIS]) {
+            const date = new Date(Number(millis));
+            const data = long.toSyncBuffer(millis);
+            assertEquals(type.toSyncBuffer(date), data);
+            assertEquals(await read(data), date);
+          }
+        });
+
+        it(`refuses those beyond them with ${name}`, async () => {
+          for (
+            const millis of [
+              MAX_DATE_MILLIS + 1n,
+              -MAX_DATE_MILLIS - 1n,
+              BigInt(Number.MAX_SAFE_INTEGER),
+              BigInt(Number.MIN_SAFE_INTEGER),
+            ]
+          ) {
+            await assertRejects(
+              async () => await read(long.toSyncBuffer(millis)),
+              RangeError,
+              `timestamp-millis value ${millis} is outside the range of a Date.`,
+            );
+          }
+        });
+      }
+
+      it("skips and compares encoded ones beyond them", async () => {
+        const [low, high] = [MAX_DATE_MILLIS + 1n, MAX_DATE_MILLIS + 2n].map(
+          (millis) => long.toSyncBuffer(millis),
+        );
+        const tap = new ReadableTap(low);
+        await type.skip(tap);
+        assertEquals(tap.getPos(), low.byteLength);
+        const syncTap = new SyncReadableTap(low);
+        type.skipSync(syncTap);
+        assertEquals(syncTap.getPos(), low.byteLength);
+        assertEquals(
+          await type.match(new ReadableTap(low), new ReadableTap(high)),
+          -1,
+        );
+        assertEquals(
+          type.matchSync(new SyncReadableTap(low), new SyncReadableTap(high)),
+          -1,
+        );
+      });
+
+      it("reads ones beyond them as a long", async () => {
+        const data = long.toSyncBuffer(MAX_DATE_MILLIS + 1n);
+        const asLong = long.createResolver(type);
+        assertEquals(
+          await asLong.read(new ReadableTap(data)),
+          MAX_DATE_MILLIS + 1n,
+        );
+        assertEquals(
+          asLong.readSync(new SyncReadableTap(data)),
+          MAX_DATE_MILLIS + 1n,
+        );
+      });
+
+      it("refuses a default beyond them", () => {
+        assertEquals(
+          type.defaultFromJSON(Number(MAX_DATE_MILLIS)),
+          new Date(Number(MAX_DATE_MILLIS)),
+        );
+        assertThrows(
+          () => type.defaultFromJSON(Number(MAX_DATE_MILLIS) + 1),
+          RangeError,
+          "is outside the range of a Date.",
+        );
+      });
     });
 
     it("throws error for non-finite date time in toUnderlying", () => {
