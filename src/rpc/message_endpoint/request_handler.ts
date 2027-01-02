@@ -55,6 +55,8 @@ export interface HandleOptions {
   handshake?: HandshakeResponseInit;
   /** Whether the client does not get a response, so that it learns of no error. */
   isOneWay?: boolean;
+  /** Whether to make a negative id of a request positive, as avro-js expects. */
+  negateId?: boolean;
 }
 
 /** Answers requests with the handlers of a protocol, over any transport. */
@@ -133,7 +135,8 @@ export class RequestHandler {
    */
   async handle(
     envelope: CallRequestEnvelope,
-    { client, signal, handshake, isOneWay = false }: HandleOptions,
+    { client, signal, handshake, isOneWay = false, negateId = false }:
+      HandleOptions,
   ): Promise<Uint8Array> {
     const { messageName } = envelope;
     // A message without a name is a ping, which has an empty response. Its
@@ -142,8 +145,14 @@ export class RequestHandler {
     const message = this.#listener.protocol.getMessage(messageName);
     const errorType = message?.errorType ?? UNDECLARED_ERROR;
     const responseMetadata: MetadataMap = new Map();
-    // A copy, as the handler gets the same map.
-    const id = envelope.metadata.get("id")?.slice();
+    const sentId = envelope.metadata.get("id");
+    // A copy, as the handler gets the same map. Not with slice(), which makes no
+    // copy of a Buffer, and a decoder can return one.
+    const id = sentId && new Uint8Array(sentId);
+    if (negateId && id?.length === 4) {
+      const view = new DataView(id.buffer);
+      view.setInt32(0, Math.abs(view.getInt32(0)));
+    }
     const encode = (isError: boolean, payload: unknown) => {
       return encodeCallResponse({
         handshake,

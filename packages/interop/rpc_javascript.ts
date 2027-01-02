@@ -51,9 +51,14 @@ const EXPECTED_FAILURES: Record<string, string[]> = {
   // avsc has the framing of Netty on connections, not that of the specification.
   "ours -> avsc, TCP": Object.keys(SCENARIOS),
   "avsc -> ours, TCP": Object.keys(SCENARIOS),
-  // avro-js starts with a handshake only, and changes the sign of an id.
-  "ours -> avro-js, TCP": Object.keys(SCENARIOS),
-  "avro-js -> ours, TCP": Object.keys(SCENARIOS),
+};
+/**
+ * avro-js does not tell the server that a message is one-way, so that one sends
+ * a response, which avro-js then does not expect. The call itself works. It
+ * happens once, for the one call. The id of that follows.
+ */
+const EXPECTED_EVENTS: Record<string, string> = {
+  "avro-js -> ours, TCP": "avro-js client: orphan response: ",
 };
 const TIMEOUT = 2_000;
 /** What our server reports for the message without a handler. */
@@ -382,9 +387,20 @@ for (const transport of ["HTTP", "TCP"] as const) {
           passed++;
         }
       }
-      if (events.length > 0 && !(key in EXPECTED_FAILURES)) {
+      const unexpected = [...events];
+      if (key in EXPECTED_EVENTS) {
+        const index = events.findIndex((event) =>
+          event.startsWith(EXPECTED_EVENTS[key])
+        );
+        if (index < 0) {
+          unexpected.push(`missing event: ${EXPECTED_EVENTS[key]}`);
+        } else {
+          unexpected.splice(index, 1);
+        }
+      }
+      if (unexpected.length > 0 && !(key in EXPECTED_FAILURES)) {
         problems++;
-        lines.push(...events.map((event) => `  ${event}`));
+        lines.push(...unexpected.map((event) => `  ${event}`));
       }
       // Destroying a connection makes the other end report that it is gone.
       client.close();
