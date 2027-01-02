@@ -1,3 +1,4 @@
+import { compareNumbers } from "./compare_numbers.ts";
 import { bigIntToSafeNumber } from "./conversion.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { decodeWithFastPath, encode } from "./text_encoding.ts";
@@ -614,7 +615,7 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
   async matchFloat(tap: ReadableTapLike): Promise<number> {
     const n1 = await this.readFloat();
     const n2 = await tap.readFloat();
-    return n1 === n2 ? 0 : (n1 < n2 ? -1 : 1);
+    return compareNumbers(n1, n2);
   }
 
   /**
@@ -624,7 +625,7 @@ export class ReadableTap extends TapBase implements ReadableTapLike {
   async matchDouble(tap: ReadableTapLike): Promise<number> {
     const n1 = await this.readDouble();
     const n2 = await tap.readDouble();
-    return n1 === n2 ? 0 : (n1 < n2 ? -1 : 1);
+    return compareNumbers(n1, n2);
   }
 
   /**

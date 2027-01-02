@@ -1,3 +1,4 @@
+import { compareNumbers } from "./compare_numbers.ts";
 import { decodeUtf8Range } from "./text_encoding.ts";
 import type { SyncReadableTapLike } from "./tap_sync.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
@@ -471,28 +472,12 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Compares 32-bit float values from this tap and another. */
   matchFloat(tap: SyncReadableTapLike): number {
-    const n1 = this.readFloat();
-    const n2 = tap.readFloat();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readFloat(), tap.readFloat());
   }
 
   /** Compares 64-bit double values from this tap and another. */
   matchDouble(tap: SyncReadableTapLike): number {
-    const n1 = this.readDouble();
-    const n2 = tap.readDouble();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readDouble(), tap.readDouble());
   }
 
   /** Compares fixed-length byte sequences from this tap and another. */

@@ -1,3 +1,4 @@
+import { compareNumbers } from "../../serialization/compare_numbers.ts";
 import type { DirectSyncWritableTap } from "../../serialization/direct_writable_tap_sync.ts";
 import type {
   ReadableTapLike,
@@ -124,9 +125,7 @@ export class FloatType extends FixedSizeBaseType<number> {
    * Compares two float values, as the 32-bit values that they are written as.
    */
   public compare(val1: number, val2: number): number {
-    const float1 = Math.fround(val1);
-    const float2 = Math.fround(val2);
-    return float1 < float2 ? -1 : float1 > float2 ? 1 : 0;
+    return compareNumbers(Math.fround(val1), Math.fround(val2));
   }
 
   /**

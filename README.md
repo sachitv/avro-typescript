@@ -289,6 +289,9 @@ A number that is too large for 32 bits, such as `1e300`, becomes `Infinity`.
 Round a number with `Math.fround()` to get the value that will be read back, or
 use a `double` to keep all 64 bits.
 
+`NaN` comes after all other numbers, in a `float` and in a `double`, and is
+equal to itself. The specification does not say so, but Java does the same.
+
 ### A default of -0
 
 The file writers write a `float` or `double` default of -0 as `-0.0` in the
