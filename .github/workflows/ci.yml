@@ -115,6 +115,14 @@ jobs:
           cache-dependency-path: packages/interop/java/pom.xml
       - name: Call Apache's library for Java, and the other way around
         run: deno task interop:java
+      - name: Compare the data that both write and read
+        run: deno task interop:serialization
+      - name: The same without generated code
+        run: deno task interop:serialization --entry=../../src/mod_no_codegen.ts
+      - name: The same where code generation is refused
+        run: deno task interop:serialization
+        env:
+          DENO_V8_FLAGS: "--disallow-code-generation-from-strings"
 
   validate-pr-title:
     if: github.event_name == 'pull_request'

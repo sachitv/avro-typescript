@@ -39,6 +39,10 @@
   `deno task npm:build`. CI runs both.
 - `deno task interop:java`: the same calls between this library and Apache's
   library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
+- `deno task interop:serialization`: writes and reads random data with both, and
+  compares the results. CI runs the same 200 seeds each time. For others, add
+  `--from=200 --to=300`. A failure prints the seed, so `--from=7 --to=8` repeats
+  only that one. Differences that are known are in `EXPECTED_DIFFERENCES`.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.
