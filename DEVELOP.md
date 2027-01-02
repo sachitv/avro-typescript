@@ -42,7 +42,22 @@
 - `deno task interop:serialization`: writes and reads random data with both, and
   compares the results. CI runs the same 200 seeds each time. For others, add
   `--from=200 --to=300`. A failure prints the seed, so `--from=7 --to=8` repeats
-  only that one. Differences that are known are in `EXPECTED_DIFFERENCES`.
+  only that one. Differences that are known are in `EXPECTED_DIFFERENCES`, and
+  in `LIBRARIES` for the next two.
+- `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
+  libraries for C++ and Python, but only values and files. The first needs
+  Docker. The second needs
+  `pip install -r packages/interop/python/requirements.txt`, and `PYTHON` can
+  have the path of another Python.
+- `deno task interop:fuzz`: reads damaged data in every way, which must all give
+  the same value or an error.
+- `deno task interop:golden`: writes `test-data/interop/files` again, with all
+  three libraries. `deno task test` reads these files.
+
+  CI runs `interop:cpp` and `interop:python` for every change, with the same 200
+  seeds each time. Every night it runs the comparison for Java and the damaged
+  data with new seeds, and opens an issue if something fails. If a seed shows a
+  bug, add it to the tests.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.

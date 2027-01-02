@@ -4,6 +4,7 @@
  *
  *   --from=0 --to=200            the seeds, without the last
  *   --entry=../../src/mod.ts     what to import
+ *   --with=cpp                   the other library, for serialization_others.ts
  */
 import { Buffer } from "node:buffer";
 import { parseArgs } from "node:util";
@@ -20,6 +21,7 @@ const { values: args } = parseArgs({
     from: { type: "string", default: "0" },
     to: { type: "string", default: String(FIXED_SEEDS) },
     entry: { type: "string", default: "../../src/mod.ts" },
+    with: { type: "string", default: "" },
   },
 });
 export const [FROM, TO] = [Number(args.from), Number(args.to)];
@@ -29,6 +31,8 @@ if (![FROM, TO].every(Number.isSafeInteger) || FROM < 0 || FROM >= TO) {
 }
 /** Whether these are the seeds of every pull request. */
 export const HAS_FIXED_SEEDS = FROM === 0 && TO === FIXED_SEEDS;
+/** The other library, if the comparison is for several. */
+export const OTHER = args.with;
 export const lib = await import(
   new URL(args.entry, new URL("..", import.meta.url)).href
 ) as typeof import("../../../src/mod.ts");

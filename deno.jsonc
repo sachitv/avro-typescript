@@ -47,6 +47,14 @@
     "interop:java": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A rpc_java.ts",
     // Random data, written and read by this library and by Apache's for Java.
     "interop:serialization": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A serialization_java.ts",
+    // The same with Apache's for C++, in a container.
+    "interop:cpp": "cd packages/interop && docker build -q -t avro-interop-cpp cpp && deno run -A serialization_others.ts --with=cpp",
+    // And for Python, after `pip install -r packages/interop/python/requirements.txt`.
+    "interop:python": "cd packages/interop && deno run -A serialization_others.ts --with=python",
+    // Damaged data, read in every way.
+    "interop:fuzz": "cd packages/interop && deno run -A serialization_fuzz.ts",
+    // Writes test-data/interop/files with all three.
+    "interop:golden": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && docker build -q -t avro-interop-cpp cpp && deno run -A golden.ts",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.

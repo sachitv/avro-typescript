@@ -10,10 +10,7 @@
  * the fixed seeds, it also fails when one of these does not happen any more.
  */
 import { Buffer } from "node:buffer";
-import { spawn } from "node:child_process";
 import process from "node:process";
-import { createInterface } from "node:readline";
-import { JAVA, JAVA_ARGUMENTS } from "./java.ts";
 import { SyncWritableTap } from "../../src/serialization/tap_sync.ts";
 import {
   check,
@@ -34,6 +31,7 @@ import {
   TO,
   writeFile,
 } from "./serialization/library.ts";
+import { type Peer, PEERS } from "./serialization/peer.ts";
 import {
   fromHex,
   type Options,
@@ -264,28 +262,9 @@ async function checkResolution(
   }
 }
 
-/** Starts SerializationPeer.java, and returns what asks it for a result. */
-function startJava() {
-  const java = spawn(JAVA, [...JAVA_ARGUMENTS, "SerializationPeer"], {
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-  const lines = createInterface({ input: java.stdout })[Symbol.asyncIterator]();
-  return {
-    async run(test: unknown): Promise<Any> {
-      java.stdin.write(`${JSON.stringify(test)}\n`);
-      const { value, done } = await lines.next();
-      if (done) {
-        throw new Error("Java has ended.");
-      }
-      return JSON.parse(value);
-    },
-    end: () => java.stdin.end(),
-  };
-}
-
 async function runCase(
   test: Case,
-  java: ReturnType<typeof startJava>,
+  java: Peer,
 ): Promise<void> {
   const { seed, schema, names, values } = test;
   const type = lib.createType(schema, DEFAULT) as Any;
@@ -333,21 +312,23 @@ async function runCase(
     test,
     type,
     encoded,
-    await java.run({
-      schema,
-      reader: test.reader,
-      output: type,
-      values,
-      comparable: values.map((value) =>
-        withoutNegativeZeros(schema, value, names)
-      ),
-      encoded,
-      files,
-    }),
+    JSON.parse(
+      await java.ask(JSON.stringify({
+        schema,
+        reader: test.reader,
+        output: type,
+        values,
+        comparable: values.map((value) =>
+          withoutNegativeZeros(schema, value, names)
+        ),
+        encoded,
+        files,
+      })),
+    ),
   );
 }
 
-const java = startJava();
+const java = PEERS.java();
 if (HAS_FIXED_SEEDS) {
   await runCase(FIRST_BRANCH_CASE, java);
   await runCase(NEGATIVE_ZERO_CASE, java);
@@ -359,7 +340,11 @@ for (let seed = FROM; seed < TO; seed++) {
     () => runCase(makeCase(seed), java),
     undefined,
   );
+  if (java.hasEnded()) {
+    console.log(`The peer ended at seed ${seed}. The others were not done.`);
+    break;
+  }
 }
-java.end();
+await check(TO, "the end", () => java.end(), undefined);
 
 process.exit(printResult(EXPECTED_DIFFERENCES) ? 0 : 1);
