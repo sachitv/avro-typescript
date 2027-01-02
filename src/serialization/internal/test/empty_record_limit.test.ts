@@ -53,10 +53,10 @@ describe("EmptyRecordLimit", () => {
 
   it("is raised by a higher maxItemsPerRecord, and not lowered", () => {
     assertMost(
-      () => new EmptyRecordLimit(NULL, undefined, 11 * MILLION),
+      () => new EmptyRecordLimit(NULL, 11 * MILLION),
       11 * MILLION,
     );
-    assertMost(() => new EmptyRecordLimit(NULL, undefined, 5), 10 * MILLION);
+    assertMost(() => new EmptyRecordLimit(NULL, 5), 10 * MILLION);
   });
 
   it("has no limit for records that take bytes", () => {
@@ -65,33 +65,5 @@ describe("EmptyRecordLimit", () => {
       limit.claim(0, Number.MAX_SAFE_INTEGER);
       limit.claim(0, Number.MAX_SAFE_INTEGER);
     }
-  });
-
-  it("counts the defaults that a reader schema adds", () => {
-    const writer = record();
-    const reader = createType({
-      type: "record",
-      name: "Empty",
-      fields: [{
-        name: "list",
-        type: { type: "array", items: "int" },
-        default: [1, 2, 3],
-      }],
-    });
-    // The record, the array and its three items.
-    assertMost(
-      () => new EmptyRecordLimit(writer, reader.createResolver(writer)),
-      2 * MILLION,
-    );
-  });
-
-  it("does not read a record for a block without any", () => {
-    const resolver = NULL.createResolver(NULL);
-    resolver.readSync = () => {
-      throw new Error("cannot be read");
-    };
-    const limit = new EmptyRecordLimit(NULL, resolver);
-    limit.claim(0, 0);
-    assertThrows(() => limit.claim(0, 1), Error, "cannot be read");
   });
 });

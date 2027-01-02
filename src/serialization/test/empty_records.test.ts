@@ -2,6 +2,8 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { AvroReader } from "../../avro_reader.ts";
 import { SyncAvroReader } from "../../avro_reader_sync.ts";
+import { LogicalType } from "../../schemas/logical/logical_type.ts";
+import { NullType } from "../../schemas/primitive/null_type.ts";
 import {
   AvroFileParser,
   type AvroFileParserOptions,
@@ -109,17 +111,34 @@ describe("records that take no bytes", () => {
     await assertBothRefuse(file, [], { maxItemsPerRecord: 5 });
   });
 
-  it("counts the defaults that a reader schema adds", async () => {
-    const readerSchema = {
-      ...EMPTY,
-      fields: [{ name: "a", type: "int", default: 1 }],
-    };
-    const file = emptyRecords(EMPTY, 1, 5 * MILLION);
-    await assertBothRefuse(file, [{ a: 1 }], { readerSchema });
-    assertEquals(await countBoth(emptyRecords(EMPTY, 3), { readerSchema }), {
-      async: 3,
-      sync: 3,
+  it("does not call a logical type before it refuses a block", async () => {
+    let calls = 0;
+    class Counted extends LogicalType<number, null> {
+      constructor() {
+        super(new NullType());
+      }
+      protected override isInstance(value: unknown): value is number {
+        return typeof value === "number";
+      }
+      protected override toUnderlying(): null {
+        return null;
+      }
+      protected override fromUnderlying(): number {
+        return ++calls;
+      }
+      override toJSON() {
+        return this.getUnderlyingType().toJSON();
+      }
+    }
+    const readerSchema = new Counted();
+    await assertBothRefuse(emptyRecords("null", 1e12), [], { readerSchema });
+    assertEquals(calls, 0);
+    // And it is called once for each record.
+    assertEquals(await countBoth(emptyRecords("null", 2), { readerSchema }), {
+      async: 2,
+      sync: 2,
     });
+    assertEquals(calls, 4);
   });
 
   it("is refused by the readers as well, each time", async () => {

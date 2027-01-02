@@ -202,15 +202,13 @@ export class AvroFileParser {
         const { schemaType, sync, decoder } = await this.#readHeader();
         // First, so that a closed parser does not report a reader schema problem.
         reader.assertNotReleased();
-        const resolver = this.#getResolver(schemaType);
         opened = {
           sync,
           decoder,
-          records: resolver ?? schemaType,
+          records: this.#getResolver(schemaType) ?? schemaType,
           maxItemsPerRecord: this.#maxItemsPerRecord,
           emptyRecords: this.#emptyRecords ??= new EmptyRecordLimit(
             schemaType,
-            resolver,
             this.#maxItemsPerRecord,
           ),
           assertNotReleased: () => reader.assertNotReleased(),

@@ -1,8 +1,4 @@
-import {
-  countEmptyValues,
-  countResolvedEmptyValues,
-} from "../../schemas/complex/empty_values.ts";
-import type { Resolver } from "../../schemas/resolver.ts";
+import { countEmptyValues } from "../../schemas/complex/empty_values.ts";
 import type { Type } from "../../schemas/type.ts";
 import { InvalidBlockError } from "../container/errors.ts";
 import { MAX_EMPTY_VALUES } from "./empty_value_limit.ts";
@@ -18,25 +14,26 @@ import { MAX_EMPTY_VALUES } from "./empty_value_limit.ts";
  *
  * The taps have the same limit for array items. They start again for each
  * record, so they cannot have this one.
+ *
+ * Unlike for array items, the defaults that a reader schema adds do not count.
+ * To count them, a record has to be read first, and that would call a logical
+ * type of the caller's own once too often. How large they are is up to the
+ * caller, and not to the file.
  * @internal
  */
 export class EmptyRecordLimit {
-  readonly #writer: Type;
-  readonly #resolver: Resolver | undefined;
+  readonly #valuesPerRecord: number;
   readonly #max: number;
   #left: number;
-  #valuesPerRecord: number | undefined;
 
   /**
    * Starts a count for one file.
    * @param writer The type the file was written with.
-   * @param resolver Reads the records into another type, if there is one.
    * @param maxItemsPerRecord The parser's option, which raises the limit when it
    * is higher, as it does for array items.
    */
-  constructor(writer: Type, resolver?: Resolver, maxItemsPerRecord = 0) {
-    this.#writer = writer;
-    this.#resolver = resolver;
+  constructor(writer: Type, maxItemsPerRecord = 0) {
+    this.#valuesPerRecord = countEmptyValues(writer);
     this.#max = Math.max(maxItemsPerRecord, MAX_EMPTY_VALUES);
     this.#left = this.#max;
   }
@@ -48,14 +45,6 @@ export class EmptyRecordLimit {
    * @throws InvalidBlockError when the file has too many of them.
    */
   claim(blockOffset: number, count: number): void {
-    if (count === 0) {
-      return;
-    }
-    // Only now, as it reads a record when there is a resolver. If that fails, so
-    // would the first record.
-    this.#valuesPerRecord ??= this.#resolver
-      ? countResolvedEmptyValues(this.#writer, this.#resolver)
-      : countEmptyValues(this.#writer);
     const values = count * this.#valuesPerRecord;
     if (values > this.#left) {
       throw new InvalidBlockError(
