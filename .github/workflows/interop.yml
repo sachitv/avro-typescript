@@ -1,0 +1,98 @@
+# What takes too long for each change: many new seeds for the comparison with
+# Apache's library for Java, and damaged data. ci.yml compares fixed seeds with
+# Java, C++ and Python.
+name: Interop
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interop-${{ github.ref }}
+
+jobs:
+  seeds:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      from: ${{ steps.seeds.outputs.from }}
+      count: ${{ steps.seeds.outputs.count }}
+    steps:
+      - id: seeds
+        # Each run has new ones.
+        run: |
+          echo "from=$((GITHUB_RUN_NUMBER * 3000))" >> "$GITHUB_OUTPUT"
+          echo "count=3000" >> "$GITHUB_OUTPUT"
+
+  java:
+    needs: seeds
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.10"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: packages/interop/java/pom.xml
+      - run: deno task interop:serialization "--from=$FROM" "--to=$((FROM + COUNT))"
+        env:
+          FROM: ${{ needs.seeds.outputs.from }}
+          COUNT: ${{ needs.seeds.outputs.count }}
+
+  fuzz:
+    needs: seeds
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.10"
+      - run: deno task interop:fuzz "--from=$FROM" "--to=$((FROM + 500))"
+        env:
+          FROM: ${{ needs.seeds.outputs.from }}
+
+  report:
+    # A job that takes too long counts as cancelled, and not as failed.
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    needs: [seeds, java, fuzz]
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      issues: write
+    steps:
+      # One issue for all nights, until somebody closes it.
+      - run: |
+          cat > body.md <<EOF
+          [The comparison of this night]($URL) failed. Each log has the seeds.
+
+          | | Result | To repeat all of it |
+          |---|---|---|
+          | Java | $JAVA | \`deno task interop:serialization --from=$FROM --to=$((FROM + COUNT))\` |
+          | Damaged data | $FUZZ | \`deno task interop:fuzz --from=$FROM --to=$((FROM + 500))\` |
+          EOF
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Nightly comparison with Apache's library failed"
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FROM: ${{ needs.seeds.outputs.from }}
+          COUNT: ${{ needs.seeds.outputs.count }}
+          JAVA: ${{ needs.java.result }}
+          FUZZ: ${{ needs.fuzz.result }}
