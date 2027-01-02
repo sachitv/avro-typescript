@@ -45,7 +45,7 @@ import org.apache.avro.ipc.netty.NettyTransceiver;
 public class RpcPeer {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final PrintStream OUT = new PrintStream(System.out, false, StandardCharsets.UTF_8);
-  private static final String HOST = "127.0.0.1";
+  private static final String HOST = System.getenv().getOrDefault("INTEROP_HOST", "127.0.0.1");
 
   public static void main(String[] args) throws Exception {
     var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));

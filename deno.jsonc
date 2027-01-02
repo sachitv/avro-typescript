@@ -24,7 +24,8 @@
   "tasks": {
     "setup-hooks": "chmod +x scripts/pre-commit.sh && ln -sf ../../scripts/pre-commit.sh .git/hooks/pre-commit",
     "test": "deno test --allow-read",
-    "test:exclude-benchmarks": "deno test --allow-read --ignore=./packages/benchmarks/",
+    // Each file has its own globals, so they can run at the same time.
+    "test:exclude-benchmarks": "deno test --parallel --allow-read --ignore=./packages/benchmarks/",
     // The other tests mostly run without generated code; this runs them with it.
     "test:codegen": "deno task test:exclude-benchmarks --preload=./src/mod.ts",
     // And this in a runtime that refuses `new Function`. The file it leaves out
@@ -56,12 +57,19 @@
     // Runs the programs in MIGRATING_FROM_AVSC.md. It needs the same.
     "interop:guide": "cd packages/interop && deno install --frozen && node migration_guide.ts",
     // Calls between this library and Apache's for Java. It needs a JDK and Maven.
-    "interop:java": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A rpc_java.ts",
+    "interop:java": "deno task interop:java:build && cd packages/interop && deno run -A rpc_java.ts",
+    "interop:java:build": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package",
     // Random data, written and read by this library and by Apache's for Java.
-    "interop:serialization": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A serialization_java.ts",
+    "interop:serialization": "deno task interop:java:build && deno task interop:serialization:run",
+    "interop:serialization:run": "cd packages/interop && deno run -A serialization_java.ts",
     // The same without generated code, and where the runtime refuses it.
-    "interop:serialization:no-codegen": "deno task interop:serialization --entry=../../src/mod_no_codegen.ts",
-    "interop:serialization:refused": "DENO_V8_FLAGS=--disallow-code-generation-from-strings deno task interop:serialization",
+    "interop:serialization:no-codegen": "deno task interop:java:build && deno task interop:serialization:run:no-codegen",
+    "interop:serialization:refused": "deno task interop:java:build && deno task interop:serialization:run:refused",
+    "interop:serialization:run:no-codegen": "deno task interop:serialization:run --entry=../../src/mod_no_codegen.ts",
+    "interop:serialization:run:refused": "DENO_V8_FLAGS=--disallow-code-generation-from-strings deno task interop:serialization:run",
+    // These three at the same time, which takes about as long as one. It builds
+    // the Java program first, as three builds at once would write the same files.
+    "interop:serialization:all": "deno task interop:java:build && deno run --allow-run=deno scripts/run_tasks.ts interop:serialization:run interop:serialization:run:no-codegen interop:serialization:run:refused",
     // The same with Apache's for C++. Builds them with clang first.
     "interop:cpp": "deno task interop:cpp:build && deno task interop:cpp:run",
     "interop:cpp:build": "packages/interop/cpp/build.sh",
@@ -76,7 +84,7 @@
     "interop:golden:rpc": "$HOME/.cache/avro-typescript/python/bin/python scripts/generate_python_rpc_data.py",
     // All of these tests, without the tasks that install, lint or write files. And
     // then everything that CI checks. The devcontainer deno-only has the tools.
-    "interop:all": "deno task npm:build && deno task interop:npm && deno task interop:js && deno task interop:js:npm && deno task interop:guide && deno task interop:java && deno task interop:serialization && deno task interop:serialization:no-codegen && deno task interop:serialization:refused && deno task interop:cpp && deno task interop:python && deno task interop:fuzz",
+    "interop:all": "deno task npm:build && deno task interop:npm && deno task interop:js && deno task interop:js:npm && deno task interop:guide && deno task interop:java && deno task interop:serialization:all && deno task interop:cpp && deno task interop:python && deno task interop:fuzz",
     "test:all": "deno fmt --check && deno lint && deno task interop:lint && deno task jsdoc:lint && deno task test:ci && deno task coverage:verify && deno task interop:all",
     // The same in the devcontainer deno-only, which only needs Docker. The
     // first makes the container if there is none.

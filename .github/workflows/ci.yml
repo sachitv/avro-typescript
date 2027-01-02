@@ -5,6 +5,20 @@ on:
     branches: ["main"]
   pull_request:
 
+# A new commit of a pull request cancels the run of the one before. Each run of
+# main has a group of its own, so nothing cancels it, and it waits for no other.
+# With github.ref as the group, the runs of main would cancel each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# The tests use all processors inside a job, and are not split over more jobs:
+# an account can only run a number of jobs at once (20 on GitHub's free plan), so
+# with more of them the next run waits. arm64 and x64 runners both have 4
+# processors, and the tests take less time on arm64.
+#
+# There is no filter on paths: a check that is required stays pending when a
+# filter skips its workflow, and then nobody can merge.
 jobs:
   lint:
     runs-on: ubuntu-24.04-arm
@@ -119,12 +133,8 @@ jobs:
           cache-dependency-path: packages/interop/java/pom.xml
       - name: Call Apache's library for Java, and the other way around
         run: deno task interop:java
-      - name: Compare the data that both write and read
-        run: deno task interop:serialization
-      - name: The same without generated code
-        run: deno task interop:serialization:no-codegen
-      - name: The same where code generation is refused
-        run: deno task interop:serialization:refused
+      - name: Compare the data that both write and read, with and without generated code
+        run: deno task interop:serialization:all
 
   interop_cpp:
     runs-on: ubuntu-24.04-arm

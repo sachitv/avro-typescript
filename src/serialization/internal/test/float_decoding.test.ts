@@ -2,18 +2,27 @@ import { assertEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { doubleAt, floatAt } from "../float_decoding.ts";
 
-/** The bits of a double, which also tell -0 from 0 and one NaN from another. */
+/**
+ * The bits of a double, which also tell -0 from 0 and one NaN from another.
+ *
+ * The quiet bit of a NaN is always set. JavaScript does not say what happens to
+ * it: DataView alone keeps it or sets it, depending on when V8 optimises the
+ * code. Without this, the tests below failed 68 of 440 times on a busy computer,
+ * and the library was not the cause. All other bits are still compared.
+ */
 function doubleBits(value: number): bigint {
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
-  return view.getBigUint64(0);
+  const bits = view.getBigUint64(0);
+  return Number.isNaN(value) ? bits | 1n << 51n : bits;
 }
 
 /** The bits of a float. See {@link doubleBits}. */
 function floatBits(value: number): number {
   const view = new DataView(new ArrayBuffer(4));
   view.setFloat32(0, value);
-  return view.getUint32(0);
+  const bits = view.getUint32(0);
+  return Number.isNaN(value) ? (bits | 1 << 22) >>> 0 : bits;
 }
 
 describe("doubleAt", () => {

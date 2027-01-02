@@ -1,10 +1,13 @@
 /*
  * Runs the scenarios in rpc_scenarios.ts for pairs of a client and a server,
- * and has the client and the server of this library.
+ * and has the client and the server of this library. Several processes do the
+ * runs at the same time, as many as the computer has processors.
  */
+import { type ChildProcess, fork } from "node:child_process";
 import { once } from "node:events";
 import http from "node:http";
 import net from "node:net";
+import { availableParallelism } from "node:os";
 import process from "node:process";
 import { Readable, Writable } from "node:stream";
 import {
@@ -85,8 +88,10 @@ export interface RunKey {
 
 /** How long a call may take. */
 export const TIMEOUT = 10_000;
-/** Where all servers listen. */
-export const HOST = "127.0.0.1";
+/** Whether this process does runs for another one, which started it. */
+const IS_WORKER = process.send !== undefined;
+/** Where all servers listen. Each worker can have an address of its own. */
+export const HOST = process.env.INTEROP_HOST ?? "127.0.0.1";
 /** What our server reports for the message without a handler. */
 const UNHANDLED = "unsupported message: unhandled";
 
@@ -97,16 +102,20 @@ export const report = (from: string) => (error: unknown) => {
   const { message } = (error ?? {}) as Partial<Error>;
   events.push(`${from}: ${message ?? error}`);
 };
-process.on("uncaughtException", (error) => {
-  // Deno's own adapter for sockets fails like this when one is closed.
-  const isFromDeno = "Deno" in globalThis &&
-    error.message === "Cannot read properties of undefined (reading 'error')" &&
-    error.stack?.includes("node/internal/webstreams/adapters.js");
-  if (!isFromDeno) {
-    report("uncaught")(error);
-  }
-});
-process.on("unhandledRejection", report("unhandled"));
+// Only there, so that an error in the process that counts ends it.
+if (IS_WORKER) {
+  process.on("uncaughtException", (error) => {
+    // Deno's own adapter for sockets fails like this when one is closed.
+    const isFromDeno = "Deno" in globalThis &&
+      error.message ===
+        "Cannot read properties of undefined (reading 'error')" &&
+      error.stack?.includes("node/internal/webstreams/adapters.js");
+    if (!isFromDeno) {
+      report("uncaught")(error);
+    }
+  });
+  process.on("unhandledRejection", report("unhandled"));
+}
 
 /** Waits for some milliseconds. */
 export const sleep = (ms: number) =>
@@ -288,16 +297,25 @@ function limit<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-/** What a run has to do, and how it went. */
+/** What a run has to do. */
 interface Run {
   pair: Pair;
   key: RunKey;
   definition: { messages: object };
+}
+
+/** How a run went, which a worker sends as a message. */
+interface Result {
   counts: { passed: number; expected: number; problems: number };
+  /** What is wrong. */
+  lines: string[];
+  /** Whether something failed that was expected to. */
+  isExpected: boolean;
 }
 
 /** Runs all scenarios for one server and one client. Returns what failed. */
-async function runScenarios({ pair, key, definition, counts }: Run) {
+async function runScenarios({ pair, key, definition }: Run): Promise<Result> {
+  const counts = { passed: 0, expected: 0, problems: 0 };
   const { clients, servers } = pair;
   const { transport, isHidden } = key;
   events = [];
@@ -318,7 +336,6 @@ async function runScenarios({ pair, key, definition, counts }: Run) {
     throw error;
   }
   const expectedFailures = pair.expectedFailures?.(key) ?? [];
-  const expectedBefore = counts.expected;
   const lines: string[] = [];
   const scenarios = Object.entries(SCENARIOS);
   if (transport === "HTTP") {
@@ -367,7 +384,7 @@ async function runScenarios({ pair, key, definition, counts }: Run) {
       counts.passed++;
     }
   }
-  const hasFailed = counts.expected > expectedBefore;
+  const hasFailed = counts.expected > 0;
   const unexpected = events.filter((event) =>
     !(hasFailed && pair.eventsOfFailures?.test(event))
   );
@@ -394,47 +411,122 @@ async function runScenarios({ pair, key, definition, counts }: Run) {
     });
   }
   await sleep(20);
-  return { lines, isExpected: hasFailed };
+  return { counts, lines, isExpected: hasFailed };
+}
+
+/** Returns each run that the pairs need. */
+function listRuns(pairs: readonly Pair[]): Run[] {
+  return pairs.flatMap((pair) =>
+    pair.transports.flatMap((transport) =>
+      Object.entries(SERVER_PROTOCOLS).flatMap(([version, definition]) =>
+        // Only our server can hide its protocol.
+        (pair.servers.canHide ? [false, true] : [false]).map((isHidden) => ({
+          pair,
+          key: { transport, isHidden, isEvolved: version === "evolved" },
+          definition,
+        }))
+      )
+    )
+  );
+}
+
+const describe = ({ pair, key: { transport, isHidden, isEvolved } }: Run) =>
+  `${pair.name}, ${transport}, ${isHidden ? "hidden " : ""}` +
+  `${isEvolved ? "evolved" : "same"} protocol`;
+
+const failed = (line: string): Result => ({
+  counts: { passed: 0, expected: 0, problems: 1 },
+  lines: [`  ${line}`],
+  isExpected: false,
+});
+
+/** Does each run whose number it gets, until nobody needs it any more. */
+function work(runs: readonly Run[]): Promise<never> {
+  process.on("message", async (index: number) => {
+    process.send!(
+      await runScenarios(runs[index]).catch((error) =>
+        failed(`does not start: ${error}`)
+      ),
+    );
+  });
+  process.on("disconnect", () => process.exit(0));
+  return new Promise(() => {});
+}
+
+/** A process and not a thread, as `events` is about all errors of a process. */
+function startWorker(id: number): ChildProcess {
+  // A server that starts again needs the port that it had, and on another
+  // address nobody can take that. Only Linux has more than one without setup.
+  const host = process.platform === "linux" ? `127.0.0.${id}` : HOST;
+  return fork(process.argv[1], process.argv.slice(2), {
+    env: { ...process.env, INTEROP_HOST: host },
+  });
+}
+
+/** Lets a worker do a run. It fails if the worker ends before the result. */
+function runIn(worker: ChildProcess, index: number): Promise<Result> {
+  return new Promise((resolve) => {
+    const onExit = (code: number | null, signal: string | null) =>
+      resolve(failed(`the process ended with ${code ?? signal}`));
+    worker.once("exit", onExit);
+    worker.once("message", (result) => {
+      worker.off("exit", onExit);
+      resolve(result as Result);
+    });
+    worker.send(index);
+  });
 }
 
 /** Runs all scenarios for each pair. Returns whether all went as expected. */
 export async function runPairs(pairs: readonly Pair[]): Promise<boolean> {
-  const counts = { passed: 0, expected: 0, problems: 0 };
-  for (const pair of pairs) {
-    for (const transport of pair.transports) {
-      for (const [version, definition] of Object.entries(SERVER_PROTOCOLS)) {
-        // Only our server can hide its protocol.
-        for (
-          const isHidden of pair.servers.canHide ? [false, true] : [false]
-        ) {
-          const isEvolved = version === "evolved";
-          const key = { transport, isHidden, isEvolved };
-          const { lines, isExpected } = await runScenarios({
-            pair,
-            key,
-            definition,
-            counts,
-          }).catch((error) => {
-            counts.problems++;
-            return { lines: [`  does not start: ${error}`], isExpected: false };
-          });
-          const state = lines.length > 0
-            ? "FAILED"
-            : isExpected
-            ? "fails as expected"
-            : "ok";
-          const server = `${isHidden ? "hidden " : ""}${version} protocol`;
-          console.log(
-            [`${pair.name}, ${transport}, ${server}: ${state}`, ...lines]
-              .join("\n"),
-          );
-        }
-      }
-    }
+  const runs = listRuns(pairs);
+  if (IS_WORKER) {
+    return await work(runs);
   }
-  console.log(
-    `${counts.passed} passed, ${counts.expected} failed as expected, ` +
-      `${counts.problems} problems`,
+  const counts = { passed: 0, expected: 0, problems: 0 };
+  // Those with many calls take longest. They go first, so that the end does not
+  // wait for one of them while the other processes have nothing to do.
+  const isLong = ({ key }: Run) =>
+    framingOf(key.transport) === "netty" && !key.isHidden;
+  const waiting = [...runs.keys()].sort((a, b) =>
+    Number(isLong(runs[b])) - Number(isLong(runs[a])) || a - b
   );
-  return counts.problems === 0;
+  let done = 0;
+  const workers = Array.from(
+    { length: Math.min(availableParallelism(), runs.length) },
+    async (_, i) => {
+      let worker = startWorker(i + 1);
+      for (
+        let index = waiting.shift();
+        index !== undefined;
+        index = waiting.shift()
+      ) {
+        if (!worker.connected) {
+          worker = startWorker(i + 1);
+        }
+        const result = await runIn(worker, index);
+        done++;
+        for (const key of ["passed", "expected", "problems"] as const) {
+          counts[key] += result.counts[key];
+        }
+        const state = result.lines.length > 0
+          ? "FAILED"
+          : result.isExpected
+          ? "fails as expected"
+          : "ok";
+        console.log(
+          [`${describe(runs[index])}: ${state}`, ...result.lines].join("\n"),
+        );
+      }
+      if (worker.connected) {
+        worker.disconnect();
+      }
+    },
+  );
+  await Promise.all(workers);
+  console.log(
+    `${done} of ${runs.length} runs: ${counts.passed} passed, ` +
+      `${counts.expected} failed as expected, ${counts.problems} problems`,
+  );
+  return counts.problems === 0 && done === runs.length;
 }

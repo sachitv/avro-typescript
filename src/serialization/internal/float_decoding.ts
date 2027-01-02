@@ -24,7 +24,8 @@ export function floatAt(buf: Uint8Array, pos: number): number {
   const exponent = bits >>> 23 & 0xff;
   const fraction = bits & 0x7fffff;
   if (exponent === 0xff) {
-    // Infinity or NaN. Only a view keeps the other bits of a NaN.
+    // Infinity or NaN. Only a view keeps the other bits of a NaN, except that V8
+    // can set the quiet bit.
     return new DataView(buf.buffer, buf.byteOffset + pos, 4)
       .getFloat32(0, true);
   }
@@ -47,7 +48,8 @@ export function doubleAt(buf: Uint8Array, pos: number): number {
   const exponent = high >>> 20 & 0x7ff;
   const fraction = (high & 0xfffff) * 2 ** 32 + (int32At(buf, pos) >>> 0);
   if (exponent === 0x7ff) {
-    // Infinity or NaN. Only a view keeps the other bits of a NaN.
+    // Infinity or NaN. Only a view keeps the other bits of a NaN, except that V8
+    // can set the quiet bit.
     return new DataView(buf.buffer, buf.byteOffset + pos, 8)
       .getFloat64(0, true);
   }
