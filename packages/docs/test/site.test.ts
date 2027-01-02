@@ -269,9 +269,15 @@ for (const name of NAMES) {
             }
           }
           await page.setViewportSize({ width: 375, height: 800 });
-          const width = await page.evaluate(() =>
-            document.documentElement.scrollWidth
-          );
+          // The editor of the playground only follows the new size 5 to 45 ms
+          // later, and the page is 751 wide until then.
+          const getWidth = () =>
+            page.evaluate(() => document.documentElement.scrollWidth);
+          let width = await getWidth();
+          for (let tries = 0; width > 375 && tries < 20; tries++) {
+            await page.waitForTimeout(100);
+            width = await getWidth();
+          }
           assert(width <= 375, `it is ${width} wide on a phone`);
           assertEquals(problems, []);
           await page.close();
