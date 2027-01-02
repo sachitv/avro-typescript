@@ -5,6 +5,7 @@ import { NullType } from "../../primitive/null_type.ts";
 import { IntType } from "../../primitive/int_type.ts";
 import { DoubleType } from "../../primitive/double_type.ts";
 import { LogicalType } from "../../logical/logical_type.ts";
+import { ReadBufferError } from "../../../serialization/buffers/buffer_error.ts";
 import { ReadableTap } from "../../../serialization/tap.ts";
 import {
   SyncReadableTap,
@@ -331,5 +332,107 @@ describe("ArrayType resolver claims", () => {
       RangeError,
       message,
     );
+  });
+});
+
+// The reader has none of the fields, so each item is only skipped. These taps
+// can skip past the end of the data, so the items do not notice that it ended.
+describe("ArrayType with items that a resolver skips", () => {
+  const arrayOf = (fields: unknown[]) =>
+    createType({
+      type: "array",
+      items: { type: "record", name: "Item", fields },
+    } as SchemaLike);
+  const writer = arrayOf([{ name: "value", type: "double" }]);
+  const resolver = arrayOf([]).createResolver(writer);
+
+  // How many items the data has, and how many are read before the end is
+  // noticed: 4,096, and then at most three times those before.
+  for (const [items, read] of [[3, 4096], [5000, 4096 * 4], [20_000, 65_536]]) {
+    it(`stops soon after the end of data with ${items} items`, async () => {
+      // Few enough to fail instead of hang if it reads all of them.
+      const count = 200_000;
+      // Without the count after the block.
+      const data = encodeArray(count, new Uint8Array(items * 8)).slice(0, -1);
+      const start = encodeArray(count).byteLength - 1;
+      const tap = new ReadableTap(data);
+      const error = await assertRejects(
+        () => resolver.read(tap),
+        ReadBufferError,
+      );
+      const syncTap = new SyncReadableTap(data);
+      const syncError = assertThrows(
+        () => resolver.readSync(syncTap),
+        ReadBufferError,
+      );
+      assertEquals(syncError.message, error.message);
+      assertEquals(error.offset, start + read * 8);
+    });
+  }
+
+  it("reads all items of a long block", async () => {
+    const values = Array.from({ length: 10_000 }, (_, value) => ({ value }));
+    const data = writer.toSyncBuffer(values);
+    const expected = values.map(() => ({}));
+    const tap = new ReadableTap(data);
+    assertEquals(await resolver.read(tap), expected);
+    assertEquals(tap.getPos(), data.byteLength);
+    const syncTap = new SyncReadableTap(data);
+    assertEquals(resolver.readSync(syncTap), expected);
+    assertEquals(syncTap.getPos(), data.byteLength);
+  });
+});
+
+describe("ArrayType.match with items that are ignored", () => {
+  const type = createType({
+    type: "array",
+    items: {
+      type: "record",
+      name: "Item",
+      fields: [{ name: "value", type: "double", order: "ignore" }],
+    },
+  });
+  const arrayOf = (length: number) =>
+    type.toSyncBuffer(Array.from({ length }, (_, value) => ({ value })));
+  const damaged = encodeArray(200_000, new Uint8Array(3 * 8));
+  const long = arrayOf(10_000);
+
+  for (
+    const [name, data1, data2] of [
+      ["first", damaged, long],
+      ["second", long, damaged],
+    ] as const
+  ) {
+    it(`stops soon after the end of the ${name} array`, async () => {
+      const error = await assertRejects(
+        () => type.match(new ReadableTap(data1), new ReadableTap(data2)),
+        ReadBufferError,
+      );
+      const syncError = assertThrows(
+        () =>
+          type.matchSync(
+            new SyncReadableTap(data1),
+            new SyncReadableTap(data2),
+          ),
+        ReadBufferError,
+      );
+      assertEquals(syncError.message, error.message);
+      const start = encodeArray(200_000).byteLength - 1;
+      assertEquals(error.offset, start + 4096 * 8);
+    });
+  }
+
+  it("compares long arrays completely", async () => {
+    const shorter = arrayOf(9_999);
+    for (const [other, expected] of [[long, 0], [shorter, 1]] as const) {
+      assertEquals(
+        await type.match(new ReadableTap(long), new ReadableTap(other)),
+        expected,
+      );
+      assertEquals(
+        type.matchSync(new SyncReadableTap(long), new SyncReadableTap(other)),
+        expected,
+      );
+    }
   });
 });
