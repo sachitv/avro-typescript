@@ -26,10 +26,15 @@ import {
 } from "./rpc_scenarios.ts";
 
 // The path is an argument, so that Node can load the package that was built.
-const { createFetchHandler, createFetchTransport, Protocol, RpcError } =
-  await import(
-    new URL(process.argv[2] ?? "../../src/mod.ts", import.meta.url).href
-  ) as typeof import("../../src/mod.ts");
+const {
+  createFetchHandler,
+  createFetchTransport,
+  discoverProtocol,
+  Protocol,
+  RpcError,
+} = await import(
+  new URL(process.argv[2] ?? "../../src/mod.ts", import.meta.url).href
+) as typeof import("../../src/mod.ts");
 
 type Transport = "HTTP" | "TCP" | "TCP with Netty framing";
 
@@ -70,7 +75,15 @@ const report = (from: string) => (error: unknown) => {
   const { message } = (error ?? {}) as Error;
   events.push(`${from}: ${message ?? error}`);
 };
-process.on("uncaughtException", report("uncaught"));
+process.on("uncaughtException", (error) => {
+  // Deno's own adapter for sockets fails like this when one is closed.
+  const isFromDeno = "Deno" in globalThis &&
+    error.message === "Cannot read properties of undefined (reading 'error')" &&
+    error.stack?.includes("node/internal/webstreams/adapters.js");
+  if (!isFromDeno) {
+    report("uncaught")(error);
+  }
+});
 process.on("unhandledRejection", report("unhandled"));
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -183,6 +196,19 @@ const ours: Implementation = {
             ? new CallError({ [error.type]: error.data })
             : error;
         }),
+      discover: async () => {
+        const found = await discoverProtocol(
+          transport === "HTTP"
+            ? createFetchTransport(`http://${HOST}:${port}/`)
+            : () =>
+              // Destroyed afterwards, which the socket reports as an error.
+              Promise.resolve(
+                toDuplex(net.connect(port, HOST).on("error", () => {})),
+              ),
+          { framing: framingOf(transport) },
+        );
+        return found.toString();
+      },
       close: () => emitter.destroy(),
     });
   },
@@ -404,6 +430,9 @@ for (const transport of TRANSPORTS) {
       const lines: string[] = [];
       for (const [name, run] of Object.entries(SCENARIOS)) {
         if (name === "ping" && !client.ping) {
+          continue;
+        }
+        if (name === "discovery" && !(client.discover && exposeProtocol)) {
           continue;
         }
         // Those of a scenario that failed.

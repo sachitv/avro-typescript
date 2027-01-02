@@ -21,14 +21,17 @@ import type {
   ProtocolLike,
   ResolverEntry,
 } from "../definitions/protocol_definitions.ts";
-import { abandon, untilAborted } from "./abort.ts";
 import { MessageEndpoint } from "./base.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { BinaryDuplexLike } from "../protocol/transports/transport_helpers.ts";
 import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
 import { PendingCalls } from "./pending_calls.ts";
 import { readPeerProtocol } from "../protocol/peer_protocols.ts";
-import { exchangeMessage, readResponsePayload } from "./helpers.ts";
+import {
+  exchangeMessage,
+  exchangeOverNewTransport,
+  readResponsePayload,
+} from "./helpers.ts";
 
 /**
  * Abstract base class for message emitters in Avro RPC.
@@ -324,20 +327,14 @@ export class StatelessEmitter extends MessageEmitter {
     request: Uint8Array,
     signal: AbortSignal,
   ): Promise<Uint8Array> {
-    const opening =
-      (async () => toBinaryDuplex(await this.#transportFactory()))();
-    const exchange = async () => {
-      const duplex = await opening;
-      signal.throwIfAborted();
-      const framed = frameMessage(request, { frameSize: this.frameSize });
-      return await exchangeMessage(duplex, framed);
-    };
-    try {
-      return await untilAborted(exchange(), signal);
-    } catch (error) {
-      // The transport can still be opening, so nothing waits for this.
-      opening.then((duplex) => abandon(duplex, error), () => {});
-      throw error;
-    }
+    return await exchangeOverNewTransport(
+      async () => toBinaryDuplex(await this.#transportFactory()),
+      (duplex) =>
+        exchangeMessage(
+          duplex,
+          frameMessage(request, { frameSize: this.frameSize }),
+        ),
+      signal,
+    );
   }
 }
