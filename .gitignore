@@ -42,3 +42,4 @@ packages/docs/.astro/
 packages/docs/.wrangler/
 packages/docs/dist/
 packages/docs/public/lib/
+packages/docs/src/.build-info.json

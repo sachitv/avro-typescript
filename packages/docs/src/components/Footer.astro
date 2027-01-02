@@ -1,0 +1,18 @@
+---
+import Default from "@astrojs/starlight/components/Footer.astro";
+import buildInfo from "../.build-info.json";
+---
+
+<Default />
+<p class="build-info" data-build-commit={buildInfo.commit ?? "unavailable"}>
+  {buildInfo.label}
+</p>
+
+<style>
+  .build-info {
+    margin-top: 1rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    overflow-wrap: anywhere;
+  }
+</style>

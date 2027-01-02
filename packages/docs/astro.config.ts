@@ -23,7 +23,7 @@ const EXTRA: Record<string, { label: string; link: string }[]> = {
  * Where the site will be. GitHub Pages has it in a folder, such as
  * `DOCS_SITE=https://sachitv.github.io DOCS_BASE=/avro-typescript`.
  */
-// CI passes an empty text while the variable is not set, which Astro refuses.
+// CI passes an empty text for a pull request, which Astro refuses.
 const site = process.env.DOCS_SITE || undefined;
 const base = (process.env.DOCS_BASE ?? "").replace(/\/$/, "");
 
@@ -70,7 +70,10 @@ export default defineConfig({
         "@fontsource/ibm-plex-mono/600.css",
         "./src/styles/theme.css",
       ],
-      components: { PageTitle: "./src/components/PageTitle.astro" },
+      components: {
+        PageTitle: "./src/components/PageTitle.astro",
+        Footer: "./src/components/Footer.astro",
+      },
       expressiveCode: {
         themes: ["github-dark", "github-light"],
         // github-light is below the contrast that WCAG AA asks for in places.

@@ -1,5 +1,10 @@
 import type { APIRoute } from "astro";
-import { getMarkdownUrl, getRoot, listSections } from "../markdown.ts";
+import {
+  getMarkdownUrl,
+  getRoot,
+  listSections,
+  markdownBuildInfo,
+} from "../markdown.ts";
 
 /** An index for agents, see https://llmstxt.org. */
 export const GET: APIRoute = async ({ site }) => {
@@ -13,6 +18,8 @@ export const GET: APIRoute = async ({ site }) => {
   return new Response(`# Avro TypeScript
 
 > Reads and writes Apache Avro data, and calls services over Avro RPC, in Deno, Node.js, Bun and browsers. It has no dependencies. The package is \`@sachitv/avro-typescript\` on JSR.
+
+${markdownBuildInfo}
 
 Every program in these guides runs in CI. Browser examples also run through the playground's TypeScript compiler. A \`long\` defaults to a bigint; \`longEncoding: "number"\` requires safe integers. Unions are wrapped by default; \`wrapUnions: "auto"\` unwraps only unambiguous unions. Start with [For agents](${
     getMarkdownUrl("reference/for-agents", root)

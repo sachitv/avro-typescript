@@ -15,5 +15,11 @@
   "compilerOptions": {
     "lib": ["deno.window", "dom", "dom.iterable", "dom.asynciterable"]
   },
-  "exclude": ["dist", ".astro", "public/lib", "node_modules"]
+  "exclude": [
+    "dist",
+    ".astro",
+    "public/lib",
+    "node_modules",
+    "src/.build-info.json"
+  ]
 }

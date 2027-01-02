@@ -3,10 +3,16 @@
  * and diagrams are put in as code.
  */
 import { type CollectionEntry, getCollection } from "astro:content";
+import buildInfo from "./.build-info.json";
 import { getDiagram, getExample } from "./examples.ts";
 import { SECTIONS } from "./sections.ts";
 
 export type Page = CollectionEntry<"docs">;
+
+/** The same source stamp as the HTML footer, as a Markdown blockquote. */
+export const markdownBuildInfo = `> ${
+  buildInfo.label.replace(/[\\`*_[\]<>]/g, "\\$&")
+}`;
 
 /** All pages in the sidebar, by section. */
 export async function listSections(): Promise<

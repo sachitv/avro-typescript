@@ -41,6 +41,43 @@ async function listFiles(folder: string, path = ""): Promise<string[]> {
 const files = new Set(await listFiles(DIST));
 const pages = [...files].filter((file) => file.endsWith(".html"));
 
+Deno.test("the site and agent guides identify the browser library build", async () => {
+  const { commit } = JSON.parse(
+    await Deno.readTextFile(
+      new URL("../src/.build-info.json", import.meta.url),
+    ),
+  );
+  if (commit !== null) assertMatch(commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+  const githubCommit = Deno.env.get("GITHUB_SHA");
+  if (Deno.env.get("GITHUB_ACTIONS") === "true" && githubCommit) {
+    assertEquals(commit, githubCommit);
+  }
+  for (
+    const file of [
+      "index.html",
+      "playground/index.html",
+      "start/quickstart/index.html",
+    ]
+  ) {
+    const html = await Deno.readTextFile(DIST + file);
+    assert(
+      html.includes(`data-build-commit="${commit ?? "unavailable"}"`),
+      file,
+    );
+  }
+  for (const file of ["llms.txt", "llms-full.txt", "start/quickstart.md"]) {
+    const text = await Deno.readTextFile(DIST + file);
+    assertMatch(
+      text,
+      new RegExp(
+        `^> Built (?:locally|in CI).* · commit ${commit ?? "unavailable"}`,
+        "m",
+      ),
+      file,
+    );
+  }
+});
+
 Deno.test("each link leads to a page, and to a heading in it", async () => {
   const ids = new Map<string, Set<string>>();
   const texts = new Map<string, string>();
