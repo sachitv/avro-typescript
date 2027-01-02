@@ -120,6 +120,9 @@ and commit recorded when the browser library was built. Local builds flag
 uncommitted changes. To include a name in a local build, set `DOCS_BUILD_AUTHOR`
 to the name you want displayed in the resulting pages.
 
+After a change of the version in `deno.jsonc`, run `deno install --frozen=false`
+in `packages/docs`, as its lock file has the version too. A test checks it.
+
 To add an example, write `packages/docs/examples/name.ts`, run
 `deno task docs:test:update`, and put `<Example name="name" />` in a page.
 Programs in `examples/server` only run in Deno, and not in a browser. A page
