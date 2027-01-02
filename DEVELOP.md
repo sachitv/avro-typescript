@@ -49,8 +49,9 @@
   and something there that starts to work fails the run too.
 - `deno task interop:js:npm`: the same with the npm package in Node, after
   `deno task npm:build`. CI runs both.
-- `deno task interop:guide`: runs the programs in `MIGRATING_FROM_AVSC.md` in
-  Node, each client with each server. It also needs `deno task npm:build`.
+- `deno task interop:guide`: runs the programs in the page about moving from
+  avsc, in `packages/docs`, in Node, each client with each server. It also needs
+  `deno task npm:build`.
 - `deno task interop:java`: the same calls between this library and Apache's
   library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
 - `deno task interop:serialization`: writes and reads random data with both, and
@@ -94,6 +95,51 @@
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.
+
+## Documentation
+
+`packages/docs` is the site with the documentation. It is a package of its own,
+as `packages/interop` is, and not part of what is published.
+
+- `deno task docs:dev`: serves the site while you write. It builds the library
+  of your branch when it starts.
+- `deno task docs:test`: runs every program in `packages/docs/examples` in Deno,
+  and compares what it logs with the `.out` file next to it. After a change,
+  write these files with `deno task docs:test:update`, and review the diff.
+- `deno task docs:build`: writes the site to `packages/docs/dist`. For a site in
+  a folder, such as on GitHub Pages, set `DOCS_SITE=https://sachitv.github.io`
+  and `DOCS_BASE=/avro-typescript`.
+- `deno task docs:test:site`: runs the same programs in Chromium and Firefox,
+  and checks the links, the diagrams, the editor and the layout on a phone. It
+  needs `deno task docs:build`, and the first time
+  `deno task docs:install:browsers`.
+- `deno task docs:lint`: checks the format and the types.
+
+To add an example, write `packages/docs/examples/name.ts`, run
+`deno task docs:test:update`, and put `<Example name="name" />` in a page.
+Programs in `examples/server` only run in Deno, and not in a browser. A page
+cannot have TypeScript that is not from an example, so that all of it is tested.
+Diagrams are in `packages/docs/diagrams`, as Mermaid. A new page also goes in
+`packages/docs/src/sections.ts`.
+
+The first two programs in the README are those of the examples `quickstart` and
+`quickstart_file`, which a test checks.
+
+### Hosting
+
+CI builds and tests the site for every change, in `.github/workflows/docs.yml`.
+It also deploys it to Cloudflare once there is an account: `main` to the site,
+and each pull request to an address of its own, which is in the deployment that
+GitHub shows there. Pull requests from forks are not deployed. To set it up:
+
+1. At Cloudflare, create an API token with the template "Edit Cloudflare
+   Workers".
+2. In the settings of the repository on GitHub, under "Secrets and variables"
+   and "Actions", add it as the secret `CLOUDFLARE_API_TOKEN`.
+3. Add the ID of the account as the variable `CLOUDFLARE_ACCOUNT_ID`.
+4. Run the workflow for `main` once, as previews need the site to be there.
+5. Add the address of the site as the variable `DOCS_SITE`, for the links in
+   `llms.txt` and the sitemap.
 
 ## Git hooks
 

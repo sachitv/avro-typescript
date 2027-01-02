@@ -1,0 +1,33 @@
+---
+/* The title, and for pages of text a link to the same as Markdown. */
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+
+const { id } = Astro.locals.starlightRoute;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<Default />
+{
+  id.includes("/") && (
+    <p class="as-markdown">
+      <a href={`${base}${id}.md`} rel="alternate" type="text/markdown">
+        This page as Markdown
+      </a>
+    </p>
+  )
+}
+
+<style>
+  .as-markdown {
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-sm);
+  }
+
+  a {
+    color: var(--sl-color-gray-3);
+  }
+
+  a:hover {
+    color: var(--sl-color-white);
+  }
+</style>

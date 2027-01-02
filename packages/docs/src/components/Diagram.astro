@@ -1,0 +1,43 @@
+---
+/* A diagram from `diagrams/`. Without JavaScript, it is the text. */
+import { getDiagram } from "../examples.ts";
+
+interface Props {
+  name: string;
+  /** What the diagram shows, for those who cannot see it. */
+  label: string;
+}
+
+const { name, label } = Astro.props;
+---
+
+<avro-diagram data-label={label} class="not-content">
+  <pre>{getDiagram(name)}</pre>
+</avro-diagram>
+
+<script>
+  import "../playground/diagram.ts";
+</script>
+
+<style>
+  avro-diagram {
+    display: block;
+    margin-top: var(--sl-content-gap-y);
+    padding: 1rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 4px;
+    overflow-x: auto;
+  }
+
+  avro-diagram pre {
+    margin: 0;
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code-sm);
+  }
+
+  avro-diagram :global(svg) {
+    display: block;
+    margin-inline: auto;
+    height: auto;
+  }
+</style>

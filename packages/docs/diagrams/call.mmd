@@ -1,0 +1,20 @@
+flowchart TB
+    subgraph Call Request
+        direction TB
+        QH["Optional HandshakeRequest"]
+        QM["Metadata map<string, bytes>"]
+        QN["Message name (string)"]
+        QP["Request payload"]
+    end
+    subgraph Call Response
+        direction TB
+        RH["Optional HandshakeResponse"]
+        RM["Metadata map<string, bytes>"]
+        RF["Error flag"]
+        RR["Response payload"]
+        RE["Error union payload"]
+    end
+    QH --> QM --> QN --> QP
+    RH --> RM --> RF
+    RF -->|false| RR
+    RF -->|true| RE

@@ -1,0 +1,47 @@
+---
+title: Different versions
+description: Update client and server at different times, and find out what a server offers.
+---
+
+import Diagram from "../../../components/Diagram.astro";
+import Example from "../../../components/Example.astro";
+
+Client and server do not have to be updated at the same time. They find out in the
+handshake that their protocols differ, send each other the text, and read requests
+and responses [like values of another schema](/schemas/evolution/). This happens on
+its own.
+
+<Example name="rpc_versions" />
+
+<Diagram
+  name="handshake"
+  label="If the server does not know the client's protocol it answers NONE, and the client sends the request again with its protocol. Otherwise the response follows."
+/>
+
+- The first request to a server that does not know the client's protocol is sent
+  twice, the second time with the protocol. The server only handles that one.
+  Transport factories are called for each of them.
+- Only messages that are used have to be compatible. Calling one that the server
+  does not have fails, and the others keep working.
+- A `Protocol` remembers the protocols of its servers. Of its clients it remembers
+  the last 100, or fewer if their texts are longer than 4 MiB together. The others
+  have to send theirs again.
+- A call with a one-way message also waits for the server's response, because only
+  that tells whether the server has accepted it. This is not so on a
+  [connection that stays open](/rpc/connections/).
+
+## Read the protocol of a server
+
+`discoverProtocol` does not need one of your own.
+
+<Example name="rpc_discovery" />
+
+It also works over a connection, such as TCP, which it closes afterwards. For avsc
+or Java with Netty, add `framing: "netty"`. There is no time limit by default, so
+set `requestTimeout` for a server that may not answer.
+
+Listeners send their protocol to clients that they do not know. With
+`exposeProtocol: false` they only do so after the client has sent its own. That
+stops `discoverProtocol`, and clients that need it in the first response: those of
+Apache's implementations for Java and Python. It does not keep the protocol
+secret, as anyone can send a protocol.

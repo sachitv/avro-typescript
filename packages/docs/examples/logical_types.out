@@ -1,0 +1,7 @@
+{
+  id: "018f4e2a-7c1b-7def-8a3b-0123456789ab",
+  placed: 2027-01-02T03:04:05.678Z,
+  due: 20820,
+  total: 12345n,
+  warranty: { months: 24, days: 0, millis: 0 },
+}

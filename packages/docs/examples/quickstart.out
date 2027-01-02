@@ -1,0 +1,2 @@
+22 bytes, and 47 as JSON
+{ id: 1, name: "Ada", email: "ada@example.com" }

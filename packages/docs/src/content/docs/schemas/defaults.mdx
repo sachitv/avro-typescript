@@ -1,0 +1,29 @@
+---
+title: Defaults
+description: What is written and read for a field that has a default and no value.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Fields that are missing
+
+A record can be written without a field that has a default. The default is then
+written in its place, so the data is complete.
+
+<Example name="missing_fields" />
+
+A value that the object inherits, such as a getter of its class, counts as
+present. The exception is what every object inherits, like `toString`: a field of
+that name has to be a property of the object itself.
+
+## Defaults that leave out fields
+
+The default of a field can itself be a record. Fields of that record that have a
+default of their own can be left out of it.
+
+<Example name="nested_default" />
+
+The specification does not say if this is allowed. Avro's Java library accepts it
+and its C++ library refuses the schema. This library does what Java does. It
+writes the whole default, `{"x":1,"y":0}`, in the schemas of its files, which C++
+accepts as well.

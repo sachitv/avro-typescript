@@ -1,0 +1,49 @@
+---
+title: Logical types
+description: Dates, times, decimals, UUIDs and durations, and what each is in JavaScript.
+---
+
+import Example from "../../../components/Example.astro";
+
+A logical type gives another meaning to an ordinary type, such as a date to an
+`int`.
+
+<Example name="logical_types" />
+
+| Logical type                                         | On                | Value                                                       |
+| ---------------------------------------------------- | ----------------- | ----------------------------------------------------------- |
+| `date`                                               | `int`             | `number`, days since 1970                                   |
+| `time-millis`                                        | `int`             | `number`, milliseconds since midnight                       |
+| `time-micros`                                        | `long`            | `bigint`, microseconds since midnight                       |
+| `timestamp-millis`                                   | `long`            | `Date`                                                      |
+| `timestamp-micros`, `timestamp-nanos`                | `long`            | `bigint`, since 1970                                        |
+| `local-timestamp-millis`                             | `long`            | `number`, milliseconds since 1970 in the local time         |
+| `local-timestamp-micros`, `local-timestamp-nanos`    | `long`            | `bigint`, since 1970 in the local time                      |
+| `decimal`                                            | `bytes`, `fixed`  | `bigint`, the digits without the point                      |
+| `uuid`                                               | `string`, `fixed` | `string`                                                    |
+| `duration`                                           | `fixed` of 12     | `{ months, days, millis }`                                  |
+
+A logical type that the library does not know, or that does not fit its type, is
+left out: the values are those of the ordinary type, as the specification says.
+
+## `timestamp-millis` is a `Date`
+
+A `Date` ends in the year 275760, and begins as long before 1970. Reading a
+`timestamp-millis` beyond that throws a `RangeError`. To read such data, use a
+plain `long` for that field in your `readerSchema`.
+
+## UUIDs of every version
+
+The specification names RFC 4122, which only has the versions 1 to 5.
+[RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) replaces it, with newer ones
+such as version 7. This library accepts any version and variant.
+
+A `uuid` on a `string` keeps upper and lower case as you write it. On a `fixed`,
+it is always read in lower case, as its 16 bytes do not have the case.
+
+## On a `fixed` in a union
+
+The key of a decimal, UUID or duration on a `fixed` is the full name of the
+`fixed`, such as `{ "shop.Price": 5n }`. See
+[differences from the specification](/reference/specification/#keys-of-a-logical-type-on-a-fixed)
+for two special cases.

@@ -12,6 +12,9 @@
 - Documentation and onboarding (README, DEVELOP) describe the Deno-first
   workflow, devcontainer choices, and hook setup; keep those references in sync
   when workflows change (`DEVELOP.md:1-42`).
+- `packages/docs/` is the site with the documentation for users. Update its
+  pages when behavior changes. Code in them comes from
+  `packages/docs/examples/`, which `deno task docs:test` runs.
 - The `coverage/` directory is populated by coverage tasks; treat it as derived
   output that can be regenerated from the task suite defined in
   `deno.jsonc:15-24`.
@@ -46,6 +49,9 @@
 - Module files use lowercase snake_case filenames (e.g., `avro_reader.ts`,
   `logical_type.ts`) and export PascalCase types or camelCase helpers, mirroring
   the existing schema/serialization directories (`src/mod.ts:1-40`).
+- Comment what is not obvious where it is in the code, and not only in the PR:
+  why a flag, limit or workaround is there, its real cause, and what was
+  measured.
 - Keep documentation and examples aligned with the runtime structure so
   consumers can trace primitives, complexes, and logical types from namespaced
   exports to file paths.

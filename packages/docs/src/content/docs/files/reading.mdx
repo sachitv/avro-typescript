@@ -1,0 +1,93 @@
+---
+title: Reading files
+description: Read Avro files from a buffer, a Blob, a stream or a URL, with another schema, and handle damaged ones.
+---
+
+import Diagram from "../../../components/Diagram.astro";
+import Example from "../../../components/Example.astro";
+
+An Avro file, or object container file, has its schema in the header. The records
+follow in blocks, and a block is read as a whole.
+
+<Diagram
+  name="file"
+  label="A header with magic bytes, metadata and a sync marker, followed by blocks with a count, records and the same sync marker."
+/>
+
+<Example name="quickstart_file" />
+
+## Where the file is
+
+| Method                               | Input                                        | In memory                |
+| ------------------------------------ | -------------------------------------------- | ------------------------ |
+| `AvroReader.fromBuffer(bytes)`       | `ArrayBuffer` or `Uint8Array`                | All of it |
+| `AvroReader.fromBlob(blob)`          | `Blob` or `File`, such as from a file input | One chunk |
+| `AvroReader.fromStream(stream)`      | `ReadableStream<Uint8Array>`                 | One block      |
+| `AvroReader.fromUrl(url)`            | A URL, which it fetches                      | One block      |
+| `SyncAvroReader.fromBuffer(bytes)`   | As above, without `await`                    | All of it |
+| `SyncAvroReader.fromStream(source)`  | [A source of your own](/files/custom-storage/) | One block    |
+
+All of them have the same methods for the header and the records.
+
+- Bytes that you pass to `fromBuffer` are not copied, so they must not change while
+  reading.
+- A stream can be larger than memory. Only the current block is kept, and the
+  rest of the chunk that it ends in.
+- Closing the reader cancels the download of `fromUrl`. With `fromStream`, it
+  only releases its lock on the stream.
+
+This reads and writes a file on disk in Deno:
+
+<Example name="server/files" />
+
+## Read with another schema
+
+With `readerSchema`, records come out as in your schema and not as in that of the
+file. [Changing a schema](/schemas/evolution/) has the rules.
+
+<Example name="read_evolved_file" />
+
+## Options
+
+| Option                          | What it does                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `readerSchema`                  | Your own schema for the records                                                                       |
+| `ignoreNamespaces`              | Matches [types with another namespace](/schemas/evolution/#types-with-a-new-name-or-namespace)        |
+| `preferSameType`                | Uses [the writer's own type in a union](/schemas/evolution/#unions-with-types-that-can-be-promoted)   |
+| `wrapUnions`                    | Whether [values of unions are wrapped](/schemas/unions/)                                              |
+| `longEncoding`                  | Whether a [`long` is a bigint or a number](/schemas/numbers/#long-values-as-numbers)                  |
+| `decoders`                      | [Codecs of your own](/files/writing/#codecs-of-your-own)                                              |
+| `chunkSize`                     | How many bytes to take at a time, for `fromBuffer` (all by default) and `fromBlob` (1 MiB)            |
+| `maxHeaderBytes`, `maxBlockBytes`, `maxItemsPerRecord` | [Limits](/files/limits/)                                                       |
+| `fetchInit`                     | The `RequestInit` for `fromUrl`                                                                       |
+| `closeHook`                     | Called once the reader is closed                                                                      |
+
+A closed reader returns no more records, so finish reading first.
+
+## Errors
+
+A file that is damaged, or is not an Avro file, throws a subclass of
+`AvroContainerError`.
+
+<Example name="read_errors" />
+
+| Error                   | Meaning                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `InvalidMagicError`     | It is not an Avro file                                                                                         |
+| `InvalidHeaderError`    | The header is damaged, or its schema is not valid. The original error is the `cause`                           |
+| `InvalidBlockError`     | A block has a negative count or length, or data left over after its last record                                |
+| `SyncMismatchError`     | The marker after a block is not that of the file                                                               |
+| `UnsupportedCodecError` | There is no decoder for the codec                                                                              |
+| `TruncatedFileError`    | The file ends partway through its header or a block                                                            |
+
+- **A mistake inside a nested record** of the schema is only found when that
+  record is first used, and throws a plain `Error`.
+- **Problems inside the data of a record** keep their own errors, for example an
+  error named `ReadBufferError`, a `RangeError`, or what the decoder throws. An
+  enum index that is out of range throws a plain `Error`.
+- **After an error,** the iterator of an `AvroReader` does not go on: its `next()`
+  throws the same error each time.
+- **To skip a block with a wrong marker,** iterate an `AvroFileParser` or a
+  `SyncAvroFileParser` again after a `SyncMismatchError`. It continues with the
+  next block. That relies on the block's length being intact; the parser does not
+  search for the next marker.

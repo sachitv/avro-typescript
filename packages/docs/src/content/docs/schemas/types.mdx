@@ -1,0 +1,71 @@
+---
+title: Types
+description: What createType accepts, what each schema is in JavaScript, and how to encode into your own bytes.
+---
+
+import Example from "../../../components/Example.astro";
+
+`createType` turns a schema into a `Type`. It can check, write, read and compare
+values.
+
+<Example name="create_type" />
+
+## What each schema is in JavaScript
+
+| Schema            | Value                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `null`            | `null`                                                                                         |
+| `boolean`         | `boolean`                                                                                      |
+| `int`             | `number`                                                                                       |
+| `long`            | `bigint`, or `number` with [`longEncoding: "number"`](/schemas/numbers/#long-values-as-numbers) |
+| `float`, `double` | `number`                                                                                       |
+| `bytes`, `fixed`  | `Uint8Array`                                                                                   |
+| `string`          | `string`                                                                                       |
+| `record`          | an object                                                                                      |
+| `enum`            | `string`                                                                                       |
+| `array`           | an array                                                                                       |
+| `map`             | `Map`                                                                                          |
+| union             | `null`, or [an object with the name of the type](/schemas/unions/)                             |
+
+[Logical types](/schemas/logical-types/), such as dates and decimals, have values
+of their own.
+
+## What `createType` accepts
+
+- The name of a primitive type, such as `"int"`.
+- A schema as an object: records, enums, maps, arrays, fixed and logical types.
+- An array of schemas, which is a union.
+- A `Type`, which it returns unchanged.
+
+Types can refer to themselves and to each other by name. These are its options:
+
+| Option         | What it does                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `namespace`    | The namespace for names that have none                                                    |
+| `wrapUnions`   | Whether [values of unions are wrapped](/schemas/unions/)                                  |
+| `longEncoding` | Whether a [`long` is a bigint or a number](/schemas/numbers/#long-values-as-numbers)      |
+| `registry`     | A `Map<string, Type>` of named types, to use the same ones in several calls               |
+
+## Use your own bytes
+
+`toSyncBuffer()` and `fromSyncBuffer()` use an `ArrayBuffer` that holds one value
+and nothing else. To work with part of a larger one, such as a message with a
+header in front of it, use `encodeInto()` and `fromBytes()`.
+
+<Example name="encode_into" />
+
+- Both take a `Uint8Array`, which a Node.js `Buffer` also is, and throw a
+  `TypeError` for anything else.
+- `encodeInto()` returns how many bytes it wrote. It throws a `RangeError` when
+  the value does not fit, and then leaves the array as it was.
+- `fromBytes()` does not copy the bytes. Any `bytes` and `fixed` values that it
+  returns are views of the array, so copy them with `slice()` if you are going to
+  reuse it.
+
+## Read several values
+
+Values that were written one after another have no gaps. Read them with one
+`SyncReadableTap`. When the data is already in memory this is much faster than a
+`ReadableTap`, as it does not wait for each value.
+
+<Example name="read_values" />

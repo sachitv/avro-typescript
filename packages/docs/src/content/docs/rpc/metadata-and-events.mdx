@@ -1,0 +1,29 @@
+---
+title: Metadata and events
+description: Send data next to a call, such as a trace, and watch what emitters and listeners do.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Metadata
+
+Requests and responses can carry metadata, a map from strings to bytes.
+
+<Example name="rpc_metadata" />
+
+The key `id` is taken: it has the number of the request, in both directions. With
+`framing: "netty"` that number is in the frame, and there is no `id`.
+
+## Events
+
+Emitters and listeners are an `EventTarget`.
+
+<Example name="rpc_events" />
+
+| Event       | When                               | What it has                                                                 |
+| ----------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| `handshake` | A handshake is complete            | `{ request, response }` in `event.detail`                                   |
+| `error`     | Something failed                   | The error, in `event.error` and in `event.detail`                           |
+| `eot`       | The emitter or listener is closed  | `{ pending }` in `event.detail`, the number of calls that were interrupted  |
+
+Do not use `instanceof ErrorEvent`, as Node has no `ErrorEvent` before version 25.

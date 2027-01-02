@@ -1,0 +1,71 @@
+---
+title: Changing a schema
+description: Read data that was written with another version of a schema, and the rules for unions and renamed types.
+---
+
+import Example from "../../../components/Example.astro";
+
+When the writer had a different schema, such as an older version of yours, make a
+resolver from both and read with its `fromBytes()`.
+
+<Example name="resolver" />
+
+It treats the array as the `fromBytes()` of a type does. For files, give
+`readerSchema` to the [reader](/files/reading/#read-with-another-schema) instead,
+and for RPC [it happens on its own](/rpc/versions/).
+
+These changes can be read:
+
+- A field was added that has a default, or one was removed.
+- A number type became wider: `int` to `long`, `float` or `double`, `long` to
+  `float` or `double`, and `float` to `double`.
+- `string` became `bytes`, or `bytes` became `string`.
+- A type became a union that has it, or the other way around for values that fit.
+- A name changed, and the old one is in `aliases`.
+
+## Unions with types that can be promoted
+
+In a union of the reader, the first type that matches is used, and by the
+[specification](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
+a type matches those it can be promoted to. So an `int` is read into
+`["float", "int"]` as a `float`, although `int` is there as well. That also holds
+if both schemas are the same: with `["double", "long"]`, a large `long` loses its
+last digits, and with `["string", "bytes"]`, bytes that are not UTF-8 cannot be
+read.
+
+Put the narrower type first to avoid that. If you cannot change the schema, turn
+on `preferSameType`, which uses the writer's own type if it is in the union. This
+is not what the specification says, but Avro's libraries for Java, C++ and C# do
+it too.
+
+<Example name="promoted_unions" />
+
+This is only about reading with another schema. Without one, each value stays in
+the branch that it was written with. For files, `preferSameType` is an option of
+the reader. It does not apply to RPC.
+
+## Types with a new name or namespace
+
+This library compares the full names of records, enums and fixed types, namespace
+included. The specification only compares the part after the last dot. Two types
+that only share a short name are often not the same type, and in a union such as
+`["b.User", "a.User"]` a value could silently end up in the wrong one.
+
+There are two ways to read data after a namespace has changed:
+
+<Example name="renamed_types" />
+
+`ignoreNamespaces` applies at any depth. It is also an option of the file readers,
+but not of RPC, which always compares full names. With it on, this still differs
+from the specification:
+
+- Aliases are compared by their unqualified name as well, so `b.User` with the
+  alias `c.Person` also reads an `a.Person`. The specification does not say so.
+- In a union, a type with the writer's full name, or with that as an alias, is
+  used if there is one. The specification takes the first type that matches.
+- Otherwise, if several types of the union have the unqualified name, the
+  writer's type is refused rather than guessed, such as an `a.User` for
+  `["b.User", "c.User"]`. That is also so if only one of them would fit, such as
+  a `fixed` of the same size. When the writer's type is itself in a union, only
+  reading a value of that type is an error, unless no other type of the writer's
+  union can be read either.

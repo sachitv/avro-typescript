@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest(clientHash, clientProtocol?, serverHash, meta?)
+    alt match == NONE
+        Server-->>Client: HandshakeResponse(match=NONE, serverProtocol?, serverHash?, meta?)
+        Client->>Server: HandshakeRequest(clientProtocol included)
+    else match == CLIENT or BOTH
+        Server-->>Client: HandshakeResponse(match, serverProtocol?, serverHash?, meta?)
+        Note over Client,Server: Response payload follows immediately
+    end

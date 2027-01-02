@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest + request without a message name
+    Server-->>Client: HandshakeResponse (match=BOTH/CLIENT) + empty response
+    Client->>Server: Request 1
+    Client->>Server: Request 2
+    Server-->>Client: Response 2
+    Client->>Server: One-way request 3
+    Server-->>Client: Response 1

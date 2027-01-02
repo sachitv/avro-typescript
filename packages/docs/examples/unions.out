@@ -1,0 +1,4 @@
+{ string: "abc" }
+abc
+{ double: 1 }
+Values of the union of int, double have to name their type, as some of these have values that look the same in JavaScript. Use wrapUnions "auto" or "always".

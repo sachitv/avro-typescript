@@ -1,0 +1,24 @@
+---
+title: For agents
+description: These pages as plain Markdown, for coding agents and other tools.
+---
+
+Every page here is also there as Markdown, with the same programs, their output, and
+the diagrams as text.
+
+| Address                            | What it is                                                 |
+| ---------------------------------- | ---------------------------------------------------------- |
+| [`/llms.txt`](/llms.txt)           | A list of all pages, with a line about each                |
+| [`/llms-full.txt`](/llms-full.txt) | All pages in one file                                      |
+| The address of a page with `.md`   | That page. `/schemas/types/` is at `/schemas/types.md`     |
+
+The [API on JSR](https://jsr.io/@sachitv/avro-typescript/doc) has every class,
+function and type.
+
+## What agents often get wrong
+
+- A `long` is a bigint, and a value of a union is wrapped, unless you turn that off.
+  See [Unions](/schemas/unions/) and [Numbers](/schemas/numbers/).
+- A `map` is a `Map`, and not an object.
+- Make a type and a resolver once, and keep them.
+- Browsers have no synchronous `deflate`. Use `AvroReader` and `AvroWriter` there.

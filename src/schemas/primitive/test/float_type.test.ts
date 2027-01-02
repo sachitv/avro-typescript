@@ -437,7 +437,7 @@ describe("FloatType.createResolver rounding", () => {
   });
 });
 
-// The README describes this, under "`float` values are rounded to 32 bits".
+// The docs describe this, under "`float` values are rounded".
 describe("FloatType rounding", () => {
   const type = new FloatType();
 

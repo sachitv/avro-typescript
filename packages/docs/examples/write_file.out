@@ -1,0 +1,3 @@
+application example-service
+avro.schema "string"
+avro.codec deflate

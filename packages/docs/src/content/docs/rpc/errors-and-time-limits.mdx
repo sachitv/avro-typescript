@@ -1,0 +1,61 @@
+---
+title: Errors and time limits
+description: What a client learns about errors, how to stop a call, and the limits of a server.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Errors of a handler
+
+A handler throws an `RpcError` to fail with an error that the message declares. It
+takes the full name of the error's type, and its value. Every message can also
+fail with a string: `throw new RpcError("string", "sold out")`.
+
+On the client, `emit` throws an `RpcError` with the same `type` and `data`. A
+problem with the connection or the data is another kind of error.
+
+Of anything else that a handler throws, the client only learns that there was an
+`internal error`, as the message can contain something that the client must not
+see.
+
+<Example name="rpc_errors" />
+
+- The original error is in `onError` of `createFetchHandler`, or in the `error`
+  event of a listener.
+- `environment: "development"` sends the details to the client while you work on a
+  server. `createListener` has the same option. The library never reads the
+  environment variables itself.
+- For a request or a response that does not fit its schema, a message that the
+  server does not have, or a call that takes too long, the client gets a fixed
+  text that says so, without the details.
+- A value in a wrapper does the same as an `RpcError`:
+  `{ "org.example.NotFound": { sku } }`, or `{ string: "sold out" }`.
+
+## Time limits
+
+<Example name="rpc_time_limits" />
+
+| Where                          | Default    | When it is over                                                           |
+| ------------------------------ | ---------- | ------------------------------------------------------------------------- |
+| `requestTimeout` of a listener | 30 seconds | The client gets an error, and the `signal` of the handler is aborted      |
+| `requestTimeout` of an emitter | None       | The call fails with a `TimeoutError`                                      |
+| `signal` of a call             | None       | The call fails with the reason of the signal                              |
+
+`Infinity` means no limit. The listener cannot stop a handler, but the handler can
+do so itself with the `signal` in its context, for example by passing it on to
+`fetch`.
+
+The last two also close the connection of the call, unless that is
+[used for other calls](/rpc/connections/). The server can still have handled the
+request.
+
+## Limits of a server
+
+They are for each request, and not for the connection:
+
+- `requestTimeout`: receiving a request, handling it and sending the response can
+  each take that long.
+- `maxRequestSize`: 10 MiB by default.
+- A request can have at most a million values in array items that take no bytes,
+  such as nulls. A few bytes can claim any number of those, so `maxRequestSize`
+  does not stop them. In a response the limit is 10 million.

@@ -5,7 +5,7 @@ import { createType, type SchemaLike } from "../create_type.ts";
 
 /*
  * A deliberate difference from the Avro specification, which is also described
- * in the README. Under "Schema Resolution" the specification says that schemas
+ * in the docs. Under "Schema Resolution" the specification says that schemas
  * match if:
  *
  * - both schemas are enums whose (unqualified) names match

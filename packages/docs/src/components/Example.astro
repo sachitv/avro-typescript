@@ -1,0 +1,50 @@
+---
+/*
+ * A program from `examples/` with its output. It can be run and changed here if
+ * it works in a browser.
+ */
+import { Code } from "@astrojs/starlight/components";
+import { transform } from "esbuild";
+import { getExample } from "../examples.ts";
+
+interface Props {
+  name: string;
+}
+
+const { code, output, runsInBrowser, name } = getExample(Astro.props.name);
+// So that it runs at once, without the editor.
+const script = runsInBrowser
+  ? (await transform(code, { loader: "ts", target: "es2022" })).code
+  : "";
+---
+
+<avro-example
+  class="not-content"
+  data-name={name}
+  data-code={runsInBrowser ? code : undefined}
+  data-script={runsInBrowser ? script : undefined}
+  data-base={import.meta.env.BASE_URL}
+>
+  <div class="code" data-pagefind-ignore>
+    <Code code={code} lang="ts" title={`${name.replace("server/", "")}.ts`} />
+  </div>
+  <div class="bar">
+    <span class="status" role="status">Output</span>
+    {
+      runsInBrowser ? (
+        <span class="actions">
+          <button type="button" class="reset" hidden>Reset</button>
+          <button type="button" class="edit">Edit</button>
+          <button type="button" class="run">Run</button>
+        </span>
+      ) : (
+        <span class="where">Runs in Deno, not in a browser</span>
+      )
+    }
+  </div>
+  <pre class="output" tabindex="0" aria-label="Output">{output}</pre>
+</avro-example>
+
+<script>
+  import "../playground/example.ts";
+</script>

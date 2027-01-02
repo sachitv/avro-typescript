@@ -36,3 +36,9 @@ node_modules/
 packages/interop/java/target/
 packages/interop/cpp/build/
 packages/interop/.guide/
+
+# The site with the documentation, in packages/docs/
+packages/docs/.astro/
+packages/docs/.wrangler/
+packages/docs/dist/
+packages/docs/public/lib/

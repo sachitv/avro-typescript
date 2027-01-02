@@ -1,0 +1,39 @@
+---
+title: Limits for files
+description: What stops a damaged or malicious file from using up memory, and what does not.
+---
+
+A wrong number in a tiny file can claim any amount of data. These options of the
+readers limit that:
+
+| Option              | Limits                                                     | Default |
+| ------------------- | ---------------------------------------------------------- | ------- |
+| `maxHeaderBytes`    | The size of the header                                     | 16 MiB  |
+| `maxBlockBytes`     | The size of a block in the file, which can be compressed   | 64 MiB  |
+| `maxItemsPerRecord` | Array items and map entries in one record, over all levels | None    |
+
+:::caution
+This does not make files from untrusted sources safe to read, as a schema can be
+made to turn little data into very many values in other ways. Read such files in
+a process of their own, with a memory limit.
+:::
+
+## Items that take no space
+
+Array items such as nulls, and records of nulls, take no space in a file. Those
+can make 10 million values, or as many as `maxItemsPerRecord` when it is higher.
+`ReadableTap` and `SyncReadableTap` have the same limit of 10 million, for all
+that is read with one tap.
+
+## What counts towards `maxItemsPerRecord`
+
+It has to be a positive safe integer. Iterating to a record over the limit throws
+a `RangeError`.
+
+- Nested arrays and maps are included.
+- Fields that `readerSchema` drops count too, except items nested in a dropped
+  block that is stored with its byte size, which is skipped whole.
+- Null fields that `readerSchema` drops from array items count towards the 10
+  million as well. An array that it drops only counts towards this option.
+
+RPC has [limits of its own](/rpc/errors-and-time-limits/#limits-of-a-server).

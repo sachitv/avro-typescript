@@ -1,0 +1,56 @@
+---
+title: Quickstart
+description: Install the library, write and read a value and a file, and read data that an older schema wrote.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Install it
+
+```sh
+deno add jsr:@sachitv/avro-typescript     # Deno
+npx jsr add @sachitv/avro-typescript      # Node.js 22 or later
+bunx jsr add @sachitv/avro-typescript     # Bun
+```
+
+[Installation](/start/installation/) has more about browsers, bundlers and
+Cloudflare Workers.
+
+## Write and read a value
+
+`createType` turns a schema into a type, which writes and reads its values. Make
+a type once and keep it, as that takes much longer than using it.
+
+<Example name="quickstart" />
+
+The two options give plain JavaScript values. Without them, a `long` is a bigint
+and a value of a union is wrapped, such as `{ string: "ada@example.com" }`. See
+[Numbers](/schemas/numbers/) and [Unions](/schemas/unions/) for when that is
+better.
+
+## Write and read a file
+
+An Avro file has its schema in it, so a reader needs nothing else.
+
+<Example name="quickstart_file" />
+
+To read from a URL or a stream, see [Reading files](/files/reading/).
+
+## Change the schema
+
+Data that was written with an older schema can be read with a newer one. Fields
+that were added get their default.
+
+<Example name="resolver" />
+
+For files, give `readerSchema` to the reader. [Changing a schema](/schemas/evolution/)
+says which changes work.
+
+## Call a service
+
+A protocol lists messages with their types. Here the server and the client are
+both in your browser.
+
+<Example name="rpc_call" />
+
+[Calls](/rpc/calls/) explains each part.

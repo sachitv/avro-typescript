@@ -1,0 +1,44 @@
+---
+title: Custom storage
+description: Read and write through your own sources, sinks and buffers.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Whole files
+
+Expose the file as a `ReadableStream<Uint8Array>` and pass it to
+`AvroReader.fromStream`. With Deno, that is
+`AvroReader.fromStream(file.readable)`.
+
+`SyncAvroReader.fromStream` takes a `SyncChunkSource`. Extend that class and
+implement `readNext()` and `close()`:
+
+- Closing the reader also closes the source.
+- The class provides a lock, which a reader holds until it is closed, so two
+  readers cannot share one source. The lock only stops a second Avro reader: do
+  not call `readNext()` yourself while a reader has it.
+- If your class already extends another, implement `ISyncLockableChunkSource`
+  instead, with your own `lock()`.
+
+`AvroFileParser` and `SyncAvroFileParser` take a `ChunkSource` and a
+`SyncChunkSource`. They have no `close()`: call `releaseLock()` to unlock the
+source, and close it yourself.
+
+## Single values
+
+A tap reads or writes values one after another, from or to a buffer.
+`IReadableBuffer` and `IWritableBuffer` are what to implement for your own.
+
+<Example name="custom_buffer" />
+
+- `read()` throws if there are not enough bytes. What it returns can be a view, and
+  is not modified.
+- `IWritableBuffer` has `appendBytes()` and `isValid()`. `AvroWriter.toBuffer`
+  accepts one too.
+
+For web streams, `StreamChunkSource` and `StreamChunkSink` wrap the stream, and
+`ChunkSourceBuffer` and `ChunkSinkBuffer` make a buffer of that for a tap.
+
+When the data is already in memory, [a `SyncReadableTap`](/schemas/types/#read-several-values)
+is much faster.

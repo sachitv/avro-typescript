@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest
+    Server-->>Client: HandshakeResponse (match=BOTH/CLIENT)
+    Client->>Server: Call request (metadata + message + payload)
+    Server-->>Client: Call response (metadata + flag + payload)
+    Client-->>Client: Process response via resolver cache

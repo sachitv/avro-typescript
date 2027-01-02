@@ -1,0 +1,36 @@
+---
+title: Other libraries
+description: Calls between this library and avsc, avro-js, and Apache's libraries for Java and Python.
+---
+
+CI checks calls in both directions between this library and these:
+
+| Library      | HTTP | TCP, or another pair of streams | What to know                                                                                              |
+| ------------ | ---- | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| avsc 5       | Yes  | With `framing: "netty"`         | Not with `noPing`                                                                                         |
+| avro-js 1.12 | Yes  | Yes                             | With TCP, it reports an `orphan response` after a one-way message                                         |
+| Java 1.12    | Yes  | Yes, with `SocketServer`        | `framing: "netty"` for `NettyServer`. For its clients, do not turn off `exposeProtocol` of your listener  |
+| Python 1.12  | Yes  | None                            | Checked with recorded messages. The same for its clients                                                  |
+
+Over HTTP no `framing` is needed. Apache's library for C++ has no RPC.
+
+## avsc, and Java with Netty
+
+On connections that stay open, avsc and Java's `NettyTransceiver` and
+`NettyServer` separate messages in another way than the specification says. Use
+`framing: "netty"` to talk to them, with `createEmitter` or with `createListener`.
+
+- An emitter with this framing can have 65,535 calls at the same time. Calls that
+  you stop count until their response arrives.
+- A connection is for one avsc `scope`.
+
+[Moving from avsc](/reference/moving-from-avsc/) has whole programs.
+
+## avro-js
+
+It works as a client and as a server. It starts with a handshake only, and answers
+an `id` with its negative, so a listener makes the negative ids of a client that
+starts that way positive.
+
+It does not tell the server which messages are one-way, so it gets a response to
+them, and reports that as an `orphan response`. The call itself works.

@@ -1,0 +1,13 @@
+{
+  // The site on Cloudflare. .github/workflows/docs.yml deploys it.
+  "name": "avro-typescript-docs",
+  "compatibility_date": "2026-12-01",
+  // Each pull request gets an address of its own.
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "force-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

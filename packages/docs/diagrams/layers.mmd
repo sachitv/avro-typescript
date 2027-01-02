@@ -1,0 +1,8 @@
+flowchart TB
+    subgraph Layering
+        direction TB
+        L1["Handshake + Call (request/response)"]
+        L2["Framing (chunks with 4-byte length prefixes)"]
+        L3["Transport (HTTP, WebSocket, etc.)"]
+    end
+    L1 --> L2 --> L3
