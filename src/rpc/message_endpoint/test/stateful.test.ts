@@ -132,7 +132,7 @@ function createPeer(transport: BinaryDuplexLike) {
     close: () => duplex.writable.close(),
     read: async () => {
       const message = await reader.next();
-      return message && toArrayBuffer(message);
+      return message && toArrayBuffer(message.payload);
     },
     write: (message: Uint8Array) => writer.write(message),
     writeRaw: (bytes: number[]) =>
@@ -747,6 +747,22 @@ describe("StatefulListener", () => {
     await client.request("twice", 3, metadataWithId(-7), true);
     const { metadata } = await client.response(true);
     assertEquals(metadata, metadataWithId(-7));
+  });
+
+  it("closes the connection when it refuses a protocol twice", async () => {
+    const { client, errors, listener } = await startListener({});
+    const clientHash = new Uint8Array(16);
+    const unknown = { ...client.handshake, clientHash };
+    const refused = { ...unknown, clientProtocol: "no protocol" };
+    // Without a protocol it is a question, which a client can ask again.
+    for (const handshake of [unknown, unknown, refused, refused]) {
+      await client.write(await encodeHandshakeRequest(handshake));
+      const tap = new ReadableTap((await client.read())!);
+      assertEquals((await readHandshakeResponseFromTap(tap)).match, "NONE");
+    }
+    await listener.waitForClose();
+    assertEquals(errors, ["The protocol of the client was refused again."]);
+    assertEquals(await client.read(), null);
   });
 
   it("closes the connection when a handshake or its request is cut off", async () => {

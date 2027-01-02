@@ -188,6 +188,20 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
     expectEqual(await Promise.all(calls), delays);
     expectCalls(context, delays.map((ms) => ["slow", ms]));
   },
+  async "many calls"(context) {
+    // Serials that do not fit into 16 bits do not work with avsc.
+    const numbers = Array.from({ length: 200 }, (_, i) => i);
+    let count = 0;
+    while (count < 70_000) {
+      const calls = numbers.map((a) =>
+        context.client.call("echo", { r: { a, s: "" } })
+      );
+      const values = await Promise.all(calls) as { a: number }[];
+      expectEqual(values.map(({ a }) => a), numbers);
+      count += calls.length;
+    }
+    expectEqual(context.server.calls.length, count);
+  },
   async "one-way message"(context) {
     await context.client.call("note", { a: 5 });
     const sleep = () => new Promise((resolve) => setTimeout(resolve, 10));

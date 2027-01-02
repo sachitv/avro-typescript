@@ -75,7 +75,7 @@ async function startEmitter(options: MessageTransportOptions = {}) {
   const peer = {
     read: async () => {
       const message = await reader.next();
-      return message ? toArrayBuffer(message) : null;
+      return message ? toArrayBuffer(message.payload) : null;
     },
     write: (message: Uint8Array) => writer.write(message),
     writeRaw: (bytes: Uint8Array) => duplex.writable.write(bytes),

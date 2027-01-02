@@ -65,6 +65,15 @@ export interface MessageTransportOptions {
    */
   frameSize?: number;
   /**
+   * How messages are separated on a connection that stays open. Both ends have to
+   * use the same. Defaults to "standard", the framing of the specification.
+   *
+   * "netty" is that of Java's `NettyTransceiver` and `NettyServer`, and of avsc
+   * on any connection that stays open. It sends each message in one frame, so
+   * `frameSize` does not apply, and an emitter can have 65,535 calls at a time.
+   */
+  framing?: "standard" | "netty";
+  /**
    * What a listener does with its transport: "stateless" answers one request and
    * closes it (e.g., HTTP), and "stateful" answers requests until the client
    * closes it (e.g., WebSockets). Defaults to "stateless". An emitter does not

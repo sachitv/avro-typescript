@@ -5,6 +5,7 @@ import type {
   ProtocolFactory,
   ProtocolLike,
 } from "../definitions/protocol_definitions.ts";
+import { getConnectionFraming } from "../protocol/connection_framing.ts";
 import { MessageReader } from "../protocol/message_reader.ts";
 import { MessageWriter } from "../protocol/message_writer.ts";
 import { toArrayBuffer } from "../protocol/protocol_helpers.ts";
@@ -30,6 +31,9 @@ import { RequestHandler } from "./request_handler.ts";
 
 /** How many requests of one connection are handled at the same time. */
 const MAX_ACTIVE_REQUESTS = 100;
+
+/** How many times a client can send a protocol that is refused. */
+const MAX_REFUSALS = 2;
 
 /** What the handshake tells about the client. */
 interface Client {
@@ -65,6 +69,7 @@ async function readOnlyHandshake(
  * four bytes in their metadata are sent as soon as they are ready, and carry that
  * id. The others are sent in the order of the requests. Apache's avro-js expects
  * the positive of its negative ids, so a client that starts like it gets that.
+ * With Netty framing each request has a serial, which takes the place of the id.
  */
 export class StatefulListener extends MessageListener {
   readonly #duplex: BinaryDuplex;
@@ -98,7 +103,9 @@ export class StatefulListener extends MessageListener {
     this.#hasOwnDecoder = opts.requestDecoder !== undefined;
     this.#requestDecoder = opts.requestDecoder ?? decodeCallRequestEnvelope;
     this.#duplex = toBinaryDuplex(transport);
+    const framing = getConnectionFraming(opts);
     this.#reader = new MessageReader(this.#duplex.readable, {
+      framing,
       maxSize: opts.maxRequestSize ?? 10 * 1024 * 1024,
       timeout: this.#requestTimeout,
     });
@@ -106,6 +113,7 @@ export class StatefulListener extends MessageListener {
       this.#duplex.writable,
       this.frameSize,
       this.#requestTimeout,
+      framing,
     );
     this.#handler = new RequestHandler(
       this,
@@ -153,10 +161,11 @@ export class StatefulListener extends MessageListener {
         if (!request) {
           break;
         }
-        const envelope = await this.#requestDecoder(toArrayBuffer(request), {
+        const { payload, serial } = request;
+        const envelope = await this.#requestDecoder(toArrayBuffer(payload), {
           expectHandshake: false,
         });
-        this.#start(envelope, client);
+        this.#start(envelope, client, { serial });
       }
     } catch (error) {
       reason = error;
@@ -181,39 +190,42 @@ export class StatefulListener extends MessageListener {
   /**
    * Answers requests with a handshake until one of them succeeds.
    * @returns The client, or undefined if the connection ends before that.
+   * @throws Error when the client has sent its protocol, and that is refused again.
    */
   async #connect(): Promise<Client | undefined> {
     let request;
+    let refusals = 0;
     while ((request = await this.#reader.next())) {
-      const handshake = this.#hasOwnDecoder
+      const { payload, serial } = request;
+      const onlyHandshake = this.#hasOwnDecoder
         ? undefined
-        : await readOnlyHandshake(request);
-      if (handshake) {
-        const { client, response } = this.#handler.negotiate(handshake);
-        this.dispatchHandshake(handshake, response);
-        await this.#writer.write(await encodeHandshakeResponse(response));
-        if (response.match === "NONE") {
-          continue;
-        }
-        return { protocol: client, negatesIds: true };
-      }
-      const envelope = await this.#requestDecoder(toArrayBuffer(request), {
-        expectHandshake: true,
-      });
-      if (!envelope.handshake) {
+        : await readOnlyHandshake(payload);
+      const envelope = onlyHandshake
+        ? undefined
+        : await this.#requestDecoder(toArrayBuffer(payload), {
+          expectHandshake: true,
+        });
+      const handshake = onlyHandshake ?? envelope?.handshake;
+      if (!handshake) {
         throw new Error("missing handshake request");
       }
-      const { client, response } = this.#handler.negotiate(envelope.handshake);
-      this.dispatchHandshake(envelope.handshake, response);
-      if (response.match === "NONE") {
-        await this.#writer.write(await encodeHandshakeResponse(response));
-        continue;
+      const { client, response } = this.#handler.negotiate(handshake);
+      this.dispatchHandshake(handshake, response);
+      if (envelope && response.match !== "NONE") {
+        // The client only knows that it is connected when it has the response, so
+        // it does not send another request before that.
+        const connected = { protocol: client, negatesIds: false };
+        await this.#start(envelope, connected, { handshake: response, serial });
+        return connected;
       }
-      // The client only knows that it is connected when it has the response, so
-      // it does not send another request before that.
-      const connected = { protocol: client, negatesIds: false };
-      await this.#start(envelope, connected, response);
-      return connected;
+      await this.#writer.write(await encodeHandshakeResponse(response), serial);
+      if (response.match !== "NONE") {
+        return { protocol: client, negatesIds: serial === undefined };
+      }
+      // Without a protocol, the client has to try again with it.
+      if (handshake.clientProtocol !== null && ++refusals === MAX_REFUSALS) {
+        throw new Error("The protocol of the client was refused again.");
+      }
     }
     return undefined;
   }
@@ -222,7 +234,10 @@ export class StatefulListener extends MessageListener {
   #start(
     envelope: CallRequestEnvelope,
     { protocol: client, negatesIds }: Client,
-    handshake?: HandshakeResponseInit,
+    { handshake, serial }: {
+      handshake?: HandshakeResponseInit;
+      serial?: number;
+    },
   ): Promise<void> {
     const controller = new AbortController();
     const stopTimer = abortAfter(
@@ -236,7 +251,8 @@ export class StatefulListener extends MessageListener {
       (client
         ? client.isOneWay(messageName)
         : this.protocol.getMessage(messageName)?.oneWay);
-    const isInOrder = !isOneWay && metadata.get("id")?.length !== 4;
+    const isInOrder = !isOneWay && serial === undefined &&
+      metadata.get("id")?.length !== 4;
     const before = isInOrder ? this.#lastInOrder : undefined;
 
     const answer = async () => {
@@ -250,7 +266,7 @@ export class StatefulListener extends MessageListener {
         }).finally(stopTimer);
         await before;
         if (!isOneWay) {
-          await this.#writer.write(response);
+          await this.#writer.write(response, serial);
         }
       } catch (error) {
         // The response cannot be written, so there is nobody to read more for.

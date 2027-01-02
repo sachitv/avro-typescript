@@ -1,3 +1,4 @@
+import { requireStandardFraming } from "../protocol/connection_framing.ts";
 import { toRequiredMetadataMap } from "../protocol/wire_format/metadata.ts";
 import {
   decodeCallResponseEnvelope,
@@ -233,6 +234,7 @@ export class StatelessEmitter extends MessageEmitter {
     protocolFactory: ProtocolFactory,
   ) {
     super(protocol, opts, protocolFactory);
+    requireStandardFraming(opts);
     this.#transportFactory = transportFactory;
     this.#calls = new PendingCalls(opts.requestTimeout ?? Infinity);
   }
