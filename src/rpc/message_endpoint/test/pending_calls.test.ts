@@ -27,6 +27,25 @@ describe("PendingCalls", () => {
     assertEquals(calls.size, 0);
   });
 
+  it("waits until there are no calls", async () => {
+    const calls = new PendingCalls(Infinity);
+    await calls.waitUntilEmpty();
+    const finish: (() => void)[] = [];
+    const running = [0, 1].map((i) =>
+      calls.run(undefined, () => new Promise<void>((done) => finish[i] = done))
+    );
+    let isEmpty = false;
+    const waiting = [1, 2].map(() =>
+      calls.waitUntilEmpty().then(() => isEmpty = true)
+    );
+    finish[1]();
+    await running[1];
+    assertEquals(isEmpty, false);
+    finish[0]();
+    await Promise.all(waiting);
+    await running[0];
+  });
+
   it("stops all calls", async () => {
     const calls = new PendingCalls(Infinity);
     const reason = new Error("stop");

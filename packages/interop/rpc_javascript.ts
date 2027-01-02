@@ -196,6 +196,7 @@ const ours: Implementation = {
             ? new CallError({ [error.type]: error.data })
             : error;
         }),
+      ping: () => emitter.ping(),
       discover: async () => {
         const found = await discoverProtocol(
           transport === "HTTP"
@@ -209,7 +210,7 @@ const ours: Implementation = {
         );
         return found.toString();
       },
-      close: () => emitter.destroy(),
+      close: () => emitter.close(),
     });
   },
 };

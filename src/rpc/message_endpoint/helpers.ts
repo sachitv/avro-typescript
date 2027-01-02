@@ -7,12 +7,30 @@ import type {
 } from "../protocol/transports/transport_helpers.ts";
 import type {
   CallRequestEnvelope,
+  CallRequestInit,
   CallResponseEnvelope,
 } from "../protocol/wire_format/messages.ts";
 import { payloadToError } from "../protocol/error_payload.ts";
 import { abandon, untilAborted } from "./abort.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { ResolverEntry } from "../definitions/protocol_definitions.ts";
+import { createType } from "../../type/create_type.ts";
+
+/** What a request asks for. */
+export type RequestContent = Pick<
+  CallRequestInit<unknown>,
+  "messageName" | "request" | "requestType"
+>;
+
+/**
+ * A request without a message. The specification calls it a ping, and only its
+ * handshake matters.
+ */
+export const PING: RequestContent = {
+  messageName: "",
+  request: null,
+  requestType: createType("null"),
+};
 
 /**
  * Reads a single framed message from a binary readable stream in the context of message endpoints.
