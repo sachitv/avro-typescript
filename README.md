@@ -1476,6 +1476,13 @@ const protocol = await discoverProtocol(
 console.log(protocol.getMessageNames());
 ```
 
+It also works over a connection, such as TCP, which it closes afterwards. For
+avsc or Java with Netty, add `{ framing: "netty" }`.
+
+There is no time limit by default. Set `requestTimeout` for a server that may
+not answer: `discoverProtocol(transport, { requestTimeout: 10_000 })`, with a
+transport as above.
+
 Listeners send their protocol to clients that they do not know. With
 `exposeProtocol: false` they only do so after the client has sent its own, which
 stops `discoverProtocol`, and clients that need it in the first response: those

@@ -1,4 +1,6 @@
+import type { ConnectionFraming } from "../protocol/connection_framing.ts";
 import { FrameAssembler } from "../protocol/frame_assembler.ts";
+import { MessageReader } from "../protocol/message_reader.ts";
 import type {
   BinaryDuplex,
   BinaryReadable,
@@ -8,7 +10,7 @@ import type {
   CallResponseEnvelope,
 } from "../protocol/wire_format/messages.ts";
 import { payloadToError } from "../protocol/error_payload.ts";
-import { abandon } from "./abort.ts";
+import { abandon, untilAborted } from "./abort.ts";
 import type { Message } from "../definitions/message_definition.ts";
 import type { ResolverEntry } from "../definitions/protocol_definitions.ts";
 
@@ -55,6 +57,73 @@ export async function exchangeMessage(
   // The server does not have to close the connection.
   abandon({ readable, writable: {} }, undefined);
   return response;
+}
+
+/**
+ * Opens a transport and makes one exchange over it. If that fails or is stopped,
+ * the transport is ended, also when it only opens after that.
+ * @param open Opens the transport.
+ * @param exchange Sends the request and reads the response.
+ * @param signal Stops the exchange.
+ * @returns The response.
+ */
+export async function exchangeOverNewTransport(
+  open: () => Promise<BinaryDuplex>,
+  exchange: (duplex: BinaryDuplex) => Promise<Uint8Array>,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const opening = open();
+  const run = async () => {
+    const duplex = await opening;
+    signal.throwIfAborted();
+    return await exchange(duplex);
+  };
+  try {
+    return await untilAborted(run(), signal);
+  } catch (error) {
+    // The transport can still be opening, so nothing waits for this.
+    opening.then((duplex) => abandon(duplex, error), () => {});
+    throw error;
+  }
+}
+
+/** The protocol in a handshake can have 1 MiB characters, of up to 4 bytes. */
+const MAX_HANDSHAKE_SIZE = 5 * 1024 * 1024;
+
+/**
+ * Sends one request over a connection that stays open, reads the response, and
+ * closes the connection.
+ *
+ * If it fails, the connection is still open.
+ * @param duplex The connection.
+ * @param request The request, which only has a handshake.
+ * @param framing The framing of the connection, which has serials.
+ * @returns The response.
+ */
+export async function exchangeOverConnection(
+  { readable, writable }: BinaryDuplex,
+  request: Uint8Array,
+  framing: ConnectionFraming,
+): Promise<Uint8Array> {
+  const reader = new MessageReader(readable, {
+    framing,
+    maxSize: MAX_HANDSHAKE_SIZE,
+  });
+  // avsc only accepts serials of 16 bits.
+  const serial = 1;
+  await writable.write(framing.frame(request, Infinity, serial));
+  // Not before the response, as closing one direction can close both.
+  const response = await reader.next();
+  if (!response) {
+    throw new Error("no framed message received");
+  }
+  if (response.serial !== serial) {
+    throw new Error(
+      `The server responded to request ${response.serial}, which was not sent.`,
+    );
+  }
+  abandon({ readable, writable: { abort: () => writable.close() } }, undefined);
+  return response.payload;
 }
 
 /**

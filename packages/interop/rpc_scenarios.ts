@@ -24,6 +24,8 @@ export interface Client {
   call(message: string, request: Record<string, unknown>): Promise<unknown>;
   /** Checks that the server answers. Not all implementations have it. */
   ping?(): Promise<void>;
+  /** Asks the server for its protocol. Returns the JSON of that. */
+  discover?(): Promise<string>;
   close(): void;
 }
 
@@ -102,7 +104,7 @@ interface Context {
   client: Client;
   server: Server;
   /** The protocol of the server. */
-  protocol: unknown;
+  protocol: { messages: object };
   /** What a client gets for a `SERVER_ERROR`. */
   errorText: string;
 }
@@ -176,6 +178,16 @@ export const SCENARIOS: Record<string, (context: Context) => Promise<void>> = {
   },
   async "ping"({ client, server }) {
     await client.ping!();
+    expectEqual(server.calls, []);
+  },
+  async "discovery"({ client, server, protocol: definition }) {
+    const { protocol, namespace, messages } = JSON.parse(
+      await client.discover!(),
+    );
+    // Some have the namespace in the name.
+    expectEqual([namespace, protocol].filter(Boolean).join("."), "n.P");
+    // Those of this version of the server.
+    expectEqual(Object.keys(messages), Object.keys(definition.messages));
     expectEqual(server.calls, []);
   },
   async "large message"(context) {
