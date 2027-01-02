@@ -37,6 +37,12 @@
     "coverage:verify": "deno run -A jsr:@ashishkujoy/deno-coverage-checker@0.0.9 --configFile=.denocoveragerc",
     "coverage": "deno task test:exclude-benchmarks --coverage",
     "serve:coverage": "deno run --allow-net --allow-read --allow-sys https://deno.land/std@0.224.0/http/file_server.ts --port 8080 ./coverage/html",
+    // The package packages/interop is not part of `deno fmt` and `deno lint`.
+    "interop:lint": "cd packages/interop && deno fmt --check && deno lint",
+    // Calls between this library and others for JavaScript, which need npm packages.
+    "interop:js": "cd packages/interop && deno install --frozen && deno run -A rpc_javascript.ts",
+    // The same with the npm package, in Node. It needs `deno task npm:build`.
+    "interop:js:npm": "cd packages/interop && deno install --frozen && node rpc_javascript.ts ../../npm/esm/mod.js",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.
@@ -50,7 +56,8 @@
     "bench:deserialize:large:report": "cd packages/benchmarks && deno run --allow-run=deno run_large_record_report.ts"
   },
   "exclude": [
-    "./packages/benchmarks/"
+    "./packages/benchmarks/",
+    "./packages/interop/"
   ],
   "license": "MIT"
 }

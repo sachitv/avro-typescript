@@ -1,0 +1,407 @@
+/*
+ * Calls between this library and the two others for JavaScript, avsc and
+ * avro-js, over HTTP and over TCP connections that stay open:
+ *
+ *   deno task interop:js        the source, in Deno
+ *   deno task interop:js:npm    the built npm package, in Node
+ *
+ * It fails if something does not work, and also if something works that
+ * EXPECTED_FAILURES has: remove it there.
+ */
+import http from "node:http";
+import net from "node:net";
+import process from "node:process";
+import { Readable, Writable } from "node:stream";
+import avroJs from "avro-js";
+import avsc from "avsc";
+import {
+  CallError,
+  type Client,
+  type HandlerCall,
+  PROTOCOL,
+  SCENARIOS,
+  type Server,
+  SERVER_ERROR,
+  SERVER_PROTOCOLS,
+} from "./rpc_scenarios.ts";
+
+// The path is an argument, so that Node can load the package that was built.
+const { createFetchHandler, createFetchTransport, Protocol, RpcError } =
+  await import(
+    new URL(process.argv[2] ?? "../../src/mod.ts", import.meta.url).href
+  ) as typeof import("../../src/mod.ts");
+
+type Transport = "HTTP" | "TCP";
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+interface Implementation {
+  /** What its clients get for an error that the message does not declare. */
+  errorText: string;
+  serve(
+    protocol: Any,
+    transport: Transport,
+    calls: HandlerCall[],
+  ): net.Server;
+  connect(protocol: Any, transport: Transport, port: number): Promise<Client>;
+}
+
+/** All the scenarios of these fail. */
+const EXPECTED_FAILURES: Record<string, string[]> = {
+  // avsc has the framing of Netty on connections, not that of the specification.
+  "ours -> avsc, TCP": Object.keys(SCENARIOS),
+  "avsc -> ours, TCP": Object.keys(SCENARIOS),
+  // avro-js starts with a handshake only, and changes the sign of an id.
+  "ours -> avro-js, TCP": Object.keys(SCENARIOS),
+  "avro-js -> ours, TCP": Object.keys(SCENARIOS),
+};
+const TIMEOUT = 2_000;
+/** What our server reports for the message without a handler. */
+const UNHANDLED = "unsupported message: unhandled";
+const HOST = "127.0.0.1";
+
+/** What else went wrong, such as the errors of a connection. */
+let events: string[] = [];
+const report = (from: string) => (error: unknown) => {
+  const { message } = (error ?? {}) as Error;
+  events.push(`${from}: ${message ?? error}`);
+};
+process.on("uncaughtException", report("uncaught"));
+process.on("unhandledRejection", report("unhandled"));
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function connectSocket(port: number): net.Socket {
+  return net.connect(port, HOST).on("error", report("socket"));
+}
+
+function createTcpServer(accept: (socket: net.Socket) => void): net.Server {
+  return net.createServer((socket) => {
+    accept(socket.on("error", report("server socket")));
+  });
+}
+
+/** Makes the request of a client of avsc or avro-js. */
+function post(port: number, onResponse: (response: Any) => void) {
+  return http.request({
+    host: HOST,
+    port,
+    method: "POST",
+    headers: { "content-type": "avro/binary" },
+  }).on("response", onResponse).on("error", report("request"));
+}
+
+/** Node has no `ErrorEvent`, so the error is in another place there. */
+const errorOf = (event: Any): Error => event.error ?? event.detail;
+
+const toDuplex = (socket: net.Socket) =>
+  ({
+    readable: Readable.toWeb(socket),
+    writable: Writable.toWeb(socket),
+  }) as Any;
+
+const ours: Implementation = {
+  errorText: "internal error",
+  serve(definition, transport, calls) {
+    const protocol = Protocol.create(definition)
+      .on("echo", (request: Any) => {
+        calls.push(["echo", request.r]);
+        if (request.r.s === "bad") {
+          throw new RpcError("n.Bad", { code: 7 });
+        }
+        if (request.r.s === "boom") {
+          throw new Error(SERVER_ERROR);
+        }
+        return request.r;
+      })
+      .on("slow", async ({ ms }: Any) => {
+        calls.push(["slow", ms]);
+        await sleep(ms);
+        return ms;
+      })
+      .on("note", ({ a }: Any) => {
+        calls.push(["note", a]);
+      });
+    const onError = (error: Error) => {
+      if (![SERVER_ERROR, UNHANDLED].includes(error.message)) {
+        report("our server")(error);
+      }
+    };
+    if (transport === "TCP") {
+      return createTcpServer((socket) => {
+        protocol.createListener(toDuplex(socket), { mode: "stateful" })
+          .addEventListener("error", (event) => onError(errorOf(event)));
+      });
+    }
+    const handle = createFetchHandler(protocol, { onError });
+    return http.createServer(async (request, response) => {
+      const answer = await handle(
+        new Request(`http://${HOST}/`, {
+          method: request.method,
+          headers: request.headers as Record<string, string>,
+          body: await Array.fromAsync(request).then(Buffer.concat),
+        }),
+      );
+      response.writeHead(answer.status, Object.fromEntries(answer.headers));
+      response.end(new Uint8Array(await answer.arrayBuffer()));
+    });
+  },
+  async connect(definition, transport, port) {
+    const protocol = Protocol.create(definition);
+    const options = { requestTimeout: TIMEOUT };
+    const emitter = transport === "TCP"
+      ? protocol.createEmitter(toDuplex(connectSocket(port)), options)
+      : protocol.createEmitter(
+        createFetchTransport(`http://${HOST}:${port}/`),
+        options,
+      );
+    emitter.addEventListener(
+      "error",
+      (event) => report("our client")(errorOf(event)),
+    );
+    return await Promise.resolve({
+      call: (name, request) =>
+        protocol.emit(name, request, emitter).catch((error) => {
+          throw error instanceof RpcError
+            ? new CallError({ [error.type]: error.data })
+            : error;
+        }),
+      close: () => emitter.destroy(),
+    });
+  },
+};
+
+/** What goes wrong on purpose in the scenarios, or because of a handshake. */
+const AVSC_CLIENT_ERRORS = [
+  "APPLICATION_ERROR",
+  "NOT_IMPLEMENTED",
+  "UNKNOWN_PROTOCOL",
+];
+
+const ofAvsc: Implementation = {
+  errorText: SERVER_ERROR,
+  serve(definition, transport, calls) {
+    const server = (avsc as Any).Service.forProtocol(definition).createServer()
+      .onEcho((r: Any, done: Any) => {
+        calls.push(["echo", r]);
+        if (r.s === "bad") {
+          done({ code: 7 });
+        } else if (r.s === "boom") {
+          done(new Error(SERVER_ERROR));
+        } else {
+          done(null, r);
+        }
+      })
+      .onSlow((ms: number, done: Any) => {
+        calls.push(["slow", ms]);
+        setTimeout(() => done(null, ms), ms);
+      })
+      .onNote((a: number) => {
+        calls.push(["note", a]);
+      });
+    server.on("error", (error: Any) => {
+      // It also has the errors that the clients get.
+      if (!AVSC_CLIENT_ERRORS.includes(error.rpcCode)) {
+        report("avsc server")(error);
+      }
+    });
+    return transport === "TCP"
+      ? createTcpServer((socket) => server.createChannel(socket))
+      : http.createServer((request, response) =>
+        server.createChannel((done: Any) => {
+          done(null, response);
+          return request;
+        })
+      );
+  },
+  async connect(definition, transport, port) {
+    const client = (avsc as Any).Service.forProtocol(definition).createClient({
+      timeout: TIMEOUT,
+    });
+    client.on("error", report("avsc client"));
+    const channel = client.createChannel(
+      transport === "TCP"
+        ? connectSocket(port)
+        : (done: Any) => post(port, (response) => done(null, response)),
+    );
+    channel.on("error", report("avsc channel"));
+    return await Promise.resolve({
+      call: (name, request) =>
+        new Promise((resolve, reject) => {
+          client[name](...Object.values(request), (error: Any, value: Any) => {
+            if (!error) {
+              resolve(value);
+            } else if (error.code === 7) {
+              reject(new CallError({ "n.Bad": { code: 7 } }));
+            } else {
+              reject(new CallError({ string: error.message }));
+            }
+          });
+          if (name === "note") {
+            resolve(undefined);
+          }
+        }),
+      ping: () =>
+        new Promise((resolve, reject) => {
+          channel.ping(TIMEOUT, (error: Any) =>
+            error ? reject(error) : resolve());
+        }),
+      close: () => channel.destroy(true),
+    });
+  },
+};
+
+const ofAvroJs: Implementation = {
+  errorText: SERVER_ERROR,
+  serve(definition, transport, calls) {
+    const protocol = avroJs.parse(definition)
+      .on("echo", ({ r }: Any, _: unknown, done: Any) => {
+        calls.push(["echo", r]);
+        if (r.s === "bad") {
+          done({ "n.Bad": { code: 7 } });
+        } else if (r.s === "boom") {
+          done(new Error(SERVER_ERROR));
+        } else {
+          done(null, r);
+        }
+      })
+      .on("slow", ({ ms }: Any, _: unknown, done: Any) => {
+        calls.push(["slow", ms]);
+        setTimeout(() => done(null, ms), ms);
+      })
+      .on("note", ({ a }: Any, _: unknown, done: Any) => {
+        calls.push(["note", a]);
+        // Only over HTTP.
+        done?.(null, null);
+      });
+    const listen = (transport: Any) => {
+      protocol.createListener(transport)
+        .on("error", report("avro-js server"));
+    };
+    return transport === "TCP"
+      ? createTcpServer(listen)
+      : http.createServer((request, response) =>
+        listen((done: Any) => {
+          done(response);
+          return request;
+        })
+      );
+  },
+  async connect(definition, transport, port) {
+    const protocol = avroJs.parse(definition);
+    const emitter = protocol.createEmitter(
+      transport === "TCP"
+        ? connectSocket(port)
+        : (done: Any) => post(port, done),
+      { timeout: TIMEOUT },
+    );
+    emitter.on("error", report("avro-js client"));
+    return await Promise.resolve({
+      call: (name, request) =>
+        new Promise((resolve, reject) => {
+          protocol.emit(name, request, emitter, (error: Any, value: Any) =>
+            error ? reject(new CallError(error)) : resolve(value));
+          if (name === "note") {
+            resolve(undefined);
+          }
+        }),
+      close: () => emitter.destroy(true),
+    });
+  },
+};
+
+async function listen(
+  implementation: Implementation,
+  protocol: unknown,
+  transport: Transport,
+): Promise<Server> {
+  const calls: HandlerCall[] = [];
+  const server = implementation.serve(protocol, transport, calls);
+  await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
+  const { port } = server.address() as net.AddressInfo;
+  return { port, calls, close: () => server.close() };
+}
+
+/** Rejects if something takes much longer than the timeout of a client. */
+function limit<T>(promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("hangs")), TIMEOUT * 2);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+const PAIRS: [string, Implementation, Implementation][] = [
+  ["ours -> ours", ours, ours],
+  ["ours -> avsc", ours, ofAvsc],
+  ["avsc -> ours", ofAvsc, ours],
+  ["ours -> avro-js", ours, ofAvroJs],
+  ["avro-js -> ours", ofAvroJs, ours],
+];
+
+let problems = 0;
+let passed = 0;
+let expected = 0;
+for (const transport of ["HTTP", "TCP"] as const) {
+  for (const [pair, clients, servers] of PAIRS) {
+    const key = `${pair}, ${transport}`;
+    for (const [version, definition] of Object.entries(SERVER_PROTOCOLS)) {
+      events = [];
+      // avro-js changes the definition that it gets.
+      const server = await listen(
+        servers,
+        structuredClone(definition),
+        transport,
+      );
+      const client = await clients.connect(
+        structuredClone(PROTOCOL),
+        transport,
+        server.port,
+      );
+      const lines: string[] = [];
+      for (const [name, run] of Object.entries(SCENARIOS)) {
+        if (name === "ping" && !client.ping) {
+          continue;
+        }
+        // Those of a scenario that failed.
+        server.calls.length = 0;
+        const shouldFail = EXPECTED_FAILURES[key]?.includes(name) ?? false;
+        const failure = await limit(
+          run({
+            client,
+            server,
+            protocol: definition,
+            errorText: servers.errorText,
+          }),
+        ).then(() => undefined, (error) => String(error?.message ?? error));
+        if (shouldFail !== (failure !== undefined)) {
+          problems++;
+          lines.push(`  ${name}: ${failure ?? "works, but should fail"}`);
+        } else if (shouldFail) {
+          expected++;
+        } else {
+          passed++;
+        }
+      }
+      if (events.length > 0 && !(key in EXPECTED_FAILURES)) {
+        problems++;
+        lines.push(...events.map((event) => `  ${event}`));
+      }
+      // Destroying a connection makes the other end report that it is gone.
+      client.close();
+      server.close();
+      await sleep(20);
+      const state = lines.length > 0
+        ? "FAILED"
+        : key in EXPECTED_FAILURES
+        ? "fails as expected"
+        : "ok";
+      console.log(
+        [`${key}, ${version} protocol: ${state}`, ...lines].join("\n"),
+      );
+    }
+  }
+}
+console.log(
+  `${passed} passed, ${expected} failed as expected, ${problems} problems`,
+);
+process.exit(problems > 0 ? 1 : 0);

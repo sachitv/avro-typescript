@@ -28,6 +28,15 @@
   directly, and so run without it in `deno task test`. CI runs both.
 - `deno task test:codegen:refused`: the same again in a runtime that refuses
   `new Function`, where the library has to fall back. CI runs this as well.
+- `deno task interop:lint`: checks the format of `packages/interop`, and lints
+  it. That is a package of its own for the tests against other libraries, and
+  not part of `deno fmt`, `deno lint`, `deno task test` or what is published.
+- `deno task interop:js`: makes RPC calls between this library and the other
+  libraries for JavaScript, avsc and avro-js, over HTTP and TCP. It installs
+  them in `packages/interop/`. What does not work yet is in `EXPECTED_FAILURES`,
+  and something there that starts to work fails the run too.
+- `deno task interop:js:npm`: the same with the npm package in Node, after
+  `deno task npm:build`. CI runs both.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.

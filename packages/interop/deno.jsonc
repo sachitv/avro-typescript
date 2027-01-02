@@ -1,0 +1,7 @@
+{
+  // Tests against other libraries, which need Node, Java and more. The tasks are
+  // in the deno.jsonc of the main folder.
+  //
+  // Not in the workspace of the library, which has no packages from npm.
+  "workspace": []
+}

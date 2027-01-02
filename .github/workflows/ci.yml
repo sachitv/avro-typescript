@@ -17,6 +17,8 @@ jobs:
           deno-version: "2.9.10"
       - name: Run deno lint
         run: deno lint
+      - name: The same and the format for packages/interop
+        run: deno task interop:lint
 
   fmt:
     runs-on: ubuntu-24.04-arm
@@ -70,6 +72,30 @@ jobs:
           name: Test Results
           path: test-results.xml
           reporter: java-junit
+
+  interop_javascript:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum in the npm package, and the current LTS version.
+        node-version: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.10"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Call avsc and avro-js from Deno, and the other way around
+        run: deno task interop:js
+      - name: Build npm package
+        run: deno task npm:build
+      - name: The same with the npm package in Node
+        run: deno task interop:js:npm
 
   validate-pr-title:
     if: github.event_name == 'pull_request'
