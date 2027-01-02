@@ -55,12 +55,11 @@
   library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
 - `deno task interop:serialization`: writes and reads random data with both, and
   compares the results. CI runs the same 200 seeds each time. For others, add
-  `--from=200 --to=300`. A failure prints the seed, so `--from=7 --to=8` repeats
-  only that one. `interop:serialization:no-codegen` and
-  `interop:serialization:refused` do it without generated code. CI runs
-  `interop:serialization:all`, which does all three at the same time.
-  Differences that are known are in `EXPECTED_DIFFERENCES`, and in `LIBRARIES`
-  for the next two.
+  `--from=200 --to=300`. A failure prints the command that repeats its first
+  seed. `interop:serialization:no-codegen` and `interop:serialization:refused`
+  do it without generated code. CI runs `interop:serialization:all`, which does
+  all three at the same time. Differences that are known are in
+  `EXPECTED_DIFFERENCES`, and in `LIBRARIES` for the next two.
 - `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
   libraries for C++ and Python, but only values and files. The first compiles
   with clang 23 as C++26, and keeps the library in `packages/interop/cpp/build`.

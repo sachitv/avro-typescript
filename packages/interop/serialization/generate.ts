@@ -117,9 +117,12 @@ export function resolveName(
   return typeof schema === "string" ? names.get(schema) ?? schema : schema;
 }
 
+/**
+ * With a loop over the bytes, this took a third of the time of `interop:fuzz`,
+ * and `Buffer.from(bytes)` takes 40 times as long for a short array.
+ */
 export function toHex(bytes: ArrayLike<number>): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  return (bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes)).toHex();
 }
 
 const view = new DataView(new ArrayBuffer(8));

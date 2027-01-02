@@ -36,10 +36,7 @@ const BIGINT_TYPES = [
 ];
 
 export function fromHex(hex: string): Uint8Array {
-  return Uint8Array.from(
-    hex.match(/../g) ?? [],
-    (byte) => parseInt(byte, 16),
-  );
+  return Uint8Array.fromHex(hex);
 }
 
 /** Creates an object with own properties, also for a name like `__proto__`. */

@@ -20,12 +20,15 @@ jobs:
     outputs:
       from: ${{ steps.seeds.outputs.from }}
       count: ${{ steps.seeds.outputs.count }}
+      fuzz: ${{ steps.seeds.outputs.fuzz }}
     steps:
       - id: seeds
-        # Each run has new ones.
+        # Each run has new ones. With this many, the jobs take about 3 minutes,
+        # as they did with a third of them before they used all processors.
         run: |
-          echo "from=$((GITHUB_RUN_NUMBER * 3000))" >> "$GITHUB_OUTPUT"
-          echo "count=3000" >> "$GITHUB_OUTPUT"
+          echo "from=$((GITHUB_RUN_NUMBER * 9000))" >> "$GITHUB_OUTPUT"
+          echo "count=9000" >> "$GITHUB_OUTPUT"
+          echo "fuzz=1500" >> "$GITHUB_OUTPUT"
 
   java:
     needs: seeds
@@ -56,9 +59,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version-file: .tool-versions
-      - run: deno task interop:fuzz "--from=$FROM" "--to=$((FROM + 500))"
+      - run: deno task interop:fuzz "--from=$FROM" "--to=$((FROM + COUNT))"
         env:
           FROM: ${{ needs.seeds.outputs.from }}
+          COUNT: ${{ needs.seeds.outputs.fuzz }}
 
   report:
     # A job that takes too long counts as cancelled, and not as failed.
@@ -78,7 +82,7 @@ jobs:
           | | Result | To repeat all of it |
           |---|---|---|
           | Java | $JAVA | \`deno task interop:serialization --from=$FROM --to=$((FROM + COUNT))\` |
-          | Damaged data | $FUZZ | \`deno task interop:fuzz --from=$FROM --to=$((FROM + 500))\` |
+          | Damaged data | $FUZZ | \`deno task interop:fuzz --from=$FROM --to=$((FROM + FUZZ_COUNT))\` |
           EOF
           number=$(gh issue list --state open --search "in:title \"$TITLE\"" \
             --json number --jq '.[0].number // empty')
@@ -94,5 +98,6 @@ jobs:
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FROM: ${{ needs.seeds.outputs.from }}
           COUNT: ${{ needs.seeds.outputs.count }}
+          FUZZ_COUNT: ${{ needs.seeds.outputs.fuzz }}
           JAVA: ${{ needs.java.result }}
           FUZZ: ${{ needs.fuzz.result }}
