@@ -631,8 +631,7 @@ const resolver = reader.createResolver(writer);
 
 To match by the unqualified name as the specification does, turn on
 `ignoreNamespaces`. It applies to records, enums and fixed types, at any depth,
-and to their aliases. A reader union whose branches then share a name, such as
-`["b.User", "c.User"]` for a writer's `a.User`, is refused rather than guessed:
+and to their aliases:
 
 ```typescript
 import {
@@ -652,11 +651,24 @@ const resolver = reader.createResolver(
 );
 
 // For files, with AvroReader or SyncAvroReader:
+const bytes = await Deno.readFile("users.avro");
 const fileReader = AvroReader.fromBuffer(bytes, {
   readerSchema: { type: "record", name: "b.User", fields },
   ignoreNamespaces: true,
 });
 ```
+
+Two things differ from the specification when a union has more than one type
+with the same unqualified name, where it takes the first that matches:
+
+- A type with the writer's full name, or with that as an alias, is used if there
+  is one, wherever it is in the union.
+- Otherwise the writer's type is refused rather than guessed, such as an
+  `a.User` for `["b.User", "c.User"]`. When the writer's type is itself in a
+  union, only reading a value of that type is an error, unless no other type of
+  the writer's union can be read either.
+
+The option does not apply to RPC, which always compares full names.
 
 ## Keys of a logical type on a `fixed` in a union
 

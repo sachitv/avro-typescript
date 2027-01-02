@@ -9,7 +9,7 @@ export interface ResolverOptions {
    * their unqualified name, so that `a.User` and `b.User` match, as the Avro
    * specification says. Off by default: this library compares full names, a
    * deliberate deviation, as types that only share a short name are often not
-   * the same type.
+   * the same type. In a union, a branch with the full name is still preferred.
    */
   ignoreNamespaces?: boolean;
 }

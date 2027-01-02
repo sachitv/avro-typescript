@@ -5,7 +5,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { createType } from "../../../type/create_type.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { SchemaJSONScope } from "../../schema_json_scope.ts";
 import {
   getBranchTypeName,
@@ -1584,5 +1584,83 @@ describe("UnionType.createResolver with ignoreNamespaces", () => {
       ),
       { "b.Hash": new Uint8Array([1, 2]) },
     );
+  });
+
+  describe("when several branches share an unqualified name", () => {
+    const user = (name: string, aliases: string[] = []) => ({
+      type: "record",
+      name,
+      aliases,
+      fields: [{ name: "id", type: "int" }],
+    });
+    /** Reads the value with the option on. */
+    const read = (writer: SchemaLike, reader: SchemaLike, value: unknown) => {
+      const writerType = createType(writer);
+      return createType(reader).createResolver(writerType, cache()).readSync(
+        new SyncReadableTap(writerType.toSyncBuffer(value)),
+      );
+    };
+
+    it("prefers the full name, wherever it is", () => {
+      const expected = { "a.User": { id: 1 } };
+      for (
+        const reader of [
+          [user("a.User"), user("b.User")],
+          [user("b.User"), user("a.User")],
+        ]
+      ) {
+        assertEquals(read(user("a.User"), reader, { id: 1 }), expected);
+      }
+    });
+
+    it("prefers an alias that is the full name", () => {
+      assertEquals(
+        read(user("a.User"), [user("b.User"), user("c.Person", ["a.User"])], {
+          id: 1,
+        }),
+        { "c.Person": { id: 1 } },
+      );
+    });
+
+    it("reads a union with the same schema", () => {
+      const union = [user("a.User"), user("b.User")];
+      for (const name of ["a.User", "b.User"]) {
+        const value = { [name]: { id: 1 } };
+        assertEquals(read(union, union, value), value);
+      }
+    });
+
+    it("does not fall back when the type with the full name does not fit", () => {
+      const reader = createType([
+        {
+          type: "record",
+          name: "a.User",
+          fields: [{ name: "other", type: "int" }],
+        },
+        user("b.User"),
+      ]);
+      assertThrows(
+        () => reader.createResolver(createType(user("a.User")), cache()),
+        Error,
+        "Schema evolution not supported",
+      );
+    });
+
+    it("does not confuse types of another kind", () => {
+      const reader = [
+        { type: "fixed", name: "b.User", size: 1 },
+        user("c.User"),
+      ];
+      assertEquals(read(user("a.User"), reader, { id: 1 }), {
+        "c.User": { id: 1 },
+      });
+    });
+
+    it("refuses only the values of an ambiguous type in a writer's union", () => {
+      const writer = [user("a.User"), "int"];
+      const reader = [user("b.User"), user("c.User"), "long"];
+      assertEquals(read(writer, reader, { int: 1 }), { long: 1n });
+      assertThrows(() => read(writer, reader, { "a.User": { id: 1 } }));
+    });
   });
 });
