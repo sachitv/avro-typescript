@@ -148,9 +148,6 @@ export async function listen(
   };
 }
 
-/** Node has no `ErrorEvent`, so the error is in another place there. */
-const errorOf = (event: Any): Error => event.error ?? event.detail;
-
 const toDuplex = (socket: net.Socket) =>
   ({
     readable: Readable.toWeb(socket),
@@ -215,7 +212,7 @@ function createOurs(shared: { frameSize?: number } = {}): Implementation {
             framing: framingOf(transport),
             exposeProtocol,
           })
-            .addEventListener("error", (event) => onError(errorOf(event)));
+            .addEventListener("error", (event: Any) => onError(event.error));
         });
         return listen(server, options, OUR_VALUES, calls);
       }
@@ -251,7 +248,7 @@ function createOurs(shared: { frameSize?: number } = {}): Implementation {
         );
       emitter.addEventListener(
         "error",
-        (event) => report("our client")(errorOf(event)),
+        (event: Any) => report("our client")(event.error),
       );
       return await Promise.resolve({
         values: OUR_VALUES,

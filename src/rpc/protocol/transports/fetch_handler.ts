@@ -74,10 +74,7 @@ export function createFetchHandler(
       },
     }, listenerOptions);
     listener.addEventListener("error", (event) => {
-      report(
-        (event as ErrorEvent).error ?? (event as CustomEvent).detail,
-        request,
-      );
+      report((event as ErrorEvent).error, request);
     });
     await listener.waitForClose();
 

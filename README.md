@@ -1559,8 +1559,7 @@ events. Hook into these to log handshakes, detect transport errors, or see when
 pending calls were interrupted:
 
 Internally, `MessageEndpoint` (the shared base class) calls
-`dispatchEvent(new CustomEvent(...))` for `handshake` and `eot` events, and
-falls back to `CustomEvent` for `error` when `ErrorEvent` is unavailable. A
+`dispatchEvent(new CustomEvent(...))` for `handshake` and `eot` events. A
 `CustomEvent` is part of the standard DOM EventTarget API and simply carries an
 arbitrary `.detail` payload—in this case the request/response pair or the
 pending-count metadata.
@@ -1573,10 +1572,7 @@ function attachDiagnostics(endpoint: EventTarget) {
   });
 
   endpoint.addEventListener("error", (event) => {
-    const err = event instanceof ErrorEvent
-      ? event.error
-      : (event as CustomEvent).detail;
-    console.error("RPC error", err);
+    console.error("RPC error", (event as ErrorEvent).error);
   });
 
   endpoint.addEventListener("eot", (event) => {
@@ -1604,9 +1600,9 @@ attachDiagnostics(emitter);
   outgoing request and received response payloads. Handlers receive a
   `CustomEvent` whose `.detail` contains `{ request, response }`, matching the
   values supplied in `Protocol`'s internal `dispatchHandshake`.
-- `error` delivers framing/decoding errors (either via `ErrorEvent#error` when
-  the global `ErrorEvent` constructor exists, or via a `CustomEvent#detail`
-  fallback used by `dispatchError`).
+- `error` delivers framing/decoding errors. The error is in `event.error`, and
+  also in `event.detail`, in every runtime. Do not use `instanceof ErrorEvent`,
+  as Node has no `ErrorEvent` before version 25.
 - `eot` (“end of transmission”) reports how many pending requests were
   interrupted when the endpoint shuts down, allowing callers to retry or fail
   outstanding work.

@@ -34,6 +34,9 @@
 - `deno task interop:lint`: checks the format of `packages/interop`, and lints
   it. That is a package of its own for the tests against other libraries, and
   not part of `deno fmt`, `deno lint`, `deno task test` or what is published.
+- `deno task interop:npm`: checks the npm package by itself in Node, after
+  `deno task npm:build`. CI runs this and the next three with Node 22, 24
+  and 26.
 - `deno task interop:js`: makes RPC calls between this library and the other
   libraries for JavaScript, avsc and avro-js, over HTTP and TCP. It installs
   them in `packages/interop/`. What is known to fail is in `expectedFailures`,
@@ -73,9 +76,9 @@
 - `deno task test:all`: runs everything that CI checks, which takes about 9
   minutes. It needs the tools of CI, and there are two ways to have them:
   - `deno task test:all:devcontainer` runs it in the devcontainer `deno-only`,
-    and only needs Docker. The first time, it makes the container. Only Node 24
-    is missing there, which CI has besides Node 22. If an `interop:install` task
-    changes, remove the container, to get a new one.
+    and only needs Docker. The first time, it makes the container. It has Node
+    22, and CI also has Node 24 and 26. If an `interop:install` task changes,
+    remove the container, to get a new one.
   - On Ubuntu or Debian without a container, install Python with `venv`, and
     Node 22.18 or later from nodejs.org or with nvm. The Node in the packages of
     Ubuntu cannot run TypeScript files. Then run `deno task interop:install`
