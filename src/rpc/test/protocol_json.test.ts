@@ -45,7 +45,8 @@ describe("the text of a protocol", () => {
       },
     };
     const definition = {
-      protocol: "geo.P",
+      protocol: "P",
+      namespace: "geo",
       types: [POINT, FAILURE],
       messages,
     };
@@ -57,7 +58,7 @@ describe("the text of a protocol", () => {
       get: { request: [], response: POINT },
       set: { request: [{ name: "to", type: "geo.Point" }], response: "null" },
     };
-    const definition = { protocol: "geo.P", messages };
+    const definition = { protocol: "P", namespace: "geo", messages };
     assertEquals(roundTrip(definition), definition);
   });
 
@@ -90,7 +91,11 @@ describe("the text of a protocol", () => {
         request: [{ name: "x", type: type.name }],
         response: "null",
       };
-      const definition = { protocol: "a.P", messages: { pay, use } };
+      const definition = {
+        protocol: "P",
+        namespace: "a",
+        messages: { pay, use },
+      };
       assertEquals(roundTrip(definition), definition);
     }
   });
@@ -107,7 +112,7 @@ describe("the text of a protocol", () => {
       request: [{ name: "x", type }],
       response: "null",
     });
-    const definition = { protocol: "a.P", types: [money] };
+    const definition = { protocol: "P", namespace: "a", types: [money] };
     assertEquals(roundTrip({ ...definition, messages: {} }), {
       ...definition,
       messages: {},
@@ -118,7 +123,8 @@ describe("the text of a protocol", () => {
         messages: { one: pay("a.Money"), two: pay("a.Money") } as never,
       }),
       {
-        protocol: "a.P",
+        protocol: "P",
+        namespace: "a",
         messages: { one: pay(money), two: pay("a.Money") } as never,
       },
     );
@@ -134,7 +140,12 @@ describe("the text of a protocol", () => {
       fields: [{ name: "at", type: POINT }],
     };
     const messages = { where: { request: [], response: "geo.Point" } };
-    const definition = { protocol: "geo.P", types: [unused], messages };
+    const definition = {
+      protocol: "P",
+      namespace: "geo",
+      types: [unused],
+      messages,
+    };
     assertEquals(roundTrip(definition), definition);
   });
 
@@ -145,14 +156,15 @@ describe("the text of a protocol", () => {
       fields: [{ name: "children", type: { type: "array", items: "a.Tree" } }],
     };
     const definition = {
-      protocol: "a.P",
+      protocol: "P",
+      namespace: "a",
       types: [tree],
       messages: { copy: { request: [], response: "a.Tree" } },
     };
     assertEquals(roundTrip(definition), definition);
   });
 
-  it("has the hash that older versions gave, if it was valid", () => {
+  it("has the hash that older versions gave without a namespace", () => {
     const messages = {
       move: { request: [{ name: "to", type: POINT }], response: "null" },
       pay: {
@@ -167,8 +179,22 @@ describe("the text of a protocol", () => {
       },
     };
     const types = [{ name: "geo.Color", type: "enum", symbols: ["RED"] }];
-    const protocol = Protocol.create({ protocol: "geo.P", types, messages });
-    assertEquals(protocol.hashKey, "a9b489d9f5154b9ca73a47597f988c34");
+    const definition = { types, messages };
+    assertEquals(
+      Protocol.create({ protocol: "P", ...definition }).hashKey,
+      "a8c9347b800a10af711abbd70b027b8a",
+    );
+    // With a namespace it is another one since that is written on its own.
+    for (
+      const names of [{ protocol: "P", namespace: "geo" }, {
+        protocol: "geo.P",
+      }]
+    ) {
+      assertEquals(
+        Protocol.create({ ...names, ...definition }).hashKey,
+        "25269f2ca82c215d12d2d0e1434d4b59",
+      );
+    }
   });
 
   it("keeps defaults, aliases and the order of parameters", () => {
@@ -204,6 +230,19 @@ describe("the namespace of a protocol", () => {
     assert(protocol.getType("Point"));
   });
 
+  it("is written on its own, as some only look for it there", () => {
+    const names = { protocol: "P", namespace: "org.example" };
+    const text = '{"protocol":"P","namespace":"org.example","messages":{}}';
+    for (const definition of [names, { protocol: "org.example.P" }]) {
+      assertEquals(Protocol.create(definition).toString(), text);
+      assertEquals(roundTrip(definition), { ...names, messages: {} });
+    }
+    assertEquals(
+      Protocol.create({ protocol: "P" }).toString(),
+      '{"protocol":"P","messages":{}}',
+    );
+  });
+
   it("does not take in types that have none", () => {
     const point = { ...POINT, name: "Point", namespace: "" };
     const { types } = roundTrip({ protocol: "geo.P", types: [point] });
@@ -214,7 +253,7 @@ describe("the namespace of a protocol", () => {
         { request: [{ name: "a", type: point }], response: "null" },
       ]
     ) {
-      const definition = { protocol: "geo.P", messages: { m } };
+      const definition = { protocol: "P", namespace: "geo", messages: { m } };
       assertEquals(roundTrip(definition), definition);
       const protocol = Protocol.create(definition);
       assertEquals(protocol.getMessageDefinition("m"), m);
