@@ -41,6 +41,8 @@ import {
 } from "../../../serialization/tap_sync.ts";
 import { ValidationError } from "../../error.ts";
 import { LogicalType } from "../../logical/logical_type.ts";
+import { RecordResolverCache } from "../record_resolver_cache.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
 
 describe("UnionType.createResolver with clashing aliases", () => {
   const record = (name: string, ...aliases: string[]) =>
@@ -1521,6 +1523,66 @@ describe("UnionType.createResolver for a logical type", () => {
       () => reader.createResolver(date),
       Error,
       "Schema evolution not supported",
+    );
+  });
+});
+
+describe("UnionType.createResolver with ignoreNamespaces", () => {
+  const writer = createType({ type: "fixed", name: "a.Hash", size: 2 });
+  const bytes = writer.toSyncBuffer(new Uint8Array([1, 2]));
+  const cache = () => new RecordResolverCache({ ignoreNamespaces: true });
+
+  it("refuses a branch in another namespace by default", () => {
+    const reader = createType(["null", {
+      type: "fixed",
+      name: "b.Hash",
+      size: 2,
+    }]);
+    assertThrows(() => reader.createResolver(writer));
+  });
+
+  it("picks a branch by its unqualified name", async () => {
+    const reader = createType([
+      "null",
+      { type: "fixed", name: "b.Hash", size: 2 },
+    ]);
+    const resolver = reader.createResolver(writer, cache());
+    const expected = { "b.Hash": new Uint8Array([1, 2]) };
+    assertEquals(resolver.readSync(new SyncReadableTap(bytes)), expected);
+    assertEquals(await resolver.read(new ReadableTap(bytes)), expected);
+  });
+
+  it("refuses branches that then share a name", () => {
+    const reader = createType([
+      { type: "fixed", name: "b.Hash", size: 2 },
+      { type: "fixed", name: "c.Hash", size: 2 },
+    ]);
+    assertThrows(
+      () => reader.createResolver(writer, cache()),
+      Error,
+      "Cannot tell which type of the union",
+    );
+  });
+
+  it("passes the option on to a writer's union", () => {
+    const writerUnion = createType(["null", {
+      type: "fixed",
+      name: "a.Hash",
+      size: 2,
+    }]);
+    const reader = createType(["null", {
+      type: "fixed",
+      name: "b.Hash",
+      size: 2,
+    }]);
+    const resolver = reader.createResolver(writerUnion, cache());
+    assertEquals(
+      resolver.readSync(
+        new SyncReadableTap(
+          writerUnion.toSyncBuffer({ "a.Hash": new Uint8Array([1, 2]) }),
+        ),
+      ),
+      { "b.Hash": new Uint8Array([1, 2]) },
     );
   });
 });

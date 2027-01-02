@@ -10,6 +10,8 @@ import type {
 import { NamedType } from "../named_type.ts";
 import { type ResolvedNames, resolveNames } from "../resolve_names.ts";
 import type { JSONType } from "../../type.ts";
+import { createType } from "../../../type/create_type.ts";
+import { assertFalse } from "@std/assert";
 
 class DummyNamedType extends NamedType<string> {
   constructor(
@@ -136,5 +138,29 @@ describe("NamedType", () => {
 
       assertEquals(await type.match(new Tap(buf1), new Tap(buf2)), 0);
     });
+  });
+});
+
+describe("NamedType.matchesName with ignoreNamespaces", () => {
+  const type = createType({
+    type: "enum",
+    name: "a.Kind",
+    aliases: ["b.Old"],
+    symbols: ["X"],
+  }) as unknown as NamedType;
+
+  it("compares full names by default", () => {
+    assert(type.matchesName("a.Kind"));
+    assert(type.matchesName("b.Old"));
+    assertFalse(type.matchesName("c.Kind"));
+    assertFalse(type.matchesName("Kind"));
+    assertFalse(type.matchesName("c.Kind", false));
+  });
+
+  it("compares unqualified names and aliases when asked", () => {
+    assert(type.matchesName("c.Kind", true));
+    assert(type.matchesName("Kind", true));
+    assert(type.matchesName("d.Old", true));
+    assertFalse(type.matchesName("a.Other", true));
   });
 });

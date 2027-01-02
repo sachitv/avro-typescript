@@ -18,6 +18,7 @@ import { ReadableTap } from "../../../serialization/tap.ts";
 import type { Type } from "../../type.ts";
 import { ValidationError } from "../../error.ts";
 import { resolveNames } from "../resolve_names.ts";
+import { RecordResolverCache } from "../record_resolver_cache.ts";
 
 function createFixedType(
   name: string,
@@ -761,6 +762,69 @@ describe("FixedType default strings", () => {
     assertEquals(
       createFixedType("F", 2).cloneFromValue("a\u00ff"),
       new Uint8Array([97, 255]),
+    );
+  });
+});
+
+describe("FixedType.createResolver with ignoreNamespaces", () => {
+  const writer = createType({ type: "fixed", name: "a.Hash", size: 2 });
+  const reader = createType({ type: "fixed", name: "b.Hash", size: 2 });
+  const bytes = writer.toSyncBuffer(new Uint8Array([1, 2]));
+
+  it("refuses another namespace by default", () => {
+    assertThrows(() => reader.createResolver(writer), Error, "a.Hash");
+    assertThrows(
+      () =>
+        reader.createResolver(
+          writer,
+          new RecordResolverCache({ ignoreNamespaces: false }),
+        ),
+      Error,
+      "a.Hash",
+    );
+  });
+
+  it("matches the unqualified name", async () => {
+    const resolver = reader.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    assertEquals(
+      resolver.readSync(new SyncReadableTap(bytes)),
+      new Uint8Array([1, 2]),
+    );
+    assertEquals(
+      await resolver.read(new ReadableTap(bytes)),
+      new Uint8Array([1, 2]),
+    );
+  });
+
+  it("matches an alias by its unqualified name", () => {
+    const aliased = createType({
+      type: "fixed",
+      name: "c.Digest",
+      aliases: ["d.Hash"],
+      size: 2,
+    });
+    const resolver = aliased.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    assertEquals(
+      resolver.readSync(new SyncReadableTap(bytes)),
+      new Uint8Array([1, 2]),
+    );
+  });
+
+  it("still checks the unqualified name and the size", () => {
+    const cache = () => new RecordResolverCache({ ignoreNamespaces: true });
+    const other = createType({ type: "fixed", name: "b.Digest", size: 2 });
+    assertThrows(() => other.createResolver(writer, cache()), Error, "a.Hash");
+    const larger = createType({ type: "fixed", name: "b.Hash", size: 3 });
+    assertThrows(
+      () => larger.createResolver(writer, cache()),
+      Error,
+      "different sizes",
     );
   });
 });

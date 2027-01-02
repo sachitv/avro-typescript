@@ -27,6 +27,8 @@ import { NullType } from "../../primitive/null_type.ts";
 import { UnionType } from "../union_type.ts";
 import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { InterpretedReaderStrategy } from "../record_reader_strategy.ts";
+import { RecordResolverCache } from "../record_resolver_cache.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
 
 interface FieldSpec {
   name: string;
@@ -2589,5 +2591,101 @@ describe("RecordType with a value that inherits a field", () => {
   it("still writes the default of a missing field", () => {
     const buffer = type.toSyncBuffer({ x: 1 });
     assertEquals(type.fromSyncBuffer(buffer), { x: 1, y: 9 });
+  });
+});
+
+describe("RecordType.createResolver with ignoreNamespaces", () => {
+  const writer = createType({
+    type: "record",
+    name: "a.User",
+    fields: [
+      { name: "id", type: "int" },
+      {
+        name: "friend",
+        type: ["null", {
+          type: "record",
+          name: "Friend",
+          fields: [{ name: "id", type: "int" }],
+        }],
+      },
+    ],
+  });
+  const reader = createType({
+    type: "record",
+    name: "b.User",
+    fields: [
+      { name: "id", type: "long" },
+      {
+        name: "friend",
+        type: ["null", {
+          type: "record",
+          name: "Friend",
+          fields: [{ name: "id", type: "long" }],
+        }],
+      },
+    ],
+  });
+  const value = { id: 1, friend: { "a.Friend": { id: 2 } } };
+  const expected = { id: 1n, friend: { "b.Friend": { id: 2n } } };
+
+  it("refuses another namespace by default", () => {
+    assertThrows(() => reader.createResolver(writer), Error, "a.User");
+    assertThrows(
+      () =>
+        reader.createResolver(
+          writer,
+          new RecordResolverCache({ ignoreNamespaces: false }),
+        ),
+      Error,
+      "a.User",
+    );
+  });
+
+  it("matches the unqualified name, nested records included", async () => {
+    const resolver = reader.createResolver(
+      writer,
+      new RecordResolverCache({ ignoreNamespaces: true }),
+    );
+    const bytes = writer.toSyncBuffer(value);
+    assertEquals(resolver.readSync(new SyncReadableTap(bytes)), expected);
+    assertEquals(await resolver.read(new ReadableTap(bytes)), expected);
+  });
+
+  it("matches an alias by its unqualified name", () => {
+    const aliased = createType({
+      type: "record",
+      name: "c.Person",
+      aliases: ["d.User"],
+      fields: [{ name: "id", type: "int" }],
+    });
+    const plain = createType({
+      type: "record",
+      name: "a.User",
+      fields: [{ name: "id", type: "int" }],
+    });
+    const cache = new RecordResolverCache({ ignoreNamespaces: true });
+    const resolver = aliased.createResolver(plain, cache);
+    assertEquals(
+      resolver.readSync(new SyncReadableTap(plain.toSyncBuffer({ id: 3 }))),
+      { id: 3 },
+    );
+    assertThrows(() => aliased.createResolver(plain), Error, "a.User");
+  });
+
+  it("still refuses another unqualified name", () => {
+    const other = createType({
+      type: "record",
+      name: "a.Other",
+      fields: [{ name: "id", type: "int" }],
+    });
+    assertThrows(
+      () =>
+        reader.createResolver(
+          other,
+          new RecordResolverCache({ ignoreNamespaces: true }),
+        ),
+      Error,
+      "a.Other",
+    );
   });
 });

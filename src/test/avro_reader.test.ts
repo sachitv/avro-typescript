@@ -638,3 +638,37 @@ describe("AvroReader", () => {
     });
   });
 });
+
+describe("AvroReader ignoreNamespaces", () => {
+  const readerSchema = {
+    type: "record",
+    name: "elsewhere.Weather",
+    fields: [{ name: "station", type: "string" }],
+  } as const;
+
+  it("refuses a reader schema in another namespace by default", async () => {
+    const bytes = await Deno.readFile("test-data/weather.avro");
+    await assertRejects(() =>
+      readAllRecords(AvroReader.fromBuffer(bytes, { readerSchema }))
+    );
+    await assertRejects(() =>
+      readAllRecords(
+        AvroReader.fromBuffer(bytes, { readerSchema, ignoreNamespaces: false }),
+      )
+    );
+  });
+
+  it("matches the unqualified name for buffers and blobs", async () => {
+    const bytes = await Deno.readFile("test-data/weather.avro");
+    const options = { readerSchema, ignoreNamespaces: true };
+    for (
+      const reader of [
+        AvroReader.fromBuffer(bytes, options),
+        AvroReader.fromBlob(new Blob([bytes]), options),
+      ]
+    ) {
+      const records = await readAllRecords(reader);
+      assertEquals(records[0], { station: "011990-99999" });
+    }
+  });
+});
