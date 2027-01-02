@@ -1,0 +1,56 @@
+---
+title: Differences from the specification
+description: Where this library does something else than the text of the Avro specification, and why.
+---
+
+This page describes differences in schema and value handling from the
+[Avro specification 1.12](https://avro.apache.org/docs/1.12.0/specification/).
+For other compatibility boundaries, see [container codecs](/files/writing/#codecs-of-your-own),
+[runtime requirements](/start/installation/), and [RPC interoperability](/rpc/other-libraries/).
+
+## Named types are matched by their full name
+
+The specification matches records, enums and fixed types by their unqualified name,
+so `a.User` can be read as `b.User`. This library compares the full name and refuses
+that. Use an alias, or turn on `ignoreNamespaces`. [Types with a new name or
+namespace](/schemas/evolution/#types-with-a-new-name-or-namespace) has both.
+
+## Keys of a logical type on a `fixed`
+
+In a union, a decimal, UUID or duration on a `fixed` has the full name of the
+`fixed` as its key, such as `{ "shop.Price": 5n }`, as the specification says and as
+Avro's Java and C++ libraries do. This library goes further than those in two cases:
+
+- In values and defaults that you pass in, the key `fixed` is still accepted if only
+  one branch can be meant, as earlier versions of this library used it. Values that
+  are read have the full name, except in the next case.
+- A `fixed` may itself be named `map` or `array`. The specification permits such
+  names: they are "always unambiguous for binary serialization". If the union also
+  has a map or an array, both would have the same key, so the logical type on the
+  `fixed` has the key `fixed` there. Avro's Java and C++ libraries refuse such a
+  union, so give the `fixed` a namespace, such as `shop.map`, in files that they
+  have to read.
+
+  The same goes for a logical type of your own on a record or an enum with such a
+  name: next to a map or an array, its key is `record` or `enum`.
+
+## UUIDs of every version
+
+The specification names RFC 4122, and this library also accepts the
+[newer versions of RFC 9562](/schemas/logical-types/#uuids-of-every-version).
+
+## Where the specification says nothing
+
+- The reader tries a [matching logical branch](/schemas/evolution/#unions-with-types-that-can-be-promoted)
+  before plain branches of a union when the writer used a logical type.
+  [Incompatible logical types](/schemas/evolution/#changing-a-logical-type) do
+  not resolve even if their underlying types match.
+- [A default that is a record can leave out fields](/schemas/defaults/#defaults-that-leave-out-fields),
+  as in Java.
+- [`NaN` comes after all other numbers](/schemas/numbers/#nan-and--0), as in Java.
+
+## What you can turn on
+
+`preferSameType` [uses the writer's own type in a union](/schemas/evolution/#unions-with-types-that-can-be-promoted)
+rather than the first that matches. It is off by default, as the specification does
+not say so.

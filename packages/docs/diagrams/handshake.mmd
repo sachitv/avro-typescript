@@ -1,0 +1,12 @@
+%% size: 668x511
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest + call request
+    alt match == NONE
+        Server-->>Client: HandshakeResponse (NONE) only
+        Client->>Server: HandshakeRequest with client protocol + same call
+        Server-->>Client: HandshakeResponse + call response if accepted
+    else match == CLIENT or BOTH
+        Server-->>Client: HandshakeResponse + call response
+    end

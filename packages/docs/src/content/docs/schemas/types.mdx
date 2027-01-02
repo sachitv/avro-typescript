@@ -1,0 +1,87 @@
+---
+title: Types
+description: What createType accepts, what each schema is in JavaScript, and how to encode into your own bytes.
+---
+
+import Example from "../../../components/Example.astro";
+
+`createType` turns a schema into a `Type`. It can check, write, read and compare
+values.
+
+<Example name="create_type" />
+
+`isValid(value, { errorHook })` checks without writing. The callback receives
+the field path, rejected value, and schema type. A checked write throws a
+`ValidationError` with the same information as `path`, `value`, and `type`.
+
+| Method | Use it to |
+| --- | --- |
+| `toSyncBuffer()`, `fromSyncBuffer()` | Read or write one value in an exact-size `ArrayBuffer`; the async `toBuffer()` and `fromBuffer()` also use in-memory serialization |
+| `encodeInto()`, `fromBytes()` | Work with a region of an existing byte array |
+| `readSync()`, `writeSync()`, `skipSync()` | Process consecutive values with a tap; use `read()`, `write()` and `skip()` for async taps |
+| `compare()`, `matchSync()` | Compare decoded values or encoded values; maps have no sort order |
+| `random()`, `toJSON()` | Generate a sample value or inspect the schema; `toJSON()` is not a value encoder or a canonical fingerprint |
+| `createResolver()` | [Read data written with another schema](/schemas/evolution/) |
+
+## What each schema is in JavaScript
+
+| Schema            | Value                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `null`            | `null`                                                                                         |
+| `boolean`         | `boolean`                                                                                      |
+| `int`             | `number`                                                                                       |
+| `long`            | `bigint`, or `number` with [`longEncoding: "number"`](/schemas/numbers/#long-values-as-numbers) |
+| `float`, `double` | `number`                                                                                       |
+| `bytes`, `fixed`  | `Uint8Array`                                                                                   |
+| `string`          | `string`                                                                                       |
+| `record`          | an object                                                                                      |
+| `enum`            | `string`                                                                                       |
+| `array`           | an array                                                                                       |
+| `map`             | `Map`                                                                                          |
+| union             | `null`, or [an object with the name of the type](/schemas/unions/)                             |
+
+[Logical types](/schemas/logical-types/), such as dates and decimals, have values
+of their own.
+
+## What `createType` accepts
+
+- The name of a primitive type, such as `"int"`.
+- A schema as an object: records, enums, maps, arrays, fixed and logical types.
+- An array of schemas, which is a union.
+- A `Type`, which it returns unchanged.
+
+Types can refer to themselves and to each other by name. These are its options:
+
+| Option         | What it does                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `namespace`    | The namespace for names that have none                                                    |
+| `wrapUnions`   | Whether [values of unions are wrapped](/schemas/unions/)                                  |
+| `longEncoding` | Whether a [`long` is a bigint or a number](/schemas/numbers/#long-values-as-numbers)      |
+| `registry`     | A `Map<string, Type>` of named types, to use the same ones in several calls               |
+| `validate`     | Validate writes by default. Set `false` only for values that are already known to match the schema |
+| `writerStrategy` | Override how record field writers are built, for example to instrument writes           |
+
+## Use your own bytes
+
+`toSyncBuffer()` and `fromSyncBuffer()` use an `ArrayBuffer` that holds one value
+and nothing else. To work with part of a larger one, such as a message with a
+header in front of it, use `encodeInto()` and `fromBytes()`.
+
+<Example name="encode_into" />
+
+- Both take a `Uint8Array`, which a Node.js `Buffer` also is, and throw a
+  `TypeError` for anything else.
+- `encodeInto()` returns how many bytes it wrote. It throws a `RangeError` when
+  the value does not fit, and then leaves the array as it was.
+- `fromBytes()` does not copy the bytes. Any `bytes` and `fixed` values that it
+  returns are views of the array, so copy them with `slice()` if you are going to
+  reuse it.
+
+## Read several values
+
+Values that were written one after another have no gaps. Read them with one
+`SyncReadableTap` and `readSync()`, or one `ReadableTap` and `await read()`.
+The sync path avoids waiting for each value when the data is already in memory.
+See [Sync and async APIs](/reference/sync-and-async/) for the matching file APIs.
+
+<Example name="read_values" />

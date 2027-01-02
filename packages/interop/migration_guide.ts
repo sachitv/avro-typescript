@@ -1,5 +1,5 @@
 /*
- * Runs the programs in MIGRATING_FROM_AVSC.md: each client with each server.
+ * Runs the programs in the guide for moving from avsc: each client with each server.
  * Every program has to print the same as the one for avsc.
  *
  *   deno task interop:guide     after `deno task npm:build`
@@ -36,7 +36,10 @@ function findPort(): Promise<number> {
 /** Writes each program that begins with its name. Returns their names. */
 async function writePrograms(port: number): Promise<string[]> {
   const guide = await readFile(
-    new URL("../../MIGRATING_FROM_AVSC.md", import.meta.url),
+    new URL(
+      "../docs/src/content/docs/reference/moving-from-avsc.md",
+      import.meta.url,
+    ),
     "utf8",
   );
   await mkdir(FOLDER, { recursive: true });

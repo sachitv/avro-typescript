@@ -1,0 +1,11 @@
+%% size: 236x592
+flowchart TB
+    subgraph Framed Message
+        direction TB
+        F1["Frame header (4-byte length)"]
+        P1["Payload chunk (<= frameSize bytes)"]
+        F2["Frame header"]
+        P2["Next chunk"]
+        Z["Terminator header (0)"]
+    end
+    F1 --> P1 --> F2 --> P2 --> Z

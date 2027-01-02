@@ -1,0 +1,7 @@
+%% size: 695x316
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest + one-way call request
+    Server-->>Client: HandshakeResponse (BOTH or CLIENT) + call envelope
+    Note over Client,Server: The client checks the handshake and ignores the call envelope.

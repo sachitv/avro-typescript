@@ -1,4 +1,7 @@
-# Moving RPC code from avsc
+---
+title: Moving from avsc
+description: Move RPC code from avsc 5, one end at a time, with programs for both libraries.
+---
 
 This is for services that were written with
 [avsc](https://github.com/mtth/avsc) 5. You do not have to move both ends at
@@ -172,7 +175,7 @@ If the connection fails, so do the calls, with its error. The socket needs no
 handler for that.
 
 Over HTTP, use `createFetchTransport(url)` in place of the streams, without
-`framing`. The [README](./README.md#serving-over-http) has the server for that.
+`framing`. [HTTP](/rpc/http/) has the server for that.
 
 ## What is different
 
@@ -188,12 +191,12 @@ Over HTTP, use `createFetchTransport(url)` in place of the streams, without
 | A call ends after 10 seconds, or `timeout`            | No limit, unless you set `requestTimeout`, or a `signal` for one call                                                                                     |
 | A handler can take as long as it wants                | 30 seconds for a request, and 10 MiB at most. Set `requestTimeout` and `maxRequestSize` of the listener                                                   |
 | `done(error)` with an error that the message has      | `throw new RpcError(name, data)`, and the client gets an `RpcError` with its `type` and `data`                                                            |
-| `done(error)` with another error sends its message    | The client only gets `internal error`. See [Errors](./README.md#errors) for `environment`                                                                 |
+| `done(error)` with another error sends its message    | The client only gets `internal error`. See [Errors](/rpc/errors-and-time-limits/) for `environment`                                                       |
 | `done(new Error(text))` for a text of your own        | `throw new RpcError("string", text)`                                                                                                                      |
 | `discoverProtocol(transport, callback)`               | `await discoverProtocol(connect, { framing: "netty" })`, where `connect` returns a promise of a new pair of streams                                       |
 | `channel.ping(timeout, callback)`                     | `await emitter.ping({ signal: AbortSignal.timeout(ms) })`                                                                                                 |
 | `client.destroyChannels()`, which waits for the calls | `await emitter.close()`. `emitter.destroy()` does not wait                                                                                                |
-| `client.use` and `server.use`                         | None. Put code around `emit` or a handler. [Metadata](./README.md#metadata) has the headers of a call                                                     |
+| `client.use` and `server.use`                         | None. Put code around `emit` or a handler. [Metadata](/rpc/metadata-and-events/) has the headers of a call                                                |
 | `scope`, several channels for a client, `objectMode`  | None. Use an emitter for each connection                                                                                                                  |
 
 Values are different too:

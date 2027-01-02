@@ -1,0 +1,65 @@
+---
+/*
+ * A diagram from `diagrams/`. Without JavaScript, it is the text.
+ *
+ * The text takes as much space as the drawing will. Otherwise all that follows
+ * moves down by up to 223 pixels when it is there, just when someone presses a
+ * button.
+ */
+import { getDiagram } from "../examples.ts";
+
+interface Props {
+  name: string;
+  /** What the diagram shows, for those who cannot see it. */
+  label: string;
+}
+
+const { name, label } = Astro.props;
+const { source, width, height } = getDiagram(name);
+---
+
+<avro-diagram
+  data-label={label}
+  class="not-content"
+  style={`--width: ${width}px; --ratio: ${width} / ${height}`}
+>
+  <pre>{source}</pre>
+</avro-diagram>
+
+<script>
+  import "../playground/diagram.ts";
+</script>
+
+<style>
+  avro-diagram {
+    display: block;
+    margin-top: var(--sl-content-gap-y);
+    padding: 1rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 4px;
+    overflow-x: auto;
+  }
+
+  avro-diagram pre,
+  avro-diagram :global(svg) {
+    display: block;
+    width: 100%;
+    max-width: var(--width);
+    /* On a phone it scrolls rather than getting too small to read. */
+    min-width: min(30rem, var(--width));
+    aspect-ratio: var(--ratio);
+    margin: 0 auto;
+  }
+
+  avro-diagram pre {
+    overflow: auto;
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-code-sm);
+  }
+
+  @media (scripting: enabled) {
+    avro-diagram pre {
+      visibility: hidden;
+    }
+  }
+</style>

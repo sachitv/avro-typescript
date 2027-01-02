@@ -1,0 +1,6 @@
+%% size: 695x267
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: HandshakeRequest + call request
+    Server-->>Client: HandshakeResponse (BOTH or CLIENT) + call response

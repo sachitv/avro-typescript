@@ -1,0 +1,52 @@
+---
+title: For agents
+description: These pages as plain Markdown, for coding agents and other tools.
+---
+
+The written guides are available as plain Markdown, with the same programs,
+expected output, and diagrams as Mermaid source. The home page and the
+interactive [Playground](/playground/) are HTML pages.
+
+| Address                            | What it is                                                 |
+| ---------------------------------- | ---------------------------------------------------------- |
+| [`/llms.txt`](/llms.txt)           | The guide index, with a line about each guide             |
+| [`/llms-full.txt`](/llms-full.txt) | The Markdown guides in one file                         |
+| The address of a page with `.md`   | That page. `/schemas/types/` is at `/schemas/types.md`     |
+
+Use the [API on JSR](https://jsr.io/@sachitv/avro-typescript/doc) for signatures
+and exported symbols for a published version. The playground runs the commit that
+built this site. Check the installed version before copying a newer example.
+
+## Choose an API
+
+| Task | Start here |
+| --- | --- |
+| Encode or decode a value when you already know the schema | [`createType`, `toSyncBuffer()` and `fromBytes()`](/schemas/types/) |
+| Read a value written with a different schema | [Create a resolver](/schemas/evolution/); a file reader takes `readerSchema` instead |
+| Read or write an Avro object container file | [Choose a reader](/files/reading/) and [a writer and codec](/files/writing/) |
+| Choose a synchronous or asynchronous API | [Compare the methods and run both variants](/reference/sync-and-async/) |
+| Test RPC without a server or network | [Stateful RPC in memory](/rpc/connections/#try-it-in-the-browser), or the [request/response example](/rpc/calls/) with a local fetch function |
+| Connect to another library | [RPC compatibility](/rpc/other-libraries/) for transports and [specification differences](/reference/specification/) for schemas and values |
+
+Examples marked **Deno only** start a server or access a file. Browser examples
+are checked against their expected output both in Deno and in browsers; the
+playground also type-checks them. The [avsc migration programs](/reference/moving-from-avsc/)
+are tested in Node.
+
+## What agents often get wrong
+
+- An ordinary `long` defaults to `bigint`. `longEncoding: "number"` rejects
+  values outside the safe integer range and does not change logical types.
+  `wrapUnions: "auto"` keeps wrappers for ambiguous unions. A `map` is a `Map`,
+  not a plain object. See [Unions](/schemas/unions/) and [Numbers](/schemas/numbers/).
+- Reuse types and resolvers. `fromBytes()` accepts a view, and decoded byte fields
+  can share its backing buffer. Copy them if you will reuse the input.
+- Raw Avro values do not carry their writer schema. Object container files do.
+  A schema change is directional; check it with the same writer and reader
+  schemas you will deploy.
+- Browsers have no built-in synchronous `deflate`. Use `AvroReader` and
+  `AvroWriter` on supported browsers, or supply a synchronous codec.
+- Damaged files do not only throw an `AvroContainerError`. Data that ends too early
+  inside a record throws a `ReadBufferError`. See [Errors](/files/reading/#data-that-ends-too-early).
+- RPC delivery depends on the transport. An aborted call may still have run on
+  the server, and a stateful one-way call does not report the handler's result.

@@ -1,0 +1,25 @@
+{
+  "name": "avro-typescript-docs",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/ibm-plex-sans": "6.0.2",
+    "@fontsource/ibm-plex-mono": "6.0.2",
+    "@shikijs/core": "4.8.3",
+    "@shikijs/engine-javascript": "4.8.3",
+    "@shikijs/langs": "4.8.3",
+    "@shikijs/monaco": "4.8.3",
+    "@shikijs/themes": "4.8.3",
+    "astro": "7.5.8",
+    "es-module-lexer": "3.0.7",
+    "esbuild": "0.28.2",
+    "mermaid": "13.0.0",
+    "monaco-editor": "0.58.0"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

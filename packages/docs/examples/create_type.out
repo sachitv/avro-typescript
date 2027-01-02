@@ -1,0 +1,9 @@
+true
+false
+{
+  id: 7n,
+  level: "HIGH",
+  tags: [ "a", "b" ],
+  counts: Map(1) { "seen" => 3 },
+}
+level MEDIUM

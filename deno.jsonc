@@ -24,8 +24,9 @@
   "tasks": {
     "setup-hooks": "chmod +x scripts/pre-commit.sh && ln -sf ../../scripts/pre-commit.sh .git/hooks/pre-commit",
     "test": "deno test --allow-read",
-    // Each file has its own globals, so they can run at the same time.
-    "test:exclude-benchmarks": "deno test --parallel --allow-read --ignore=./packages/benchmarks/",
+    // Each file has its own globals, so they can run at the same time. `--ignore`
+    // replaces "exclude" below, so this has all packages.
+    "test:exclude-benchmarks": "deno test --parallel --allow-read --ignore=./packages/",
     // The other tests mostly run without generated code; this runs them with it.
     "test:codegen": "deno task test:exclude-benchmarks --preload=./src/mod.ts",
     // And this in a runtime that refuses `new Function`. The file it leaves out
@@ -54,7 +55,8 @@
     "interop:js": "cd packages/interop && deno install --frozen && deno run -A rpc_javascript.ts",
     // The same with the npm package, in Node. It needs `deno task npm:build`.
     "interop:js:npm": "cd packages/interop && deno install --frozen && node rpc_javascript.ts ../../npm/esm/mod.js",
-    // Runs the programs in MIGRATING_FROM_AVSC.md. It needs the same.
+    // Runs the programs of the page about moving from avsc, in packages/docs. It
+    // needs the same.
     "interop:guide": "cd packages/interop && deno install --frozen && node migration_guide.ts",
     // Calls between this library and Apache's for Java. It needs a JDK and Maven.
     "interop:java": "deno task interop:java:build && cd packages/interop && deno run -A rpc_java.ts",
@@ -89,6 +91,24 @@
     // The same in the devcontainer deno-only, which only needs Docker. The
     // first makes the container if there is none.
     "test:all:devcontainer": "deno run -A npm:@devcontainers/cli@0.93.0 up --workspace-folder . --config .devcontainer/deno-only/devcontainer.json && deno run -A npm:@devcontainers/cli@0.93.0 exec --workspace-folder . --config .devcontainer/deno-only/devcontainer.json deno task test:all",
+    // The site with the documentation, which is packages/docs. This serves it while
+    // you write, with the library as it is when it starts.
+    "docs:dev": "cd packages/docs && deno install --frozen && deno run -A build_library.ts && deno run -A npm:astro dev",
+    // Writes packages/docs/dist. DOCS_SITE and DOCS_BASE are where it will be.
+    // `--force` leaves out a cache that does not notice changes of the theme: a
+    // .md page then links to a stylesheet that is not there, and has no style.
+    "docs:build": "cd packages/docs && deno install --frozen && deno run -A build_library.ts && deno run -A npm:astro build --force",
+    "docs:preview": "cd packages/docs && deno run -A npm:astro preview",
+    "docs:lint": "cd packages/docs && deno fmt --check && deno lint && deno check astro.config.ts build_library.ts examples test src/playground",
+    // Runs each example in Deno, and compares what it logs.
+    "docs:test": "cd packages/docs && deno install --frozen && deno test -A test/examples.test.ts",
+    // Writes what they log. Review the diff after.
+    "docs:test:update": "deno task docs:test -- --update",
+    // The same in browsers, and the links, the editor and the diagrams, after
+    // `deno task docs:build`. DOCS_BROWSERS=webkit is for one of them.
+    "docs:test:site": "cd packages/docs && deno test -A test/site.test.ts",
+    // Add --with-deps for what the browsers need from Ubuntu or Debian.
+    "docs:install:browsers": "cd packages/docs && deno install --frozen && deno run -A npm:playwright install",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.
@@ -103,6 +123,7 @@
   },
   "exclude": [
     "./packages/benchmarks/",
+    "./packages/docs/",
     "./packages/interop/"
   ],
   "license": "MIT"

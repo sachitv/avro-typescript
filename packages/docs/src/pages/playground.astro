@@ -1,0 +1,54 @@
+---
+/* One large editor with all examples that run in a browser. */
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import Example from "../components/Example.astro";
+import { listExamples } from "../examples.ts";
+
+const examples = listExamples().filter(({ runsInBrowser }) => runsInBrowser);
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Playground",
+    description:
+      "Write code with this library in your browser, with its types and autocomplete.",
+    tableOfContents: false,
+    editUrl: false,
+  }}
+>
+  <p>
+    This runs the library in your browser. The editor knows its types: press
+    Ctrl+Space for suggestions, and Ctrl+Enter to run. Editing does not upload
+    your code. Running code can make network requests, and a shared link
+    contains the code. Review code from someone else before running it.
+  </p>
+  <div class="choose not-content">
+    <label for="choice">Start from</label>
+    <select id="choice">
+      {
+        examples.map(({ name }) => (
+          <option value={name} selected={name === "quickstart"}>
+            {name.replaceAll("_", " ")}
+          </option>
+        ))
+      }
+    </select>
+    <button type="button" id="share">Copy link to this code</button>
+  </div>
+  <Example name="quickstart" />
+  <script type="application/json" id="examples" set:html={JSON.stringify(examples).replaceAll("<", "\\u003c")} />
+</StarlightPage>
+
+<script>
+  import "../playground/playground_page.ts";
+</script>
+
+<style>
+  .choose {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+</style>

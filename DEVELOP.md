@@ -49,8 +49,9 @@
   and something there that starts to work fails the run too.
 - `deno task interop:js:npm`: the same with the npm package in Node, after
   `deno task npm:build`. CI runs both.
-- `deno task interop:guide`: runs the programs in `MIGRATING_FROM_AVSC.md` in
-  Node, each client with each server. It also needs `deno task npm:build`.
+- `deno task interop:guide`: runs the programs in the page about moving from
+  avsc, in `packages/docs`, in Node, each client with each server. It also needs
+  `deno task npm:build`.
 - `deno task interop:java`: the same calls between this library and Apache's
   library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
 - `deno task interop:serialization`: writes and reads random data with both, and
@@ -94,6 +95,73 @@
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.
+
+## Documentation
+
+`packages/docs` is the site with the documentation. It is a package of its own,
+as `packages/interop` is, and not part of what is published.
+
+- `deno task docs:dev`: serves the site while you write. It builds the library
+  of your branch when it starts.
+- `deno task docs:test`: runs every program in `packages/docs/examples` in Deno,
+  and compares what it logs with the `.out` file next to it. After a change,
+  write these files with `deno task docs:test:update`, and review the diff.
+- `deno task docs:build`: writes the site to `packages/docs/dist`. For a site in
+  a folder, such as on GitHub Pages, set `DOCS_SITE=https://sachitv.github.io`
+  and `DOCS_BASE=/avro-typescript`.
+- `deno task docs:test:site`: runs the same programs in Chromium and Firefox,
+  and checks the links, the diagrams, the editor and the layout on a phone. It
+  needs `deno task docs:build`, and the first time
+  `deno task docs:install:browsers`.
+- `deno task docs:lint`: checks the format and the types.
+
+The footer and Markdown exports show the package version or release tag, branch,
+and commit recorded when the browser library was built. Local builds flag
+uncommitted changes. To include a name in a local build, set `DOCS_BUILD_AUTHOR`
+to the name you want displayed in the resulting pages.
+
+After a change of the version in `deno.jsonc`, run `deno install --frozen=false`
+in `packages/docs`, as its lock file has the version too. A test checks it.
+
+To add an example, write `packages/docs/examples/name.ts`, run
+`deno task docs:test:update`, and put `<Example name="name" />` in a page.
+Programs in `examples/server` only run in Deno, and not in a browser. A page
+cannot have TypeScript that is not from an example, so that all of it is tested.
+Diagrams are in `packages/docs/diagrams`, as Mermaid. They begin with their
+size, so that the page does not move when they are drawn, and `docs:test:site`
+says what it has to be. A new page also goes in `packages/docs/src/sections.ts`.
+
+The first two programs in the README are those of the examples `quickstart` and
+`quickstart_file`, which a test checks.
+
+### Hosting
+
+CI builds and tests the site for every change, in `.github/workflows/docs.yml`.
+Cloudflare Pages is connected to the repository, and builds and deploys it on
+its own, without a token at GitHub. `main` goes to
+<https://avro-typescript.sachit.me>. Cloudflare does not wait for CI, so merge
+only when the `docs` check has passed.
+
+**Each branch gets a preview** of the docs when you push it:
+
+- Cloudflare comments on the pull request with two addresses. That of the
+  branch, such as `docs-site.avro-typescript.pages.dev` for `docs/site`, always
+  has its last build. The other one stays at that commit.
+- Only a push that changes one of the build watch paths below makes a new one.
+- Search engines do not index previews.
+
+It is Pages and not Workers, as the address of a preview on `workers.dev` has
+the name of the Cloudflare account in it. The settings of the project are:
+
+- Production branch: `main`, with previews for all other branches.
+- Root directory: `packages/docs`. In the main folder, Cloudflare would try to
+  install all of `.tool-versions`, and it cannot install Deno or Java.
+- Build command: `./build_cloudflare.sh`, which installs Deno first.
+- Build output directory: `dist`.
+- Variable `SKIP_DEPENDENCY_INSTALL`: `1`, as Deno installs the packages.
+- Build watch paths: `src/*`, `packages/docs/*`, `deno.jsonc` and
+  `.tool-versions`.
+- Comments on pull requests: on, for the address of the preview.
 
 ## Git hooks
 

@@ -1,0 +1,56 @@
+---
+title: HTTP
+description: Serve a protocol with a function from a Request to a Response, and call it with fetch.
+---
+
+import Example from "../../../components/Example.astro";
+
+`createFetchHandler` makes a function that takes a `Request` and returns a
+`Response`, which is what most runtimes expect. `createFetchTransport` calls it.
+
+<Example name="server/http" />
+
+The handler does not check who sends a request. Wrap it in a function of your
+own for that, as here, and for anything else that the server does. For calls
+from a browser on another origin, the wrapper also needs to handle CORS:
+`avro/binary` triggers a preflight, and the Avro handler itself rejects `OPTIONS`.
+
+## In other runtimes
+
+| Runtime            | How to serve `handler`                                                            |
+| ------------------ | --------------------------------------------------------------------------------- |
+| Deno               | `Deno.serve(handler)`                                                             |
+| Bun                | `Bun.serve({ port: 3000, fetch: handler })`                                       |
+| Cloudflare Workers | `export default { fetch: handler }`                                               |
+| Service workers    | `addEventListener("fetch", (event) => event.respondWith(handler(event.request)))` |
+
+## Status codes
+
+All Avro responses have the status 200, including errors. Other than that it
+responds with:
+
+- 405 if the method is not `POST`
+- 415 if the content type is not `avro/binary`
+- 400 if it cannot read the request
+
+## The client
+
+`createFetchTransport` accepts `method`, `headers`, and a `RequestInit` as `init`.
+It uses `POST` with `content-type: avro/binary` by default. A call fails if the
+status of the response is not OK. With `fetch`, you can pass a function to use in
+place of the global one, as the examples on the other pages do.
+
+## Other transports for one call
+
+`createWebSocketTransport` opens a WebSocket for each call, with options for
+subprotocols, the binary mode, a time limit for connecting, and a `socketFactory`
+for tests.
+
+For anything else, pass `createEmitter` a function that returns a new pair of
+streams for each request, and give `createListener` the other end. The emitter
+writes the request, closes the writable side, and then reads the response. After
+that it cancels the readable side, which has to end the connection if the server
+does not. For a `Deno.TcpConn`, pass `conn.readable` and a `BinaryWritable` object
+instead of `conn.writable`: its `write` must write the whole chunk (loop on
+`conn.write()` if needed), `close` calls `conn.closeWrite()` to leave the read
+side open, and `abort` closes the connection.

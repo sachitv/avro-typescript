@@ -1,0 +1,75 @@
+---
+title: Calls
+description: Define a protocol, handle its messages, and call it.
+---
+
+import Diagram from "../../../components/Diagram.astro";
+import Example from "../../../components/Example.astro";
+
+A protocol lists the messages that a server answers, with the types of each
+request, response and error. Client and server both have it.
+
+<Example name="rpc_call" />
+
+Three parts work together:
+
+1. `Protocol.create` makes the protocol, and `on` adds a handler for a message. A
+   handler gets the request as one object, and returns the response or a promise
+   of it.
+2. A **listener** answers requests on the server. `createFetchHandler` makes one
+   for each HTTP request.
+3. An **emitter** sends requests from the client. It gets a transport, which
+   connects it to the server.
+
+[HTTP](/rpc/http/) and [connections that stay open](/rpc/connections/) have the
+transports.
+
+## The protocol
+
+It is the JSON of the
+[specification](https://avro.apache.org/docs/1.12.0/specification/#protocol-declaration):
+
+| Attribute   | What it is                                                     |
+| ----------- | -------------------------------------------------------------- |
+| `protocol`  | The name                                                       |
+| `namespace` | The namespace of the protocol, and of types that have none     |
+| `types`     | Named types that several messages use                          |
+| `messages`  | The messages, by name                                          |
+
+The library does not preserve the specification's protocol-level `doc` field.
+It does preserve `doc` on messages.
+
+And a message has:
+
+| Attribute  | What it is                                                                          |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `request`  | The parameters, like the fields of a record                                         |
+| `response` | The type of the response                                                            |
+| `errors`   | The types of errors that it declares. Every message can also fail with a string     |
+| `one-way`  | `true` if there is no response. Then `response` is `"null"`, and there are no errors |
+
+## Plain values
+
+`Protocol.create` takes the options of [`createType`](/schemas/types/#what-createtype-accepts)
+as its second argument, and they apply to everything in the protocol. For
+example, with `{ wrapUnions: "auto", longEncoding: "number" }` handlers get, and
+callers can pass, plain values for unions and numbers for longs. Client and
+server can choose different options.
+
+- The union of a message's errors is always wrapped, so that it is clear which
+  error it is.
+- Types that are already in a `registry` that you pass keep their own options.
+
+## What is sent
+
+A call is a request and a response. With a per-call transport, the call request
+and response each carry a handshake at the start of the same message. A `NONE`
+response carries only the handshake; the client then resends the request with
+its protocol.
+
+<Diagram
+  name="two_way"
+  label="The client sends a handshake request and the call request. The server sends a handshake response and the call response."
+/>
+
+[Wire format](/rpc/wire-format/) has the details.

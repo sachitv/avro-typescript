@@ -1,0 +1,91 @@
+---
+title: Writing files
+description: Write Avro files to a stream or a buffer, compress them, and keep an index of their blocks.
+---
+
+import Example from "../../../components/Example.astro";
+
+<Example name="write_file" />
+
+- `AvroWriter.toStream(stream, options)` writes to a `WritableStream<Uint8Array>`.
+  `close()` closes the stream, or aborts it if not everything was written.
+- `AvroWriter.toBuffer(buffer, options)` writes to an `IWritableBuffer`, which has
+  `appendBytes(data)`, `isValid()` and `canAppendMore(size)`.
+
+`SyncAvroWriter` has the same method names. Its `toBuffer` takes an
+[`ISyncWritable`](/files/custom-storage/#single-values). Its `toStream` takes an
+`ISyncChunkSink`, which cannot be aborted: if a write failed, `close()` throws and
+leaves the sink open, so close it yourself.
+
+See [Sync and async APIs](/reference/sync-and-async/) for a runnable synchronous
+buffer round trip beside a streaming example.
+
+## Options
+
+| Option                       | What it does                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `schema`                     | The schema of the records, or a `Type`                                                                  |
+| `codec`                      | `"null"` (the default), `"deflate"`, or [one of your own](#codecs-of-your-own)                          |
+| `encoders`                   | The codecs of your own, by name                                                                         |
+| `metadata`                   | Keys and values for the header. Keys that start with `avro.` are reserved, and refused                  |
+| `blockSize`                  | Target size of uncompressed record data per block, 64,000 bytes by default                              |
+| `syncMarker`                 | The 16 bytes separating blocks; generated at random by default                                         |
+| `onBlock`                    | Called after [each block](#find-blocks-again)                                                           |
+| `wrapUnions`, `longEncoding` | As for a [type](/schemas/types/)                                                                        |
+
+## Compression
+
+`AvroWriter` and `AvroReader` use the web standards `CompressionStream` and
+`DecompressionStream`. Only in Node (from 22.3) do they use `node:zlib`, which is
+faster there. Each block is then compressed or decompressed on the calling
+thread.
+
+The streams have no synchronous form, so `SyncAvroWriter` and `SyncAvroReader`
+use `node:zlib`, which Node (from 22.3), Deno and Bun have built in. Browsers do
+not have it.
+
+In Node, `AvroReader` ignores extra bytes after the compressed data of a block, as
+`node:zlib` does. In other runtimes it refuses them, as the streams do.
+`SyncAvroReader` always ignores them. Files from Apache's Python library have such
+bytes.
+
+## Codecs of your own
+
+Give an encoder to the writer and a decoder to the reader, by the same name.
+
+<Example name="custom_codec" />
+
+- The names `"null"` and `"deflate"` are taken. Only `SyncAvroReader` and
+  `SyncAvroWriter` accept your own for `"deflate"`, which is how to use it without
+  `await` in a browser.
+- The example uses the asynchronous `Encoder` and `Decoder`. A sync registry
+  needs `SyncEncoder` and `SyncDecoder`, which return `Uint8Array` directly.
+  `CompressionStream` and `DecompressionStream` cannot implement those sync
+  interfaces. Use a synchronous raw DEFLATE implementation for a browser
+  override.
+- Codecs such as `snappy` and `zstandard` are not built in. A reader needs a
+  matching decoder before it can read a file that specifies one of them.
+- A decoder is given a view of the input, which it must not modify. The view's
+  `buffer` may hold more than the block.
+
+## Find blocks again
+
+`onBlock` tells you where each block is in the file, so that you can keep an index
+and later read only the blocks you need. `AvroWriter` and `SyncAvroWriter` both
+have it.
+
+<Example name="find_blocks" />
+
+- `offset` and `end` are positions in bytes from the start of the Avro file. The
+  `offset` of the first block is the size of the header.
+- It is also called for the blocks that `append()` and `close()` write. With
+  `AvroWriter`, it has been called by the time the promise of the call resolves.
+- If `onBlock` throws, the writer treats that as a failed write and refuses to
+  continue. It must not be an async function: `AvroWriter` does not wait for it,
+  and does not see its errors.
+- `onBlock` can use the writer. Store the block first, as this can write further
+  blocks. Records that it appends go into a later block.
+- While the writer is closing, `append()` and `flushBlock()` are refused:
+  `SyncAvroWriter` throws, and with `AvroWriter` the promise that they return is
+  rejected. Handle that rejection, for example with `.catch()`: `close()` does not
+  report it.

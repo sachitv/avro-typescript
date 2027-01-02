@@ -1,0 +1,55 @@
+---
+title: Custom storage
+description: Read and write through your own sources, sinks and buffers.
+---
+
+import Example from "../../../components/Example.astro";
+
+## Whole files
+
+Expose the file as a `ReadableStream<Uint8Array>` and pass it to
+`AvroReader.fromStream`. With Deno, that is
+`AvroReader.fromStream(file.readable)`.
+
+`SyncAvroReader.fromStream` takes a `SyncChunkSource`. Extend that class and
+implement `readNext()` and `close()`:
+
+- Closing the reader also closes the source.
+- The class provides a lock, which a reader holds until it is closed, so two
+  readers cannot share one source. The lock only stops a second Avro reader: do
+  not call `readNext()` yourself while a reader has it.
+- If your class already extends another, implement `ISyncLockableChunkSource`
+  instead, with your own `lock()`.
+
+`AvroFileParser` and `SyncAvroFileParser` take a `ChunkSource` and a
+`SyncChunkSource`. They have no `close()`: call `releaseLock()` to unlock the
+source, and close it yourself.
+
+## Single values
+
+A tap reads or writes values one after another, from or to a buffer.
+`IReadableBuffer` and `IWritableBuffer` are what to implement for your own.
+The example wraps `BlobReadableBuffer` so it can count reads without changing
+the results or the errors from the underlying buffer.
+
+<Example name="custom_buffer" />
+
+- `read(offset, size)` throws a `ReadBufferError` for an invalid range. For
+  example, `ReadableTap.isValid()` returns `false` for that error and propagates
+  other errors. A successful read may return a view; the caller must not modify it.
+- An `IWritableBuffer` has `appendBytes()`, `isValid()` and `canAppendMore(size)`.
+  `AvroWriter.toBuffer()` accepts one too. Throw a `WriteBufferError` when a
+  write exceeds capacity. Copy any input bytes you keep after `appendBytes()`
+  resolves, and await each append before starting the next.
+- `SyncAvroWriter.toBuffer()` takes an `ISyncWritable`: the same three methods
+  without promises, plus `appendBytesFrom(data, offset, length)`. Copy bytes
+  before returning if you need to retain them.
+
+For web streams, `StreamChunkSource` and `StreamChunkSink` wrap the stream, and
+`ChunkSourceBuffer` and `ChunkSinkBuffer` make a buffer of that for a tap.
+
+Import `ReadBufferError` and `WriteBufferError` from the package, also with the
+entry point `no-codegen`, [to throw or to catch them](/files/reading/#data-that-ends-too-early).
+
+When the data is already in memory, [a `SyncReadableTap`](/schemas/types/#read-several-values)
+is much faster.

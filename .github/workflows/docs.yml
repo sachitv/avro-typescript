@@ -1,0 +1,47 @@
+name: Docs
+
+on:
+  push:
+    branches: ["main"]
+    paths: &paths
+      - "src/**"
+      - "packages/docs/**"
+      - "deno.jsonc"
+      - "README.md"
+      - ".github/workflows/docs.yml"
+      - ".tool-versions"
+  workflow_dispatch:
+  pull_request:
+    paths: *paths
+
+# A newer commit of a pull request replaces the run of the one before.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    env:
+      # The guides of a pull request link to its own build, not the live site.
+      DOCS_SITE: ${{ github.event_name != 'pull_request' && 'https://avro-typescript.sachit.me' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .tool-versions
+      - name: Run each example in Deno
+        run: deno task docs:test
+      - name: Check the format and the types
+        run: deno task docs:lint
+      - name: Build the site
+        run: deno task docs:build
+      - name: Install the browsers
+        run: deno task docs:install:browsers --with-deps chromium firefox webkit
+      - name: Run each example in each browser, and check the site
+        run: deno task docs:test:site
+        env:
+          DOCS_BROWSERS: chromium,firefox,webkit

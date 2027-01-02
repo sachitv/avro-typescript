@@ -1,0 +1,25 @@
+{
+  // The site with the documentation. The tasks are in the deno.jsonc of the main
+  // folder.
+  //
+  // Not in the workspace of the library, which has no packages from npm.
+  "workspace": [],
+  "nodeModulesDir": "auto",
+  "imports": {
+    // What the examples import. The site has it in build_library.ts.
+    "@sachitv/avro-typescript": "../../src/mod.ts",
+    "@sachitv/avro-typescript/no-codegen": "../../src/mod_no_codegen.ts",
+    "@std/assert": "jsr:@std/assert@^1.0.19",
+    "@std/http": "jsr:@std/http@^1.0.0"
+  },
+  "compilerOptions": {
+    "lib": ["deno.window", "dom", "dom.iterable", "dom.asynciterable"]
+  },
+  "exclude": [
+    "dist",
+    ".astro",
+    "public/lib",
+    "node_modules",
+    "src/.build-info.json"
+  ]
+}

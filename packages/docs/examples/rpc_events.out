@@ -1,0 +1,5 @@
+server handshake BOTH
+client handshake BOTH
+Sample item
+client closed, pending: 0
+server closed, pending: 0

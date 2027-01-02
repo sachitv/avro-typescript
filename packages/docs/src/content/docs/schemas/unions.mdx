@@ -1,0 +1,59 @@
+---
+title: Unions
+description: Values of a union are wrapped in the name of their type by default. How to get plain values, and when that is not possible.
+---
+
+import Example from "../../../components/Example.astro";
+
+By default, a value of a union is wrapped in an object that names its type. With
+`wrapUnions: "auto"` it is the plain value.
+
+<Example name="unions" />
+
+The encoded data is the same in all cases.
+
+| `wrapUnions` | Values                                                                 |
+| ------------ | ---------------------------------------------------------------------- |
+| `"always"`   | Wrapped. This is the default                                           |
+| `"auto"`     | Plain, and wrapped in unions where JavaScript cannot tell them apart   |
+| `"never"`    | Plain, and an error for such a union                                   |
+
+`AvroReader`, `AvroWriter` and their synchronous versions accept the option too.
+A reader applies it to the schema of the file and to `readerSchema`, unless that
+is a `Type` already.
+
+## Types that look the same
+
+A union needs wrappers if two of its types are in the same group here:
+
+- `int`, `float`, `double`, `date`, `time-millis` and `local-timestamp-millis`
+- `long`, `decimal`, and the timestamps and times in micros or nanos. With
+  `longEncoding: "number"`, `long` is in the first group.
+- `string`, enums and `uuid`
+- `bytes` and `fixed`
+- records and `duration`
+
+A type of your own, such as a subclass, could look like any other. A union only
+leaves out the wrappers for it if the other type is `null`.
+
+## Which one to choose
+
+With `"auto"`, a change of the schema can change what your code gets. When an
+enum is added to `["null", "string"]`, for example, the union needs wrappers, and
+`"abc"` becomes `{ string: "abc" }`.
+
+- **For a schema of your own,** use `"never"` to get an error in that case. It
+  comes from `createType`, or for a union inside a record when the type is first
+  used, like other mistakes in the fields of a record.
+- **For files that others write,** give a `readerSchema` and use `"auto"`, so
+  that the values follow your schema and not that of each file. With `"never"`, a
+  union in the file's own schema that needs wrappers is an error, even with a
+  `readerSchema`.
+
+## Without wrappers
+
+- A wrapped value such as `{ string: "abc" }` is not valid, as it could also be a
+  record. If the union has a record with such a field, it is written as that
+  record, without an error. Only the defaults in a schema can still be wrapped.
+- A record that is a `Map`, `Date` or `Uint8Array` with the record's fields added
+  to it is only valid with wrappers, as it could also be a value of another type.

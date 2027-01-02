@@ -1,0 +1,57 @@
+---
+title: Sync and async APIs
+description: Choose between in-memory operations, synchronous file adapters, and asynchronous streams, with working examples of both.
+---
+
+import Example from "../../../components/Example.astro";
+
+Use synchronous methods when the bytes are already in memory or your source
+and sink are synchronous. Use asynchronous methods for web streams, network
+I/O, and browser compression. The sync and async paths use the same Avro
+encoding; the choice changes how you provide bytes and wait for results.
+
+| Task | Synchronous | Asynchronous |
+| --- | --- | --- |
+| Encode or decode a single value | `Type.toSyncBuffer()`, `Type.fromSyncBuffer()`; use `encodeInto()` and `fromBytes()` for byte views | `Type.toBuffer()` and `Type.fromBuffer()` return promises, but built-in types still do the in-memory work synchronously |
+| Process consecutive values | `Type.readSync()` and `skipSync()` with `SyncReadableTap`; `writeSync()` works with a compatible sync writable tap | `Type.read()` and `skip()` with `ReadableTap`; `Type.write()` writes to a `WritableTap` |
+| Resolve an older writer schema | `Resolver.fromBytes()` for a single value; `Resolver.readSync()` for a tap | `Resolver.read()` for an async tap |
+| Read an object container file | `SyncAvroReader.fromBuffer()` or `fromStream()` with a synchronous chunk source | `AvroReader.fromBuffer()`, `fromBlob()`, `fromStream()` or `await fromUrl()` |
+| Write an object container file | `SyncAvroWriter.toBuffer()` with `ISyncWritable`, or `toStream()` with `ISyncChunkSink` | `AvroWriter.toBuffer()` with `IWritableBuffer`, or `toStream()` with `WritableStream<Uint8Array>` |
+| Serve or call an RPC protocol | There is no synchronous RPC API | Use [`Protocol` and an RPC transport](/rpc/calls/), including [a connection in memory](/rpc/connections/#try-it-in-the-browser) |
+
+For a container writer, `append()`, `flushBlock()`, and `close()` return promises
+on the async API and are synchronous on the sync API. For a reader, use `for await`
+with `AvroReader.iterRecords()` and `for` or `Array.from()` with
+`SyncAvroReader.iterRecords()`. Both expose `getHeader()` and `close()`: await them
+only on the async reader.
+
+## Sync file in memory
+
+The writable buffer has a fixed capacity. The writer's `close()` flushes the
+last block; `getBufferCopy()` returns just the written bytes. Use an
+[`ISyncChunkSink`](/files/custom-storage/) for files that should not fit in a
+single buffer. This example uses the `/no-codegen` import to demonstrate that
+entry point; the same sync API is also available from the main import.
+
+<Example name="write_sync_file" />
+
+## Async file through a stream
+
+Start consuming the readable side before writing to a `TransformStream`, so
+the writer can make progress. Await `append()` and `close()`. The example
+collects the stream in memory to read it back; use `AvroReader.fromStream()` to
+consume a stream of file bytes incrementally.
+
+<Example name="quickstart_file" />
+
+## Codecs and runtime limits
+
+- The `null` codec works with both APIs, including in a browser.
+- Built-in synchronous `deflate` needs `node:zlib`, which is available in Deno,
+  Bun, and Node 22.3 or later. Browsers can use a
+  [synchronous codec override](/files/writing/#codecs-of-your-own) or the async
+  API with web streams that support `deflate-raw`.
+- The sync chunk interfaces do not accept web streams directly. Use
+  [custom storage](/files/custom-storage/) for implementing sources, sinks, and
+  buffers. For compressed blocks, peak memory also depends on the decompressed
+  data; see [reader limits](/files/limits/).

@@ -1,0 +1,2 @@
+InvalidMagicError
+Invalid AVRO file: incorrect magic bytes

@@ -1,0 +1,184 @@
+/*
+ * The colours are those of a Lancaster, an aircraft by the Avro that the format
+ * is named after: dark green, and the black and grey of its instruments.
+ */
+:root {
+  --avro-ink: #e4e8e3;
+  --avro-muted: #a3aca4;
+  --avro-paper: #151917;
+  --avro-raised: #1f2522;
+  --avro-code: #1a1f1c;
+  --avro-line: #2e3632;
+  --avro-line-strong: #59665e;
+  --avro-accent: #8cc9a1;
+  --avro-accent-soft: #24382c;
+  --avro-failed: #f0a08a;
+
+  --sl-font: "IBM Plex Sans Variable";
+  --sl-font-mono: "IBM Plex Mono";
+  --sl-content-width: 46rem;
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.125rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1rem;
+
+  --sl-color-white: #f2f5f1;
+  --sl-color-gray-1: #e4e8e3;
+  --sl-color-gray-2: #cbd2cb;
+  --sl-color-gray-3: #a3aca4;
+  --sl-color-gray-4: #59665e;
+  --sl-color-gray-5: #2e3632;
+  --sl-color-gray-6: #1f2522;
+  --sl-color-black: #151917;
+  --sl-color-accent-low: #24382c;
+  --sl-color-accent: #4c8f65;
+  --sl-color-accent-high: #8cc9a1;
+  --sl-color-bg-nav: #151917;
+  --sl-color-bg-sidebar: #151917;
+  --sl-color-hairline: #2e3632;
+}
+
+:root[data-theme="light"] {
+  --avro-ink: #1c231f;
+  --avro-muted: #56615a;
+  --avro-paper: #fafaf7;
+  --avro-raised: #f0f1ec;
+  --avro-code: #f4f5f0;
+  --avro-line: #dcdfd7;
+  --avro-line-strong: #98a39b;
+  --avro-accent: #22623d;
+  --avro-accent-soft: #dfeadf;
+  --avro-failed: #a33a1f;
+
+  --sl-color-white: #141a17;
+  --sl-color-gray-1: #1c231f;
+  --sl-color-gray-2: #2c3530;
+  --sl-color-gray-3: #56615a;
+  --sl-color-gray-4: #7d8880;
+  --sl-color-gray-5: #c5cbc3;
+  --sl-color-gray-6: #ecede8;
+  --sl-color-gray-7: #f4f5f0;
+  --sl-color-black: #fafaf7;
+  --sl-color-accent-low: #dfeadf;
+  --sl-color-accent: #22623d;
+  --sl-color-accent-high: #17472b;
+  --sl-color-bg-nav: #fafaf7;
+  --sl-color-bg-sidebar: #fafaf7;
+  --sl-color-hairline: #dcdfd7;
+}
+
+.expressive-code {
+  --ec-codeBg: var(--avro-code) !important;
+  --ec-frm-edBg: var(--avro-code) !important;
+  --ec-brdCol: var(--avro-line) !important;
+}
+
+/* Tables scroll by themselves, and not the whole page. */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: block;
+  overflow-x: auto;
+  font-size: var(--sl-text-sm);
+}
+
+/* The parts of an example belong together. */
+avro-example {
+  display: block;
+  margin-top: 1.25rem;
+  border: 1px solid var(--avro-line);
+  border-radius: 4px;
+  background: var(--avro-code);
+}
+
+avro-example .code {
+  min-width: 0;
+}
+
+avro-example .expressive-code .frame {
+  --ec-brdWd: 0px;
+}
+
+avro-example .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  border-block: 1px solid var(--avro-line);
+  font-size: var(--sl-text-sm);
+  color: var(--avro-muted);
+}
+
+avro-example[data-state="ok"] .status {
+  color: var(--avro-accent);
+}
+
+avro-example[data-state="failed"] .status {
+  color: var(--avro-failed);
+}
+
+avro-example .where {
+  padding-inline-end: 0.5rem;
+}
+
+avro-example .actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+avro-example button,
+.choose button,
+.choose select {
+  min-height: 2rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--avro-line-strong);
+  border-radius: 4px;
+  background: var(--avro-paper);
+  color: var(--avro-ink);
+  font: inherit;
+  font-size: var(--sl-text-sm);
+  cursor: pointer;
+}
+
+avro-example button:hover,
+.choose button:hover {
+  border-color: var(--avro-accent);
+}
+
+avro-example button[hidden] {
+  display: none;
+}
+
+avro-example .run {
+  min-width: 4rem;
+  border-color: var(--sl-color-accent);
+  background: var(--sl-color-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+:root:not([data-theme="light"]) avro-example .run {
+  background: var(--avro-accent);
+  border-color: var(--avro-accent);
+  color: #10201a;
+}
+
+avro-example .output {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-family: var(--__sl-font-mono);
+  font-size: var(--sl-text-code);
+  line-height: 1.6;
+  color: var(--avro-ink);
+}
+
+@media (pointer: coarse) {
+  avro-example button,
+  .choose button,
+  .choose select {
+    min-height: 2.75rem;
+  }
+}

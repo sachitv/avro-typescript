@@ -1,0 +1,44 @@
+---
+title: Apache Avro for TypeScript
+description: Read and write Apache Avro data, and call services over Avro RPC, in Deno, Node.js, Bun and browsers.
+tableOfContents: false
+editUrl: false
+---
+
+import Example from "../../components/Example.astro";
+
+Avro stores values as compact binary data, with a schema that says what is in
+them. This library reads and writes Avro data and supports [Avro RPC](/rpc/calls/)
+in Deno, Node.js, Bun and browsers, with no dependencies.
+
+Press **Run**: it runs in this page, with the library built from the same commit.
+
+<Example name="quickstart" />
+
+## Where to go
+
+- [Quickstart](/start/quickstart/): values, files and a changed schema, in five
+  minutes.
+- [Playground](/playground/): write code with the types of the library and
+  autocomplete.
+- [Types](/schemas/types/): what each schema is in JavaScript.
+- [Reading files](/files/reading/) and [writing files](/files/writing/): from a
+  buffer, a stream or a URL.
+- [RPC](/rpc/calls/): define a protocol, serve it, and call it over HTTP or a
+  connection that stays open.
+- [Moving from avsc](/reference/moving-from-avsc/): what is different, with
+  programs for both.
+- [Benchmarks](/reference/benchmarks/): measured performance and how to reproduce
+  it.
+
+## What it covers
+
+| Part of the specification | Here                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| Schemas                   | All primitive and complex types, and [logical types](/schemas/logical-types/)                |
+| Schema resolution         | Yes, with [documented differences](/reference/specification/)                                 |
+| Object container files    | Yes, with `null` and `deflate`, and [codecs of your own](/files/writing/#codecs-of-your-own) |
+| Protocols and RPC         | HTTP, WebSockets, TCP and other streams                                                      |
+
+CI compares the results with Apache's libraries for Java, C++ and Python, and
+makes [calls to other libraries](/rpc/other-libraries/) in both directions.
