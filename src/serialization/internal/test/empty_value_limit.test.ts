@@ -16,6 +16,7 @@ describe("claimEmptyValues", () => {
         RangeError,
         "more than 10000000 values in array items that take no bytes",
       );
+      assertThrows(() => claimEmptyValues(4, values, 7), RangeError, "than 7 ");
     }
   });
 });

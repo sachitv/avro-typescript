@@ -9,13 +9,18 @@ export const MAX_EMPTY_VALUES = 10_000_000;
  * Claims the values of one array block for a tap that has no other limits.
  * @param left How many more values the tap may make out of no bytes.
  * @param values How many the block makes.
+ * @param max How many it may make in all, for the error.
  * @returns How many are left after that.
  * @throws RangeError when there are not enough left.
  */
-export function claimEmptyValues(left: number, values: number): number {
+export function claimEmptyValues(
+  left: number,
+  values: number,
+  max = MAX_EMPTY_VALUES,
+): number {
   if (values > left) {
     throw new RangeError(
-      `The data has more than ${MAX_EMPTY_VALUES} values in array items that take no bytes, which is the most that one tap reads.`,
+      `The data has more than ${max} values in array items that take no bytes, which is the most that one tap reads.`,
     );
   }
   return left - values;
