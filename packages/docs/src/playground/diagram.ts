@@ -52,9 +52,6 @@ class Diagram extends HTMLElement {
     const { svg } = await mermaid.render(`diagram-${count++}`, this.#source);
     this.innerHTML = svg;
     const image = this.querySelector("svg")!;
-    // On a phone it scrolls rather than getting too small to read. Mermaid sets
-    // the size of the diagram as the largest width.
-    image.style.minWidth = `min(30rem, ${image.style.maxWidth})`;
     image.setAttribute("role", "img");
     image.setAttribute("aria-label", this.dataset.label!);
   }

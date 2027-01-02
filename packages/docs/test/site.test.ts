@@ -139,6 +139,13 @@ async function open(browser: Browser, path: string, width = 1280) {
   return { page, problems };
 }
 
+/** The size in `diagrams/`, and the one that Mermaid gave a diagram. */
+function getSizes(element: Element): { stored: string; drawn: number[] } {
+  const { width, height } = element.querySelector("svg")!.viewBox.baseVal;
+  const stored = (element as HTMLElement).style.getPropertyValue("--ratio");
+  return { stored, drawn: [width, height] };
+}
+
 /** Clicks Run, and returns the output when it is done. */
 async function run(page: Page, index: number): Promise<string> {
   const example = page.locator("avro-example").nth(index);
@@ -193,6 +200,14 @@ for (const name of NAMES) {
               ).map(({ text }) => text);
             });
             assertEquals(cut, [], "text that is cut off");
+            const { stored, drawn } = await diagram.evaluate(getSizes);
+            for (const [index, size] of stored.split(" / ").entries()) {
+              // Each browser measures text in a slightly different way.
+              assert(
+                Math.abs(Number(size) - drawn[index]) <= 0.05 * drawn[index],
+                `change "size" in diagrams/ from ${stored} to ${drawn}`,
+              );
+            }
           }
           await page.setViewportSize({ width: 375, height: 800 });
           const width = await page.evaluate(() =>
@@ -261,6 +276,25 @@ for (const name of NAMES) {
         await page.locator(".run").click();
         await page.locator(".run", { hasText: "Stop" }).click();
         await page.locator(".status", { hasText: /^Stopped$/ }).waitFor();
+        await page.close();
+      });
+
+      await t.step("switching an example stops the previous run", async () => {
+        const code = 'console.log("Old run started"); await new Promise<void>(() => {});';
+        const { page } = await open(
+          browser,
+          `${address}playground/#code=${btoa(code)}`,
+        );
+        await page.locator(".monaco-editor").first().waitFor();
+        await page.locator(".run").click();
+        await page.locator(".output", { hasText: "Old run started" }).waitFor();
+        await page.locator("#choice").selectOption("rpc_open_connection");
+        assertEquals(await page.locator(".run").textContent(), "Run");
+        assertEquals(await page.locator(".status").textContent(), "Output");
+        assertEquals(
+          await run(page, 0),
+          await readOutput("rpc_open_connection"),
+        );
         await page.close();
       });
     } finally {

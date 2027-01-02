@@ -52,7 +52,7 @@ export function toMarkdown(page: Page, root: string): string {
     })
     .replace(
       /<Diagram\s+name="([^"]+)"[^>]*\/>/g,
-      (_, name) => fence("mermaid", getDiagram(name)),
+      (_, name) => fence("mermaid", getDiagram(name).source),
     )
     // Links to other pages lead to their Markdown.
     .replace(

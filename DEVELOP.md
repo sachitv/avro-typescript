@@ -119,8 +119,9 @@ To add an example, write `packages/docs/examples/name.ts`, run
 `deno task docs:test:update`, and put `<Example name="name" />` in a page.
 Programs in `examples/server` only run in Deno, and not in a browser. A page
 cannot have TypeScript that is not from an example, so that all of it is tested.
-Diagrams are in `packages/docs/diagrams`, as Mermaid. A new page also goes in
-`packages/docs/src/sections.ts`.
+Diagrams are in `packages/docs/diagrams`, as Mermaid. They begin with their
+size, so that the page does not move when they are drawn, and `docs:test:site`
+says what it has to be. A new page also goes in `packages/docs/src/sections.ts`.
 
 The first two programs in the README are those of the examples `quickstart` and
 `quickstart_file`, which a test checks.

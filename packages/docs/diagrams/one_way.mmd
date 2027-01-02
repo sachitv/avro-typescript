@@ -1,7 +1,7 @@
+%% size: 613x364
 sequenceDiagram
     participant Client
     participant Server
-    Client->>Server: HandshakeRequest
-    Server-->>Client: HandshakeResponse (match=BOTH)
-    Client->>Server: One-way call request (metadata + payload)
-    Note over Client,Server: No response when schema is "null" and no errors.
+    Client->>Server: HandshakeRequest + one-way call request
+    Server-->>Client: HandshakeResponse (BOTH or CLIENT) + call envelope
+    Note over Client,Server: The client checks the handshake and ignores the call envelope.
