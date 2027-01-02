@@ -33,10 +33,12 @@
   not part of `deno fmt`, `deno lint`, `deno task test` or what is published.
 - `deno task interop:js`: makes RPC calls between this library and the other
   libraries for JavaScript, avsc and avro-js, over HTTP and TCP. It installs
-  them in `packages/interop/`. What does not work yet is in `EXPECTED_FAILURES`,
+  them in `packages/interop/`. What is known to fail is in `expectedFailures`,
   and something there that starts to work fails the run too.
 - `deno task interop:js:npm`: the same with the npm package in Node, after
   `deno task npm:build`. CI runs both.
+- `deno task interop:java`: the same calls between this library and Apache's
+  library for Java. It needs a JDK (21 or later) and Maven. CI runs it too.
 - `deno task coverage`: builds on the `test` task to emit coverage data to the
   `coverage` directory; serve the results with `deno task serve:coverage` if you
   want an HTML report that you can view in your browser.

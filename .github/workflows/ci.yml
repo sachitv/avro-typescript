@@ -97,6 +97,25 @@ jobs:
       - name: The same with the npm package in Node
         run: deno task interop:js:npm
 
+  interop_java:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.10"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: packages/interop/java/pom.xml
+      - name: Call Apache's library for Java, and the other way around
+        run: deno task interop:java
+
   validate-pr-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
