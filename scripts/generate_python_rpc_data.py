@@ -3,7 +3,8 @@
 Writes the files in test-data/interop/rpc/python, which the tests of the RPC
 transport read. The client has client.avpr and the server has server.avpr.
 
-Run it with `pip install avro==1.12.2 && python scripts/generate_python_rpc_data.py`.
+Run it with `deno task interop:golden:rpc`, after `deno task
+interop:install:python`.
 """
 
 import io

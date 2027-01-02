@@ -3,7 +3,7 @@
  * and reads the files that they write.
  *
  *   deno task interop:cpp       needs Docker
- *   deno task interop:python    needs Python with avro==1.12.2
+ *   deno task interop:python    after interop:install:python
  *
  * They only see values and files. C++ is not reliable with another version of a
  * schema and can crash, and Java covers that.

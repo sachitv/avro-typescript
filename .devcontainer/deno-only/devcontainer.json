@@ -1,11 +1,27 @@
 {
   "name": "Deno Only",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  // What the `interop` tasks need. The versions are those of CI, which also has
+  // Node 24.
   "features": {
     "ghcr.io/devcontainers-community/features/deno:1": {
       "version": "2.9.10"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "25",
+      "jdkDistro": "tem",
+      "installMaven": true,
+      "mavenVersion": "3.9.16"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.15",
+      "installTools": false
     }
   },
+  "postCreateCommand": "deno task interop:install",
   "customizations": {
     "vscode": {
       "settings": {},
