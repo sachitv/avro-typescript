@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
+import { FakeTime } from "@std/testing/time";
 import { MessageWriter } from "../message_writer.ts";
 import { frameMessage } from "../wire_format/framing.ts";
 
@@ -23,6 +24,8 @@ describe("MessageWriter", () => {
   });
 
   it("limits the time of each message", async () => {
+    // With real timers, a busy computer takes longer than the limit.
+    using time = new FakeTime();
     const delays = [15, 15, 15, 60];
     const writer = new MessageWriter(
       {
@@ -35,13 +38,19 @@ describe("MessageWriter", () => {
     );
     const message = Uint8Array.of(1);
     // Together they take longer than one can.
-    await Promise.all([1, 2, 3].map(() => writer.write(message)));
-    await assertRejects(
+    const writes = Promise.all([1, 2, 3].map(() => writer.write(message)));
+    // Each message starts a timer only when the one before is done.
+    for (let i = 0; i < 3; i++) {
+      await time.tickAsync(15);
+    }
+    await writes;
+    const late = assertRejects(
       () => writer.write(message),
       Error,
       "did not take a message in time",
     );
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await time.tickAsync(30);
+    await late;
   });
 
   it("writes nothing after a message that could not be written", async () => {
