@@ -17,6 +17,7 @@
     "jsr:@std/path@^1.1.6": "1.1.6",
     "jsr:@std/random@~0.1.5": "0.1.5",
     "jsr:@std/testing@^1.0.21": "1.0.21",
+    "npm:@devcontainers/cli@0.93.0": "0.93.0",
     "npm:avro-js@*": "1.12.1",
     "npm:avro-js@1.12.1": "1.12.1",
     "npm:avsc@*": "5.7.9",
@@ -96,6 +97,10 @@
     }
   },
   "npm": {
+    "@devcontainers/cli@0.93.0": {
+      "integrity": "sha512-6oaKr3HakQSU33REqORLQukMPS80HHIYiVnBmrSPZbeUlWQgQkF0vOehL1txiB3I84gv7asJ0Vt3jb8rmmmhsA==",
+      "bin": true
+    },
     "avro-js@1.12.1": {
       "integrity": "sha512-P8gTa620GdU/p1XXkWJup9Nkth3aEExgw8+0eyrKBrFLBW587iXOKyQfQ+TkgzyxUcMm8wo45KmPKujvPPRpsQ==",
       "dependencies": [

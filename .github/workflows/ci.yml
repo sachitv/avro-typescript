@@ -120,11 +120,9 @@ jobs:
       - name: Compare the data that both write and read
         run: deno task interop:serialization
       - name: The same without generated code
-        run: deno task interop:serialization --entry=../../src/mod_no_codegen.ts
+        run: deno task interop:serialization:no-codegen
       - name: The same where code generation is refused
-        run: deno task interop:serialization
-        env:
-          DENO_V8_FLAGS: "--disallow-code-generation-from-strings"
+        run: deno task interop:serialization:refused
 
   interop_cpp:
     runs-on: ubuntu-24.04-arm
