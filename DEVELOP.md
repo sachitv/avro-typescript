@@ -138,9 +138,17 @@ The first two programs in the README are those of the examples `quickstart` and
 
 CI builds and tests the site for every change, in `.github/workflows/docs.yml`.
 Cloudflare Pages is connected to the repository, and builds and deploys it on
-its own: `main` to <https://avro-typescript.sachit.me>, and each other branch to
-a preview on `pages.dev`. GitHub has no token for it. Cloudflare does not wait
-for CI, so merge only when the `docs` check has passed.
+its own, without a token at GitHub. `main` goes to
+<https://avro-typescript.sachit.me>. Cloudflare does not wait for CI, so merge
+only when the `docs` check has passed.
+
+**Each branch gets a preview** of the docs when you push it:
+
+- Cloudflare comments on the pull request with two addresses. That of the
+  branch, such as `docs-site.avro-typescript.pages.dev` for `docs/site`, always
+  has its last build. The other one stays at that commit.
+- Only a push that changes one of the build watch paths below makes a new one.
+- Search engines do not index previews.
 
 It is Pages and not Workers, as the address of a preview on `workers.dev` has
 the name of the Cloudflare account in it. The settings of the project are:

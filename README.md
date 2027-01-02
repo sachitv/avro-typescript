@@ -8,6 +8,8 @@
 Read and write [Apache Avro](https://avro.apache.org/) data, and call services
 over Avro RPC, in Deno, Node.js, Bun and browsers. It has no dependencies.
 
+**[Documentation and playground](https://avro-typescript.sachit.me)**
+
 ## Install
 
 ```sh
@@ -87,12 +89,9 @@ There is also `AvroReader.fromUrl`, `fromStream` and `fromBlob`.
 
 ## Documentation
 
-`deno task docs:dev` opens the site with the documentation. It has a playground
-with autocomplete, and its examples run in your browser with the library of your
-branch. The same pages are in
-[`packages/docs/src/content/docs`](https://github.com/sachitv/avro-typescript/tree/main/packages/docs/src/content/docs),
-and their programs in
-[`packages/docs/examples`](https://github.com/sachitv/avro-typescript/tree/main/packages/docs/examples):
+**<https://avro-typescript.sachit.me>** has all guides. Their examples run in
+your browser, and the [playground] has autocomplete. For coding agents, there is
+[`llms.txt`](https://avro-typescript.sachit.me/llms.txt).
 
 - **Schemas and values**: [types], [logical types], and [changing a schema]
 - **Files**: [reading] and [writing]
@@ -100,19 +99,20 @@ and their programs in
 - **Reference**: [differences from the specification], [moving from avsc], and
   [benchmarks]
 
-[Numbers]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/numbers.mdx
-[Unions]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/unions.mdx
-[types]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/types.mdx
-[logical types]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/logical-types.mdx
-[changing a schema]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/evolution.mdx
-[reading]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/files/reading.mdx
-[writing]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/files/writing.mdx
-[calls]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/calls.mdx
-[HTTP]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/http.mdx
-[connections that stay open]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/connections.mdx
-[differences from the specification]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/specification.mdx
-[moving from avsc]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/moving-from-avsc.md
-[benchmarks]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/benchmarks.mdx
+[Numbers]: https://avro-typescript.sachit.me/schemas/numbers/
+[Unions]: https://avro-typescript.sachit.me/schemas/unions/
+[types]: https://avro-typescript.sachit.me/schemas/types/
+[logical types]: https://avro-typescript.sachit.me/schemas/logical-types/
+[changing a schema]: https://avro-typescript.sachit.me/schemas/evolution/
+[reading]: https://avro-typescript.sachit.me/files/reading/
+[writing]: https://avro-typescript.sachit.me/files/writing/
+[calls]: https://avro-typescript.sachit.me/rpc/calls/
+[HTTP]: https://avro-typescript.sachit.me/rpc/http/
+[connections that stay open]: https://avro-typescript.sachit.me/rpc/connections/
+[differences from the specification]: https://avro-typescript.sachit.me/reference/specification/
+[moving from avsc]: https://avro-typescript.sachit.me/reference/moving-from-avsc/
+[playground]: https://avro-typescript.sachit.me/playground/
+[benchmarks]: https://avro-typescript.sachit.me/reference/benchmarks/
 
 [JSR](https://jsr.io/@sachitv/avro-typescript/doc) has every class, function and
 type. There are example projects for
@@ -122,4 +122,6 @@ type. There are example projects for
 
 ## Development
 
-See [DEVELOP.md](./DEVELOP.md).
+See [DEVELOP.md](./DEVELOP.md). The documentation is in
+[`packages/docs`](https://github.com/sachitv/avro-typescript/tree/main/packages/docs),
+and `deno task docs:dev` serves it with the library of your branch.
