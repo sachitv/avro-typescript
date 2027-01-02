@@ -13,9 +13,10 @@ export type ErrorHook<T = unknown> = (
 /**
  * Returns a type's JSON schema for an error message. A schema that cannot be
  * written as JSON (such as one with a NaN field default) is described by its
- * class and the reason instead, so the validation error is still raised.
+ * class and the reason instead, so the error that it is for is still raised.
+ * @internal
  */
-function describeSchema(type: Type): string {
+export function describeSchema(type: Type): string {
   try {
     return safeStringify(type.toJSON());
   } catch (error) {

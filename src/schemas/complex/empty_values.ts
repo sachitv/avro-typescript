@@ -1,5 +1,7 @@
 import { LogicalType } from "../logical/logical_type.ts";
 import { NullType } from "../primitive/null_type.ts";
+import { SyncReadableTap } from "../../serialization/tap_sync.ts";
+import type { Resolver } from "../resolver.ts";
 import type { Type } from "../type.ts";
 import { RecordType } from "./record_type.ts";
 
@@ -38,20 +40,49 @@ export function countEmptyValues(
 }
 
 /**
- * Like {@link countEmptyValues}, for data that is read into another type. A
- * reader's record can have more fields than the writer's, filled with defaults.
- * Only the items' own fields are looked at: ones added to a record deeper
- * inside, or to one in a union, are not counted.
+ * Like {@link countEmptyValues}, for data that is read into another type. Its
+ * fields that the writer does not have are filled with their defaults, which
+ * can be records or arrays with many values.
  *
- * @param reader The type to read into.
+ * Reads one item to count them, as items out of no bytes are all the same.
+ *
  * @param writer The type the data was written with.
+ * @param resolver Reads that data into the other type.
+ * @returns The number of values, or 0 for a type that takes up bytes.
  */
-export function countResolvedEmptyValues(reader: Type, writer: Type): number {
-  if (reader instanceof LogicalType) {
-    return countResolvedEmptyValues(reader.getUnderlyingType(), writer);
-  }
+export function countResolvedEmptyValues(
+  writer: Type,
+  resolver: Resolver,
+): number {
   const count = countEmptyValues(writer);
-  return count > 0 && reader instanceof RecordType
-    ? Math.max(count, 1 + reader.getFields().length)
-    : count;
+  if (count === 0) {
+    return 0;
+  }
+  const item = resolver.readSync(new SyncReadableTap(new ArrayBuffer(0)));
+  return Math.max(count, countValues(item));
+}
+
+/** Counts a value, and all that are in it. */
+function countValues(value: unknown): number {
+  const values = new Set<object>();
+  const open = [value];
+  let count = 0;
+  while (open.length > 0) {
+    count++;
+    const next = open.pop();
+    // The set is for what a logical type makes, which could contain itself.
+    if (typeof next === "object" && next !== null && !values.has(next)) {
+      values.add(next);
+      const parts = next instanceof Map
+        ? next.values()
+        : ArrayBuffer.isView(next)
+        ? []
+        : Object.values(next);
+      // One by one, as a call cannot have as many arguments as a large default.
+      for (const part of parts) {
+        open.push(part);
+      }
+    }
+  }
+  return count;
 }

@@ -198,6 +198,26 @@ describe("without maxItemsPerRecord", () => {
     );
   });
 
+  it("counts what is in the defaults that readerSchema adds", async () => {
+    const nested = nullRecords(18).items;
+    const value = Object.fromEntries(
+      nested.fields.map(({ name }) => [name, null]),
+    );
+    const reader = nullRecords(0);
+    Object.assign(reader.items, {
+      fields: [{
+        name: "nested",
+        type: { ...nested, name: "Nested" },
+        default: value,
+      }],
+    });
+    // The item, the record in it, and 18 nulls are 20 values.
+    await assertBothRefuseByDefault(
+      fileBytes(nullRecords(0), [nullArrayBytes(MILLION / 2 + 1)]),
+      { readerSchema: reader },
+    );
+  });
+
   it("does not allow more nulls in a larger file", async () => {
     const schema = {
       type: "record",
@@ -233,7 +253,7 @@ describe("without maxItemsPerRecord", () => {
     assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
   });
 
-  it("refuses too many nulls in a dropped field", async () => {
+  it("does not limit nulls in a dropped field", async () => {
     const field = (name: string, type: unknown) => ({ name, type });
     const record = (...fields: unknown[]) => ({
       type: "record",
@@ -241,12 +261,15 @@ describe("without maxItemsPerRecord", () => {
       fields,
     });
     const keep = field("keep", "int");
-    await assertBothRefuseByDefault(
-      fileBytes(record(field("drop", NULL_ARRAY), keep), [
-        [...nullArrayBytes(11 * MILLION), ...varint(7)],
-      ]),
-      { readerSchema: record(keep) },
-    );
+    // They are skipped in one step, so they take no time and no memory.
+    const bytes = fileBytes(record(field("drop", NULL_ARRAY), keep), [
+      [...nullArrayBytes(11 * MILLION), ...varint(7)],
+    ]);
+    const options = {
+      readerSchema: record(keep) as ParserOptions["readerSchema"],
+    };
+    assertEquals(await collectAsync(bytes, options), [{ keep: 7 }]);
+    assertEquals(collectSync(bytes, options), [{ keep: 7 }]);
   });
 
   it("allows more when maxItemsPerRecord does", async () => {

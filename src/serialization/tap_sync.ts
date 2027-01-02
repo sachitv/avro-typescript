@@ -1,7 +1,12 @@
+import { compareNumbers } from "./compare_numbers.ts";
 import { bigIntToSafeNumber } from "./conversion.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { decodeWithFastPath, encoder } from "./text_encoding.ts";
 import { TapBase } from "./tap.ts";
+import {
+  claimEmptyValues,
+  MAX_EMPTY_VALUES,
+} from "./internal/empty_value_limit.ts";
 import type { ISyncReadable, ISyncWritable } from "./buffers/buffer_sync.ts";
 import { ReadBufferError } from "./buffers/buffer_error.ts";
 import {
@@ -65,8 +70,7 @@ export interface SyncReadableTapLike {
   /**
    * Called with an array or map block's item count before the block is read or
    * skipped. A block skipped by its byte size is claimed too, but the blocks
-   * nested inside it are never visited, so they are not. Does nothing on a tap
-   * without an item limit.
+   * nested inside it are never visited, so they are not.
    * @param count The block's item count. It may be beyond the safe integer
    * range, and so rounded, for a map block skipped by its byte size.
    * @param emptyValues How many values each item makes out of no bytes, or 0
@@ -158,6 +162,7 @@ export interface SyncWritableTapLike {
  */
 export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
   private readonly buffer: ISyncReadable;
+  #emptyValuesLeft = MAX_EMPTY_VALUES;
 
   /**
    * Creates a new SyncReadableTap.
@@ -195,8 +200,18 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
     return this.buffer.canReadMore(this.pos);
   }
 
-  /** Does nothing: this tap has no item limit. */
-  claimItems(_count: number): void {}
+  /**
+   * Limits the values in array items that take no bytes, such as nulls, to 10
+   * million in all. There is no other item limit.
+   */
+  claimItems(count: number, emptyValues = 0): void {
+    if (emptyValues > 0) {
+      this.#emptyValuesLeft = claimEmptyValues(
+        this.#emptyValuesLeft,
+        count * emptyValues,
+      );
+    }
+  }
 
   /** Returns the buffer contents from the start up to the current cursor. */
   getValue(): Uint8Array {
@@ -452,28 +467,12 @@ export class SyncReadableTap extends TapBase implements SyncReadableTapLike {
 
   /** Compares 32-bit float values from this tap and another. */
   matchFloat(tap: SyncReadableTapLike): number {
-    const n1 = this.readFloat();
-    const n2 = tap.readFloat();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readFloat(), tap.readFloat());
   }
 
   /** Compares 64-bit double values from this tap and another. */
   matchDouble(tap: SyncReadableTapLike): number {
-    const n1 = this.readDouble();
-    const n2 = tap.readDouble();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readDouble(), tap.readDouble());
   }
 
   /** Compares fixed-length byte sequences from this tap and another. */

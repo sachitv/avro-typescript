@@ -57,7 +57,7 @@ describe("a union default for a logical type", () => {
     });
   }
 
-  const refused: [string, SchemaLike, unknown][] = [
+  const refused: [string, SchemaLike, unknown, string?][] = [
     ["a time before midnight", [TIME_MILLIS, "long"], -630],
     ["a time at the end of the day", [TIME_MILLIS, "long"], 86400000],
     ["a time in microseconds before midnight", [TIME_MICROS, "double"], -1],
@@ -66,13 +66,18 @@ describe("a union default for a logical type", () => {
       [TIME_MICROS, "double"],
       86400000000,
     ],
-    ["a timestamp that Date cannot hold", [TIMESTAMP, "double"], 8.64e15 + 1],
+    [
+      "a timestamp that Date cannot hold",
+      [TIMESTAMP, "double"],
+      8.64e15 + 1,
+      "is outside the range of a Date",
+    ],
     ["a string that is no UUID", [UUID, "bytes"], "abc"],
     ["a decimal with too many digits", [DECIMAL, "string"], "\u0001\u0000"],
   ];
-  for (const [name, type, value] of refused) {
+  for (const [name, type, value, message = "Invalid value"] of refused) {
     it(`cannot be ${name}`, () => {
-      assertThrows(() => getDefault(type, value), Error, "Invalid value");
+      assertThrows(() => getDefault(type, value), Error, message);
     });
   }
 

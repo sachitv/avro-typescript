@@ -5,12 +5,13 @@ import { AVRO_CONTENT_TYPE } from "./fetch.ts";
 
 /** Options for a handler of HTTP requests. */
 export interface FetchHandlerOptions
-  extends Omit<MessageTransportOptions, "mode"> {
+  extends Omit<MessageTransportOptions, "mode" | "framing"> {
   /**
-   * Called with what goes wrong on the server: a request that cannot be read, or
-   * a response that does not fit its schema. It is not called for the errors
-   * that handlers throw, as the client gets those. What it throws is ignored, as
-   * the client has to get a response.
+   * Called with what goes wrong on the server: what a handler throws, a request
+   * that cannot be read, or a response that does not fit its schema. It is not
+   * called for an `RpcError` with an error that the message declares, or with a
+   * string, as those are for the client. What it throws is ignored, as the client
+   * has to get a response.
    */
   onError?: (error: Error, request: Request) => void;
 }
@@ -73,10 +74,7 @@ export function createFetchHandler(
       },
     }, listenerOptions);
     listener.addEventListener("error", (event) => {
-      report(
-        (event as ErrorEvent).error ?? (event as CustomEvent).detail,
-        request,
-      );
+      report((event as ErrorEvent).error, request);
     });
     await listener.waitForClose();
 

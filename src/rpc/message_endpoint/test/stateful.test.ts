@@ -20,9 +20,12 @@ import {
   type BinaryDuplexLike,
   toBinaryDuplex,
 } from "../../protocol/transports/transport_helpers.ts";
+import { ReadableTap } from "../../../serialization/tap.ts";
 import {
+  encodeHandshakeRequest,
   encodeHandshakeResponse,
   type HandshakeRequestInit,
+  readHandshakeResponseFromTap,
 } from "../../protocol/wire_format/handshake.ts";
 import {
   type CallRequestEnvelope,
@@ -129,7 +132,7 @@ function createPeer(transport: BinaryDuplexLike) {
     close: () => duplex.writable.close(),
     read: async () => {
       const message = await reader.next();
-      return message && toArrayBuffer(message);
+      return message && toArrayBuffer(message.payload);
     },
     write: (message: Uint8Array) => writer.write(message),
     writeRaw: (bytes: number[]) =>
@@ -270,7 +273,7 @@ describe("Persistent connections", () => {
     const { call, emitter, errors, listener } = await start(createServer({
       twice: (n, { metadata, responseMetadata }) => {
         if (n < 0) {
-          throw new Error("negative");
+          throw new RpcError("string", "negative");
         }
         responseMetadata.set("got", metadata.get("key")!);
         return n;
@@ -300,7 +303,7 @@ describe("Persistent connections", () => {
         }
         responseMetadata.set("bad", 1 as unknown as Uint8Array);
         if (n < 0) {
-          throw new Error("negative");
+          throw new RpcError("string", "negative");
         }
         return n;
       },
@@ -582,6 +585,20 @@ describe("StatefulEmitter", () => {
     emitter.destroy();
   });
 
+  it("finds the call when the server sends the negative of the id", async () => {
+    const { call, emitter, request, respond } = await startRawServer();
+    const calls = [call(1), call(2)];
+    const ids: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const id = (await request()).metadata.get("id")!;
+      ids.push(new DataView(id.buffer, id.byteOffset).getInt32(0));
+    }
+    await respond(metadataWithId(-ids[1]), 20);
+    await respond(metadataWithId(-ids[0]), 10);
+    assertEquals(await Promise.all(calls), [10, 20]);
+    emitter.destroy();
+  });
+
   it("stays usable after a request that is not valid", async () => {
     const { call, emitter, request, respond } = await startRawServer();
     await assertRejects(() => call("no number" as unknown as number), Error);
@@ -638,6 +655,127 @@ describe("StatefulListener", () => {
     await client.close();
     await listener.waitForClose();
     assertEquals(await client.read(), null);
+  });
+
+  it("answers a handshake without a request, and then makes ids positive", async () => {
+    const { client, errors, listener } = await startListener({
+      twice: (n) => n * 2,
+    });
+    const handshakes: string[] = [];
+    listener.addEventListener("handshake", (event) => {
+      handshakes.push((event as CustomEvent).detail.response.match);
+    });
+    const shake = async (init: HandshakeRequestInit) => {
+      await client.write(await encodeHandshakeRequest(init));
+      // Only a handshake too, as there is no request to answer.
+      const response = (await client.read())!;
+      const tap = new ReadableTap(response);
+      const { match } = await readHandshakeResponseFromTap(tap);
+      assertEquals(tap.getPos(), response.byteLength);
+      return match;
+    };
+    const unknown = { ...client.handshake, clientHash: new Uint8Array(16) };
+    assertEquals(await shake(unknown), "NONE");
+    assertEquals(await shake(client.handshake), "BOTH");
+    assertEquals(handshakes, ["NONE", "BOTH"]);
+    for (
+      const [sent, received] of [
+        [metadataWithId(-7), metadataWithId(7)],
+        // avro-js only sends negative ones, so another client has sent this.
+        [metadataWithId(7), metadataWithId(7)],
+        // Not an id, so it comes back as it is.
+        [
+          new Map([["id", new Uint8Array(3)]]),
+          new Map([["id", new Uint8Array(3)]]),
+        ],
+        [new Map(), new Map()],
+      ] as [Map<string, Uint8Array>, Map<string, Uint8Array>][]
+    ) {
+      await client.request("twice", 3, sent);
+      const { metadata, payload } = await client.response();
+      assertEquals([metadata, payload], [received, 6]);
+    }
+    assertEquals(errors, []);
+    await client.close();
+    await listener.waitForClose();
+  });
+
+  it("keeps the id of a client that starts with a request", async () => {
+    const { client } = await startListener({ twice: (n) => n * 2 });
+    for (const isFirst of [true, false]) {
+      await client.request("twice", 3, metadataWithId(-7), isFirst);
+      const { metadata } = await client.response(isFirst);
+      assertEquals(metadata, metadataWithId(-7));
+    }
+  });
+
+  it("leaves the first message to a decoder that the caller has", async () => {
+    const decoded: number[] = [];
+    const { client, errors, listener } = await startListener({}, {
+      requestDecoder: (buffer) => {
+        decoded.push(buffer.byteLength);
+        return Promise.reject(new Error("refused"));
+      },
+    });
+    const handshake = await encodeHandshakeRequest(client.handshake);
+    await client.write(handshake);
+    await listener.waitForClose();
+    assertEquals([decoded, errors], [[handshake.length], ["refused"]]);
+  });
+
+  it("copies an id that is part of a larger buffer", async () => {
+    // As a Buffer in Node.
+    class View extends Uint8Array {
+      override slice(start?: number, end?: number) {
+        return this.subarray(start, end);
+      }
+    }
+    const memory = new View(12).fill(1);
+    const { client } = await startListener({
+      twice: (n, { metadata }) => {
+        metadata.get("id")!.fill(9);
+        return n * 2;
+      },
+    }, {
+      requestDecoder: async (buffer, options) => {
+        const envelope = await decodeCallRequestEnvelope(buffer, options);
+        memory.set(envelope.metadata.get("id")!, 4);
+        const metadata = new Map([["id", memory.subarray(4, 8)]]);
+        return { ...envelope, metadata };
+      },
+    });
+    await client.request("twice", 3, metadataWithId(-7), true);
+    const { metadata } = await client.response(true);
+    assertEquals(metadata, metadataWithId(-7));
+  });
+
+  it("closes the connection when it refuses a protocol twice", async () => {
+    const { client, errors, listener } = await startListener({});
+    const clientHash = new Uint8Array(16);
+    const unknown = { ...client.handshake, clientHash };
+    const refused = { ...unknown, clientProtocol: "no protocol" };
+    // Without a protocol it is a question, which a client can ask again.
+    for (const handshake of [unknown, unknown, refused, refused]) {
+      await client.write(await encodeHandshakeRequest(handshake));
+      const tap = new ReadableTap((await client.read())!);
+      assertEquals((await readHandshakeResponseFromTap(tap)).match, "NONE");
+    }
+    await listener.waitForClose();
+    assertEquals(errors, ["The protocol of the client was refused again."]);
+    assertEquals(await client.read(), null);
+  });
+
+  it("closes the connection when a handshake or its request is cut off", async () => {
+    for (const change of [-1, 1]) {
+      const { client, errors, listener } = await startListener({});
+      const handshake = await encodeHandshakeRequest(client.handshake);
+      const message = new Uint8Array(handshake.length + change);
+      message.set(handshake.subarray(0, message.length));
+      await client.write(message);
+      await listener.waitForClose();
+      assertEquals(errors.length, 1);
+      assertEquals(await client.read(), null);
+    }
   });
 
   it("answers a one-way message if it has the handshake", async () => {

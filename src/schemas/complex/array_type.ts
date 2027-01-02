@@ -21,6 +21,7 @@ import {
   type CompiledSyncRecordBlockReaderProvider,
 } from "./record_reader_strategy.ts";
 import { countEmptyValues, countResolvedEmptyValues } from "./empty_values.ts";
+import { getFixedByteSize } from "./fixed_byte_size.ts";
 import { readBlockCountSync } from "../../serialization/block_count_sync.ts";
 import { BooleanType } from "../primitive/boolean_type.ts";
 import { DoubleType } from "../primitive/double_type.ts";
@@ -98,11 +99,13 @@ function assertArrayLength(length: number): void {
  * @param tap The tap to read from.
  * @param readElement Function to read a single element.
  * @param collect Function to collect each read element.
+ * @param emptyValues How many values each element makes out of no bytes.
  */
 export async function readArrayInto<T>(
   tap: ReadableTapLike,
   readElement: (tap: ReadableTapLike) => Promise<T>,
   collect: (value: T) => void,
+  emptyValues = 0,
 ): Promise<void> {
   while (true) {
     const rawCount = await tap.readLong();
@@ -116,6 +119,7 @@ export async function readArrayInto<T>(
       count = -count;
       await tap.skipLong();
     }
+    tap.claimItems?.(count, emptyValues);
     for (let i = 0; i < count; i++) {
       collect(await readElement(tap));
     }
@@ -145,6 +149,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   #recordBlockReader: CompiledSyncRecordBlockReader | null | undefined =
     undefined;
   #emptyValues: number | undefined;
+  #itemSize: number | null | undefined;
 
   /**
    * Creates a new ArrayType.
@@ -200,6 +205,14 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
   /** How many values each item makes out of no bytes. */
   #getEmptyValues(): number {
     return this.#emptyValues ??= countEmptyValues(this.#itemsType);
+  }
+
+  /** How many bytes every item takes, or undefined if they differ. */
+  #getItemSize(): number | undefined {
+    if (this.#itemSize === undefined) {
+      this.#itemSize = getFixedByteSize(this.#itemsType) ?? null;
+    }
+    return this.#itemSize ?? undefined;
   }
 
   /**
@@ -365,6 +378,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
    * @param tap The tap to skip from.
    */
   public override async skip(tap: ReadableTapLike): Promise<void> {
+    const itemSize = this.#getItemSize();
     // Skip blocks until terminator.
     while (true) {
       const rawCount = await tap.readLong();
@@ -377,12 +391,18 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
         // length for the block. Taking the absolute value yields the element
         // count while the size lets us skip the entire block efficiently.
         count = -count;
+        // Skipped whole, so items that take no bytes cost nothing here.
+        tap.claimItems?.(count);
         const blockSize = bigIntToSafeNumber(
           await tap.readLong(),
           "Array block size",
         );
         await tap.skipFixed(blockSize);
+      } else if (itemSize !== undefined) {
+        tap.claimItems?.(count);
+        await tap.skipFixed(count * itemSize);
       } else {
+        tap.claimItems?.(count, this.#getEmptyValues());
         for (let i = 0; i < count; i++) {
           await this.#itemsType.skip(tap);
         }
@@ -394,6 +414,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
    * Advances the sync tap past the encoded array without decoding elements.
    */
   public override skipSync(tap: SyncReadableTapLike): void {
+    const itemSize = this.#getItemSize();
     while (true) {
       const rawCount = tap.readLong();
       if (rawCount === 0n) {
@@ -409,6 +430,9 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
           "Array block size",
         );
         tap.skipFixed(blockSize);
+      } else if (itemSize !== undefined) {
+        tap.claimItems(count);
+        tap.skipFixed(count * itemSize);
       } else {
         tap.claimItems(count, this.#getEmptyValues());
         for (let i = 0; i < count; i++) {
@@ -431,6 +455,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       (value) => {
         result.push(value);
       },
+      this.#getEmptyValues(),
     );
     return result;
   }
@@ -679,6 +704,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       n = -n;
       await tap.skipLong(); // skip size
     }
+    tap.claimItems?.(Number(n), this.#getEmptyValues());
     return n;
   }
 
@@ -691,6 +717,7 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
       n = -n;
       tap.skipLong();
     }
+    tap.claimItems(Number(n), this.#getEmptyValues());
     return n;
   }
 
@@ -716,23 +743,32 @@ export class ArrayType<T = unknown> extends BaseType<T[]> {
     return new ArrayResolver<T>(
       this,
       itemResolver,
-      countResolvedEmptyValues(this.#itemsType, writerType.getItemsType()),
+      writerType.getItemsType(),
     );
   }
 }
 
 class ArrayResolver<T> extends Resolver<T[]> {
   #itemResolver: Resolver<T>;
-  #emptyValues: number;
+  #writerItemsType: Type;
+  /** How many values each item makes out of no bytes. Made when first used. */
+  #emptyValues?: number;
 
   constructor(
     reader: ArrayType<T>,
     itemResolver: Resolver<T>,
-    emptyValues: number,
+    writerItemsType: Type,
   ) {
     super(reader);
     this.#itemResolver = itemResolver;
-    this.#emptyValues = emptyValues;
+    this.#writerItemsType = writerItemsType;
+  }
+
+  #getEmptyValues(): number {
+    return this.#emptyValues ??= countResolvedEmptyValues(
+      this.#writerItemsType,
+      this.#itemResolver,
+    );
   }
 
   public override async read(tap: ReadableTapLike): Promise<T[]> {
@@ -745,16 +781,21 @@ class ArrayResolver<T> extends Resolver<T[]> {
       (value) => {
         result.push(value);
       },
+      this.#getEmptyValues(),
     );
     return result;
   }
 
   public override readSync(tap: SyncReadableTapLike): T[] {
     const itemResolver = this.#itemResolver;
-    return readItemsSync<T>(tap, this.#emptyValues, (items, start, count) => {
-      for (let i = start; i < start + count; i++) {
-        items[i] = itemResolver.readSync(tap);
-      }
-    });
+    return readItemsSync<T>(
+      tap,
+      this.#getEmptyValues(),
+      (items, start, count) => {
+        for (let i = start; i < start + count; i++) {
+          items[i] = itemResolver.readSync(tap);
+        }
+      },
+    );
   }
 }

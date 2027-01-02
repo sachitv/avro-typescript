@@ -1528,6 +1528,29 @@ describe("UnionType.createResolver for a logical type", () => {
   });
 });
 
+describe("UnionType.createResolver with a default of NaN", () => {
+  const record: SchemaLike = {
+    type: "record",
+    name: "Reading",
+    fields: [{ name: "value", type: "double", default: NaN }],
+  };
+
+  it("says that no branch matches, whichever schema has the default", () => {
+    for (
+      const [writer, reader] of [
+        [record, ["null", "int"]],
+        ["int", ["null", record]],
+      ] as SchemaLike[][]
+    ) {
+      assertThrows(
+        () => createType(reader!).createResolver(createType(writer!)),
+        Error,
+        "Schema evolution not supported from writer type",
+      );
+    }
+  });
+});
+
 describe("UnionType.createResolver with ignoreNamespaces", () => {
   const writer = createType({ type: "fixed", name: "a.Hash", size: 2 });
   const bytes = writer.toSyncBuffer(new Uint8Array([1, 2]));

@@ -179,10 +179,14 @@ it could also be a record. If the union has a record with such a field, it is
 written as that record, without an error. Only the defaults in a schema can
 still be wrapped.
 
-`wrapUnions: "never"` throws for such a union instead. The encoded data is the
-same in all cases. `AvroReader`, `AvroWriter` and their synchronous versions
-accept the option as well. A reader applies it to the schema of the file and to
-`readerSchema`, unless that is a `Type` already.
+A record that is a `Map`, `Date` or `Uint8Array` with the record's fields added
+to it is only valid with wrappers, as it could also be a value of another type.
+
+`wrapUnions: "never"` throws if values of a union cannot be told apart, where
+`"auto"` keeps the wrappers. The encoded data is the same in all cases.
+`AvroReader`, `AvroWriter` and their synchronous versions accept the option as
+well. A reader applies it to the schema of the file and to `readerSchema`,
+unless that is a `Type` already.
 
 With `"auto"`, a change of the schema can change what your code gets. When an
 enum is added to `["null", "string"]`, for example, the union needs wrappers,
@@ -209,6 +213,12 @@ Reading or writing a larger `long` throws an error, so a value never changes
 without notice. The encoded data is the same. Logical types keep the values that
 they have: `timestamp-millis` is still a `Date` and `timestamp-micros` a bigint.
 Readers and writers of files accept the option too.
+
+### `timestamp-millis` is a `Date`
+
+A `Date` ends in the year 275760, and begins as long before 1970. Reading a
+`timestamp-millis` beyond that throws a `RangeError`. To read such data, use a
+plain `long` for that field in your `readerSchema`.
 
 ### Missing record fields are written with their default
 
@@ -279,6 +289,9 @@ A number that is too large for 32 bits, such as `1e300`, becomes `Infinity`.
 Round a number with `Math.fround()` to get the value that will be read back, or
 use a `double` to keep all 64 bits.
 
+`NaN` comes after all other numbers, in a `float` and in a `double`, and is
+equal to itself. The specification does not say so, but Java does the same.
+
 ### A default of -0
 
 The file writers write a `float` or `double` default of -0 as `-0.0` in the
@@ -335,6 +348,28 @@ resolver.fromBytes(bytes); // { id: 1n, active: true }
 
 It treats the array as the `fromBytes()` of a type does. For files, give
 `readerSchema` to the reader instead.
+
+#### Put `long` before `float` in a union
+
+If the other schema has a union, a value goes to the first branch that can read
+it, as the
+[specification](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
+says. A `float` can read a `long`, but large numbers lose digits:
+
+```typescript
+const count = createType("long");
+const data = new Uint8Array(count.toSyncBuffer(16777217n));
+
+const floatFirst = createType(["float", "long"]);
+floatFirst.createResolver(count).fromBytes(data); // { float: 16777216 }
+
+const longFirst = createType(["long", "float"]);
+longFirst.createResolver(count).fromBytes(data); // { long: 16777217n }
+```
+
+Apache's library for Java takes the branch of the same type, and so gives the
+`long` for both. This is only about reading with another schema. Without one,
+each value stays in the branch that it was written with.
 
 ## Reading Avro Files
 
@@ -400,12 +435,15 @@ await reader.close();
   space in the file, such as nulls and records of nulls. Those can make 10
   million values, or as many as this option when it is higher: a wrong count in
   a tiny file could otherwise use up all memory. Null fields that `readerSchema`
-  drops count towards that as well. This does not make files from untrusted
-  sources safe to read, as a schema can be made to turn little data into very
-  many values in other ways. Read such files in a process of their own, with a
-  memory limit. Fields that `readerSchema` drops count too, except items nested
-  in a dropped block that is stored with its byte size, which is skipped whole.
-  Iterating to a record over the limit throws a `RangeError`.
+  drops from array items count towards that as well, but an array that it drops
+  only counts towards this option, and not towards the 10 million. `ReadableTap`
+  and `SyncReadableTap` have the same limit of 10 million, for all that is read
+  with one tap. This does not make files from untrusted sources safe to read, as
+  a schema can be made to turn little data into very many values in other ways.
+  Read such files in a process of their own, with a memory limit. Fields that
+  `readerSchema` drops count too, except items nested in a dropped block that is
+  stored with its byte size, which is skipped whole. Iterating to a record over
+  the limit throws a `RangeError`.
 - `closeHook`: run cleanup once the reader is closed. A closed reader returns no
   more records, so finish reading first.
 - `fetchInit`: pass custom `RequestInit` when fetching URLs.
@@ -691,6 +729,15 @@ two cases:
 
   The same goes for a logical type of your own on a record or an enum with such
   a name: next to a map or an array, its key is `record` or `enum`.
+
+## UUIDs of every version
+
+The specification names RFC 4122 for the `uuid` logical type, which only has the
+versions 1 to 5. [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) replaces it,
+with newer ones such as version 7. This library accepts any version and variant.
+
+A `uuid` on a `string` keeps upper and lower case as you write it. On a `fixed`,
+it is always read in lower case, as its 16 bytes do not have the case.
 
 # Avro Protocol Wire Format Support
 
@@ -1191,12 +1238,35 @@ catalog.on("lookup", async (req: any) => {
 #### Errors
 
 A handler throws an `RpcError` to fail with an error that the message declares.
-It takes the full name of the error's type, and its value. Everything else that
-a handler throws is sent as a string, which every message can fail with: the
-message of an `Error`, or the value as text. Do not throw errors whose message
-the client must not see.
+It takes the full name of the error's type, and its value. Every message can
+also fail with a string: `throw new RpcError("string", "sold out")`.
 
-On the client, `emit` throws an `RpcError` for each of them:
+A value in a wrapper does the same: `{ "org.example.NotFound": { sku } }`, or
+`{ string: "sold out" }`. The client always gets these errors, if it waits for a
+response.
+
+Of anything else that a handler throws, the client only learns that there was an
+`internal error`, as the message can contain something that the client must not
+see. The `error` event of the listener, or `onError` of `createFetchHandler`,
+has the original. For a request or a response that does not fit its schema, a
+message that the server does not have, or a call that takes too long, the client
+gets a fixed text that says so, without the details.
+
+To get the details on the client while you work on a server, set `environment`:
+
+```typescript ignore
+const handler = createFetchHandler(catalog, {
+  environment: Deno.env.get("NODE_ENV") === "development"
+    ? "development"
+    : "production", // The default
+  onError: (error) => console.error("RPC error", error),
+});
+```
+
+`createListener` has the same option. The library never reads the environment
+variables itself.
+
+On the client, `emit` throws an `RpcError` for each of these errors:
 
 ```typescript ignore
 try {
@@ -1211,9 +1281,6 @@ try {
   }
 }
 ```
-
-A response that does not fit its schema also gives the client an error. The
-details are only in the `error` event of the listener.
 
 #### Serving over HTTP
 
@@ -1329,11 +1396,16 @@ const [first, second] = await Promise.all([
   catalog.emit("lookup", { sku: "ABC-123" }, emitter),
   catalog.emit("lookup", { sku: "ABC-124" }, emitter),
 ]);
-emitter.destroy();
+await emitter.close();
 ```
 
 Any other pair of a readable and a writable stream of bytes works too, such as a
 `Deno.TcpConn`.
+
+For TCP, call `setNoDelay()` of the `Deno.TcpConn`, or `setNoDelay(true)` of the
+socket in Node, on both ends. Otherwise the system holds small messages back: in
+a test on one computer, 10 calls at the same time took 42 ms without it, and 1
+ms with it.
 
 - **The emitter does not connect again.** When the connection ends, all calls
   that are not done fail, `emitter.destroyed` is true, and later calls fail too.
@@ -1346,14 +1418,39 @@ Any other pair of a readable and a writable stream of bytes works too, such as a
   listener responds in the order of the requests. The emitter expects that order
   from a server that does not send the `id` back, and no response to one-way
   messages, as the specification says.
+- **avsc, and Java's `NettyTransceiver` and `NettyServer`**, separate messages
+  in another way than the specification says. Use `framing: "netty"` to talk to
+  them, with `createEmitter` or with `createListener`. Over HTTP they work
+  without it. An emitter with this framing can have 65,535 calls at the same
+  time, and calls that you stop count until their response arrives. avsc clients
+  with `noPing` do not work, and a connection is for one avsc `scope`.
+- **Apache's `avro-js` works too**, as a client and as a server. It starts with
+  a handshake only, and answers an `id` with its negative, so a listener makes
+  the negative ids of a client that starts that way positive. `avro-js` does not
+  tell the server which messages are one-way, so it gets a response to them, and
+  reports that as an `orphan response`. The call itself works.
+- **The listener closes the connection** when a client sends its protocol and it
+  is refused, for the second time. Until then the client can try again.
 - **Limits are for each request**, and not for the connection: `requestTimeout`
   and `maxRequestSize`. Receiving a request, handling it and sending the
   response can each take as long as `requestTimeout`. A listener handles at most
   100 requests of a connection at the same time, and does not read from it
   before one is done. A connection without requests stays open.
+- `emitter.close()` waits for the calls that are not done, and then closes the
+  connection. `emitter.destroy()` closes it at once, and those calls fail.
+- `emitter.ping()` checks that the server answers. It calls no handler. Use it
+  to find out that a connection is broken, or to keep one open that something
+  closes when it is not used. Set a limit with the `requestTimeout` of the
+  emitter, or for one ping:
+  `emitter.ping({ signal: AbortSignal.timeout(5_000) })`. Both also work with an
+  emitter that opens a transport for each call.
 - `listener.destroy()` answers the requests that it has, and then closes the
   connection. `listener.destroy(true)` answers them with an error. To wait for
   that, use `listener.waitForClose()`.
+- **A request can have at most a million values in array items that take no
+  bytes**, such as `null`s, over HTTP too. A few bytes can claim any number of
+  those, so `maxRequestSize` does not stop them. In a response the limit is 10
+  million.
 - **A server that accepts a WebSocket but never answers** keeps calls waiting,
   as there is no limit by default. Set one with
   `createWebSocketDuplex(socket, { connectTimeoutMs: 10_000 })`, or with the
@@ -1372,8 +1469,38 @@ sequenceDiagram
     Server-->>Client: Response 1
 ```
 
-The specification does not say how to do this over WebSockets, so this is made
-for two ends that use this library.
+The specification does not say how to do this over WebSockets, so there both
+ends have to use this library.
+
+#### Calling other libraries
+
+CI checks calls in both directions between this library and these:
+
+|              | HTTP | TCP, or another pair of streams | What to know                                                                                             |
+| ------------ | ---- | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| avsc 5       | yes  | `framing: "netty"`              | Not with `noPing`                                                                                        |
+| avro-js 1.12 | yes  | yes                             | With TCP, it reports an `orphan response` after a one-way message                                        |
+| Java 1.12    | yes  | yes, with `SocketServer`        | `framing: "netty"` for `NettyServer`. For its clients, do not turn off `exposeProtocol` of your listener |
+| Python 1.12  | yes  | none                            | Checked with recorded messages. The same for its clients                                                 |
+
+Over HTTP no `framing` is needed. Apache's library for C++ has no RPC.
+
+In Node, a socket becomes a pair of streams with `toWeb`. This calls an avsc
+server over TCP:
+
+```typescript ignore
+import net from "node:net";
+import { Readable, Writable } from "node:stream";
+
+const socket = net.connect(8080).setNoDelay(true);
+const emitter = catalog.createEmitter({
+  readable: Readable.toWeb(socket),
+  writable: Writable.toWeb(socket),
+}, { framing: "netty", requestTimeout: 10_000 });
+```
+
+[Moving RPC code from avsc](./MIGRATING_FROM_AVSC.md) has whole programs, and
+what is different.
 
 #### Time limits and stopping a call
 
@@ -1425,6 +1552,7 @@ await catalog.emit("lookup", { sku: "ABC-123" }, emitter, {
 ```
 
 The key `id` is taken: it has the number of the request, in both directions.
+With `framing: "netty"` that number is in the frame, and there is no `id`.
 
 #### When client and server have different protocols
 
@@ -1458,11 +1586,18 @@ const protocol = await discoverProtocol(
 console.log(protocol.getMessageNames());
 ```
 
+It also works over a connection, such as TCP, which it closes afterwards. For
+avsc or Java with Netty, add `{ framing: "netty" }`.
+
+There is no time limit by default. Set `requestTimeout` for a server that may
+not answer: `discoverProtocol(transport, { requestTimeout: 10_000 })`, with a
+transport as above.
+
 Listeners send their protocol to clients that they do not know. With
 `exposeProtocol: false` they only do so after the client has sent its own, which
-stops `discoverProtocol`, and clients that need it in the first response, such
-as Apache's for Python. It does not keep the protocol secret, as anyone can send
-a protocol.
+stops `discoverProtocol`, and clients that need it in the first response: those
+of Apache's implementations for Java and Python. It does not keep the protocol
+secret, as anyone can send a protocol.
 
 #### Observing emitter/listener events
 
@@ -1471,8 +1606,7 @@ events. Hook into these to log handshakes, detect transport errors, or see when
 pending calls were interrupted:
 
 Internally, `MessageEndpoint` (the shared base class) calls
-`dispatchEvent(new CustomEvent(...))` for `handshake` and `eot` events, and
-falls back to `CustomEvent` for `error` when `ErrorEvent` is unavailable. A
+`dispatchEvent(new CustomEvent(...))` for `handshake` and `eot` events. A
 `CustomEvent` is part of the standard DOM EventTarget API and simply carries an
 arbitrary `.detail` payload—in this case the request/response pair or the
 pending-count metadata.
@@ -1485,10 +1619,7 @@ function attachDiagnostics(endpoint: EventTarget) {
   });
 
   endpoint.addEventListener("error", (event) => {
-    const err = event instanceof ErrorEvent
-      ? event.error
-      : (event as CustomEvent).detail;
-    console.error("RPC error", err);
+    console.error("RPC error", (event as ErrorEvent).error);
   });
 
   endpoint.addEventListener("eot", (event) => {
@@ -1516,9 +1647,9 @@ attachDiagnostics(emitter);
   outgoing request and received response payloads. Handlers receive a
   `CustomEvent` whose `.detail` contains `{ request, response }`, matching the
   values supplied in `Protocol`'s internal `dispatchHandshake`.
-- `error` delivers framing/decoding errors (either via `ErrorEvent#error` when
-  the global `ErrorEvent` constructor exists, or via a `CustomEvent#detail`
-  fallback used by `dispatchError`).
+- `error` delivers framing/decoding errors. The error is in `event.error`, and
+  also in `event.detail`, in every runtime. Do not use `instanceof ErrorEvent`,
+  as Node has no `ErrorEvent` before version 25.
 - `eot` (“end of transmission”) reports how many pending requests were
   interrupted when the endpoint shuts down, allowing callers to retry or fail
   outstanding work.

@@ -60,7 +60,7 @@ function startServer({ delay = 5 } = {}) {
     handled.push("twice");
     const { n } = request as { n: number };
     if (n < 0) {
-      throw new Error("negative");
+      throw new RpcError("string", "negative");
     }
     return n * 2;
   });

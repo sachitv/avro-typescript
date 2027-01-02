@@ -1,13 +1,20 @@
 import { abortAfter, untilAborted } from "../message_endpoint/abort.ts";
-import { FrameAssembler } from "./frame_assembler.ts";
+import {
+  type ConnectionFraming,
+  type FramedMessage,
+  getConnectionFraming,
+  type MessageAssembler,
+} from "./connection_framing.ts";
 import type { BinaryReadable } from "./transports/transport_helpers.ts";
 
-/** The limits of a {@link MessageReader}. There are none by default. */
+/** Options for a {@link MessageReader}. There are no limits by default. */
 export interface MessageReaderOptions {
   /** How many bytes a message can have. */
   maxSize?: number;
   /** How many milliseconds the rest of a message can take, once it has begun. */
   timeout?: number;
+  /** How messages are separated. Defaults to the framing of the specification. */
+  framing?: ConnectionFraming;
 }
 
 /** Reads the framed messages of a connection, one after the other. */
@@ -15,22 +22,27 @@ export class MessageReader {
   readonly #readable: BinaryReadable;
   readonly #maxSize: number;
   readonly #timeout: number;
-  readonly #assembler = new FrameAssembler();
-  readonly #messages: Uint8Array[] = [];
+  readonly #assembler: MessageAssembler;
+  readonly #messages: FramedMessage[] = [];
   readonly #stop = new AbortController();
 
   /**
    * Creates a reader.
    * @param readable The connection.
-   * @param options The limits.
+   * @param options The limits and the framing.
    */
   constructor(
     readable: BinaryReadable,
-    { maxSize = Infinity, timeout = Infinity }: MessageReaderOptions = {},
+    {
+      maxSize = Infinity,
+      timeout = Infinity,
+      framing = getConnectionFraming({}),
+    }: MessageReaderOptions = {},
   ) {
     this.#readable = readable;
     this.#maxSize = maxSize;
     this.#timeout = timeout;
+    this.#assembler = framing.createAssembler();
   }
 
   /** Makes this and all later calls of `next` fail with the reason. */
@@ -44,7 +56,7 @@ export class MessageReader {
    * @throws Error when the message is too large, takes too long or does not end,
    * or when the reader is stopped.
    */
-  async next(): Promise<Uint8Array | null> {
+  async next(): Promise<FramedMessage | null> {
     let stopTimer: (() => void) | undefined;
     try {
       while (this.#messages.length === 0) {
@@ -77,7 +89,7 @@ export class MessageReader {
     }
     this.#stop.signal.throwIfAborted();
     const message = this.#messages.shift()!;
-    this.#checkSize(message.length);
+    this.#checkSize(message.payload.length);
     return message;
   }
 

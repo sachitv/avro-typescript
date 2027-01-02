@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStrictEquals } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import type {
   HandshakeRequestInit,
@@ -38,23 +38,30 @@ describe("Message endpoint events", () => {
     assertEquals(handled, true);
   });
 
-  it("emits error events using CustomEvent when ErrorEvent unavailable", () => {
-    const originalErrorEvent = globalThis.ErrorEvent;
-    (globalThis as { ErrorEvent?: typeof ErrorEvent }).ErrorEvent = undefined;
-    try {
-      const emitter = new TestEmitter(mockProtocol);
-      let handled = false;
-      emitter.addEventListener("error", (event: Event) => {
-        const customEvent = event as CustomEvent;
-        assertEquals((customEvent.detail as Error).message, "boom");
-        handled = true;
-      });
-      emitter.triggerError(new Error("boom"));
-      assertEquals(handled, true);
-    } finally {
-      globalThis.ErrorEvent = originalErrorEvent;
-    }
-  });
+  // Node has `ErrorEvent` since version 25, and browsers and Deno have it too.
+  for (const available of [true, false]) {
+    it(`has the error in the same places ${available ? "with" : "without"} ErrorEvent`, () => {
+      const originalErrorEvent = globalThis.ErrorEvent;
+      if (!available) {
+        (globalThis as { ErrorEvent?: typeof ErrorEvent }).ErrorEvent =
+          undefined;
+      }
+      try {
+        const emitter = new TestEmitter(mockProtocol);
+        const events: Event[] = [];
+        emitter.addEventListener("error", (event) => events.push(event));
+        const error = new Error("boom");
+        emitter.triggerError(error);
+        assertEquals(events.length, 1);
+        assertStrictEquals((events[0] as ErrorEvent).error, error);
+        assertStrictEquals((events[0] as CustomEvent).detail, error);
+        assertEquals(events[0] instanceof originalErrorEvent, available);
+        assertEquals(events[0] instanceof CustomEvent, !available);
+      } finally {
+        globalThis.ErrorEvent = originalErrorEvent;
+      }
+    });
+  }
 
   it("emits handshake events", () => {
     const emitter = new TestEmitter(mockProtocol);

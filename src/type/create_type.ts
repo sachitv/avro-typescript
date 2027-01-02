@@ -355,14 +355,18 @@ function isFixedByName(schema: SchemaObject): boolean {
   return typeof type === "string" && type !== "fixed";
 }
 
-const LONG_LOGICAL_TYPES = new Set([
-  "time-micros",
-  "timestamp-millis",
-  "timestamp-micros",
-  "timestamp-nanos",
-  "local-timestamp-millis",
-  "local-timestamp-micros",
-  "local-timestamp-nanos",
+/** The logical types of a long. */
+const LONG_LOGICAL_TYPES = new Map<
+  string,
+  new (underlying: LongType, validate: boolean) => Type
+>([
+  ["time-micros", TimeMicrosLogicalType],
+  ["timestamp-millis", TimestampMillisLogicalType],
+  ["timestamp-micros", TimestampMicrosLogicalType],
+  ["timestamp-nanos", TimestampNanosLogicalType],
+  ["local-timestamp-millis", LocalTimestampMillisLogicalType],
+  ["local-timestamp-micros", LocalTimestampMicrosLogicalType],
+  ["local-timestamp-nanos", LocalTimestampNanosLogicalType],
 ]);
 
 function createLogicalType(
@@ -380,12 +384,19 @@ function createLogicalType(
     return buildUnderlying();
   }
 
-  let underlying = buildUnderlying();
-  if (
-    underlying instanceof SafeLongType && LONG_LOGICAL_TYPES.has(logicalType)
-  ) {
-    // Their values are made from bigints, as some do not fit in a number.
-    underlying = new LongType(context.validate);
+  const underlying = buildUnderlying();
+  const LongLogicalType = LONG_LOGICAL_TYPES.get(logicalType);
+  if (LongLogicalType) {
+    if (underlying instanceof SafeLongType) {
+      // Their values are made from bigints, as some do not fit in a number.
+      return new LongLogicalType(
+        new LongType(context.validate),
+        context.validate,
+      );
+    }
+    return underlying instanceof LongType
+      ? new LongLogicalType(underlying, context.validate)
+      : underlying;
   }
 
   const replaceIfNamed = (logical: Type): Type => {
@@ -437,57 +448,6 @@ function createLogicalType(
       case "time-millis": {
         if (underlying instanceof IntType) {
           return new TimeMillisLogicalType(underlying, context.validate);
-        }
-        return underlying;
-      }
-      case "time-micros": {
-        if (underlying instanceof LongType) {
-          return new TimeMicrosLogicalType(underlying, context.validate);
-        }
-        return underlying;
-      }
-      case "timestamp-millis": {
-        if (underlying instanceof LongType) {
-          return new TimestampMillisLogicalType(underlying, context.validate);
-        }
-        return underlying;
-      }
-      case "timestamp-micros": {
-        if (underlying instanceof LongType) {
-          return new TimestampMicrosLogicalType(underlying, context.validate);
-        }
-        return underlying;
-      }
-      case "timestamp-nanos": {
-        if (underlying instanceof LongType) {
-          return new TimestampNanosLogicalType(underlying, context.validate);
-        }
-        return underlying;
-      }
-      case "local-timestamp-millis": {
-        if (underlying instanceof LongType) {
-          return new LocalTimestampMillisLogicalType(
-            underlying,
-            context.validate,
-          );
-        }
-        return underlying;
-      }
-      case "local-timestamp-micros": {
-        if (underlying instanceof LongType) {
-          return new LocalTimestampMicrosLogicalType(
-            underlying,
-            context.validate,
-          );
-        }
-        return underlying;
-      }
-      case "local-timestamp-nanos": {
-        if (underlying instanceof LongType) {
-          return new LocalTimestampNanosLogicalType(
-            underlying,
-            context.validate,
-          );
         }
         return underlying;
       }

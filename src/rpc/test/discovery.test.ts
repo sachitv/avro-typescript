@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertMatch, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { discoverProtocol } from "../discovery.ts";
 import { Protocol } from "../protocol_core.ts";
@@ -7,7 +7,12 @@ import { toBinaryDuplex } from "../protocol/transports/transport_helpers.ts";
 import { encodeCallResponse } from "../protocol/wire_format/messages.ts";
 import { frameMessage } from "../protocol/wire_format/framing.ts";
 import { createType } from "../../type/create_type.ts";
-import type { HandshakeResponseInit } from "../protocol/wire_format/handshake.ts";
+import type { MessageTransportOptions } from "../definitions/protocol_definitions.ts";
+import { getConnectionFraming } from "../protocol/connection_framing.ts";
+import {
+  encodeHandshakeResponse,
+  type HandshakeResponseInit,
+} from "../protocol/wire_format/handshake.ts";
 
 describe("discoverProtocol", () => {
   const testProtocol = Protocol.create({
@@ -69,6 +74,120 @@ describe("discoverProtocol", () => {
       "broken",
     );
     assertEquals(ended, ["cancel: Error: broken", "abort: Error: broken"]);
+  });
+
+  it("reads the protocol over a connection with Netty framing", async () => {
+    const pair = createInMemoryTransportPair();
+    const discovery = discoverProtocol(pair.clientFactory, {
+      framing: "netty",
+    });
+    const listener = testProtocol.createListener(await pair.accept(), {
+      mode: "stateful",
+      framing: "netty",
+    });
+    const errors: unknown[] = [];
+    listener.addEventListener("error", (event) => errors.push(event));
+    assertEquals((await discovery).toString(), testProtocol.toString());
+    // It closes the connection, which the listener waits for.
+    await listener.waitForClose();
+    assertEquals(errors, []);
+  });
+
+  describe("over a connection with Netty framing", () => {
+    /** Runs a discovery with these chunks, and returns what it called. */
+    async function run(
+      chunks: Uint8Array[],
+      { canAbort = true, ...options }: MessageTransportOptions & {
+        canAbort?: boolean;
+      } = {},
+    ) {
+      const calls: string[] = [];
+      const log = (name: string) => () => {
+        calls.push(name);
+        return Promise.resolve();
+      };
+      const transport = {
+        readable: {
+          read: () =>
+            chunks.length > 0
+              ? Promise.resolve(chunks.shift()!)
+              : options.requestTimeout
+              ? new Promise<null>(() => {})
+              : Promise.resolve(null),
+          cancel: log("cancel"),
+        },
+        writable: {
+          write: log("write"),
+          close: log("close"),
+          ...canAbort && { abort: log("abort") },
+        },
+      };
+      const [result] = await Promise.allSettled([
+        discoverProtocol(() => Promise.resolve(transport), {
+          framing: "netty",
+          ...options,
+        }),
+      ]);
+      const error = result.status === "rejected" ? result.reason : undefined;
+      return { calls, error };
+    }
+    const respond = async (serial: number) =>
+      getConnectionFraming({ framing: "netty" }).frame(
+        await encodeHandshakeResponse({
+          match: "NONE",
+          serverProtocol: testProtocol.toString(),
+          serverHash: testProtocol.getHashBytes(),
+        }),
+        Infinity,
+        serial,
+      );
+
+    it("closes it after the response", async () => {
+      const { calls, error } = await run([await respond(1)]);
+      assertEquals(error, undefined);
+      assertEquals(calls, ["write", "cancel", "close"]);
+    });
+
+    it("ends it when there is no response", async () => {
+      const { calls, error } = await run([]);
+      assertEquals(error.message, "no framed message received");
+      assertEquals(calls, ["write", "cancel", "abort"]);
+    });
+
+    it("closes it when it has no way to abort", async () => {
+      const { calls } = await run([], { canAbort: false });
+      assertEquals(calls, ["write", "cancel", "close"]);
+    });
+
+    it("refuses a response to another request", async () => {
+      const { calls, error } = await run([await respond(99)]);
+      assertMatch(error.message, /responded to request 99/);
+      assertEquals(calls, ["write", "cancel", "abort"]);
+    });
+
+    it("refuses a response that is too large", async () => {
+      // The serial, one frame, and its size.
+      const { calls, error } = await run([
+        new Uint8Array([0, 0, 0, 1, 0, 0, 0, 1, 0x7f, 255, 255, 255]),
+      ], { requestTimeout: 5_000 });
+      assertMatch(error.message, /too large/);
+      assertEquals(calls, ["write", "cancel", "abort"]);
+    });
+
+    it("ends it when there is no response in time", async () => {
+      const { calls, error } = await run([], { requestTimeout: 10 });
+      assertEquals(error.name, "TimeoutError");
+      assertEquals(calls, ["write", "cancel", "abort"]);
+    });
+  });
+
+  it("stops waiting for a transport that does not open in time", async () => {
+    const error = await assertRejects(
+      () =>
+        discoverProtocol(() => new Promise(() => {}), { requestTimeout: 5 }),
+      DOMException,
+    );
+    assertEquals(error.name, "TimeoutError");
   });
 
   it("handles frameSize option being undefined", async () => {

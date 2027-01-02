@@ -4,7 +4,7 @@ import type { SyncReadableTapLike } from "../serialization/tap_sync.ts";
 import { DirectSyncReadableTap } from "../serialization/direct_tap_sync.ts";
 import { Type } from "./type.ts";
 import { Resolver } from "./resolver.ts";
-import { safeStringify } from "./json.ts";
+import { describeSchema } from "./error.ts";
 import type { RecordResolverCache } from "./complex/record_resolver_cache.ts";
 import {
   createWriterUnionResolver,
@@ -93,8 +93,8 @@ export abstract class BaseType<T = unknown> extends Type<T> {
     } else {
       throw new Error(
         `Schema evolution not supported from writer type: ${
-          safeStringify(writerType.toJSON())
-        } to reader type: ${safeStringify(this.toJSON())}`,
+          describeSchema(writerType)
+        } to reader type: ${describeSchema(this)}`,
       );
     }
   }

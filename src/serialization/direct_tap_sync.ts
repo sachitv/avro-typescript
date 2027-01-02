@@ -1,8 +1,10 @@
+import { compareNumbers } from "./compare_numbers.ts";
 import { decodeUtf8Range } from "./text_encoding.ts";
 import type { SyncReadableTapLike } from "./tap_sync.ts";
 import { compareUint8Arrays } from "./compare_bytes.ts";
 import { bigIntToSafeNumber } from "./conversion.ts";
 import { ReadBufferError } from "./buffers/buffer_error.ts";
+import { MAX_EMPTY_VALUES } from "./internal/empty_value_limit.ts";
 import { doubleAt, floatAt } from "./internal/float_decoding.ts";
 
 /**
@@ -21,13 +23,6 @@ const VARINT_POW7 = [
   34359738368,
   4398046511104,
 ];
-
-/**
- * Most values to make in one record, by default, from array items that take no
- * bytes, such as nulls. All the data has is their count, so a few bytes could
- * otherwise claim enough of them to run out of memory, which ends the process.
- */
-const MAX_EMPTY_VALUES = 10_000_000;
 
 /**
  * Rejects a varint that needs more than the five bytes an int32 can occupy.
@@ -477,28 +472,12 @@ export class DirectSyncReadableTap implements SyncReadableTapLike {
 
   /** Compares 32-bit float values from this tap and another. */
   matchFloat(tap: SyncReadableTapLike): number {
-    const n1 = this.readFloat();
-    const n2 = tap.readFloat();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readFloat(), tap.readFloat());
   }
 
   /** Compares 64-bit double values from this tap and another. */
   matchDouble(tap: SyncReadableTapLike): number {
-    const n1 = this.readDouble();
-    const n2 = tap.readDouble();
-    if (n1 === n2) {
-      return 0;
-    } else if (n1 < n2) {
-      return -1;
-    } else {
-      return 1;
-    }
+    return compareNumbers(this.readDouble(), tap.readDouble());
   }
 
   /** Compares fixed-length byte sequences from this tap and another. */

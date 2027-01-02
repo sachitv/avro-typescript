@@ -20,7 +20,7 @@ import { type JSONType, Type } from "../type.ts";
 import { safeStringify } from "../json.ts";
 import { isWriterLogicalType } from "../logical/writer_logical_type.ts";
 import { SchemaJSONScope } from "../schema_json_scope.ts";
-import { type ErrorHook, throwInvalidError } from "../error.ts";
+import { describeSchema, type ErrorHook, throwInvalidError } from "../error.ts";
 import type {
   ReadableTapLike,
   WritableTapLike,
@@ -56,7 +56,11 @@ export interface UnionTypeParams {
   types: Type[];
   /** Whether to validate during writes. Defaults to true. */
   validate?: boolean;
-  /** Whether values are wrapped in the name of their branch. */
+  /**
+   * Whether values are wrapped in the name of their branch. TypeScript only
+   * knows wrapped values as those of this class. Use `createType`, which returns
+   * a type for any value, to give it others.
+   */
   wrapUnions?: UnionWrapping;
 }
 
@@ -276,12 +280,12 @@ export class UnionType extends BaseType<UnionValue> {
     this.#hasCompiledRecordReaders = this.#types.some((type) =>
       compiledRecordReader in type
     );
-    this.#indicesByKind = this.#mapKinds(params.wrapUnions ?? "always");
+    this.#indicesByKind = this.#mapKinds(params.wrapUnions);
   }
 
   /** Decides if values can be told apart without the name of their branch. */
   #mapKinds(
-    wrapUnions: UnionWrapping,
+    wrapUnions: UnionWrapping = "always",
   ): Map<ValueKind | undefined, number> | undefined {
     checkUnionWrapping(wrapUnions);
     if (wrapUnions === "always") {
@@ -814,8 +818,8 @@ export class UnionType extends BaseType<UnionValue> {
     // underlying type, and so match a different logical type.
     throw new Error(
       `Schema evolution not supported from writer type: ${
-        safeStringify(writerType.toJSON())
-      } to reader type: ${safeStringify(this.toJSON())}`,
+        describeSchema(writerType)
+      } to reader type: ${describeSchema(this)}`,
     );
   }
 

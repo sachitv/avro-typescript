@@ -48,11 +48,13 @@ describe("protocol helpers", () => {
   });
 
   it("throws on missing protocol name", () => {
-    assertThrows(
-      () => normalizeProtocolName(""),
-      Error,
-      "missing protocol name",
-    );
+    for (const name of ["", "org.example.", ".P"]) {
+      assertThrows(
+        () => normalizeProtocolName(name),
+        Error,
+        "missing protocol name",
+      );
+    }
   });
 
   it("constructs metadata from array and adds id", () => {

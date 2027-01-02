@@ -15,6 +15,7 @@ Thumbs.db
 
 # Coverage
 /coverage/
+/test-results.xml
 
 # Environment variables
 .env
@@ -29,3 +30,9 @@ temp/
 
 # Generated npm project
 npm/
+
+# Packages for the tests in packages/interop/
+node_modules/
+packages/interop/java/target/
+packages/interop/cpp/build/
+packages/interop/.guide/

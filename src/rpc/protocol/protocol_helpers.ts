@@ -24,7 +24,9 @@ export function normalizeProtocolName(
   name: string,
   namespace?: string,
 ): string {
-  if (!name) {
+  // After a last dot there would be no name either, and before a first one no
+  // namespace.
+  if (!name || name.startsWith(".") || name.endsWith(".")) {
     throw new Error("missing protocol name");
   }
   if (namespace && !name.includes(".")) {
@@ -87,8 +89,11 @@ export function stringifyProtocol(
   for (const [name, message] of protocol.getMessages()) {
     messages.set(name, message.messageJSON(scope));
   }
+  const fullName = protocol.getName();
+  // Not as one name with dots: avro-js does not take the namespace from that.
   return JSON.stringify({
-    protocol: protocol.getName(),
+    protocol: fullName.slice(fullName.lastIndexOf(".") + 1),
+    namespace: scope.namespace || undefined,
     types: types.length ? types : undefined,
     messages: Object.fromEntries(messages),
   });

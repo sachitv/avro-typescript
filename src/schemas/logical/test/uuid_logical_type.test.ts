@@ -7,7 +7,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
-import { createType } from "../../../type/create_type.ts";
+import { createType, type SchemaLike } from "../../../type/create_type.ts";
 import { SchemaJSONScope } from "../../schema_json_scope.ts";
 import { UuidLogicalType } from "../uuid_logical_type.ts";
 import { StringType } from "../../primitive/string_type.ts";
@@ -259,5 +259,119 @@ describe("UuidLogicalType defaults", () => {
     assertEquals(type.defaultToJSON(uuid), json);
     assertEquals(type.defaultFromJSON(json), uuid);
     assertEquals(type.defaultFromJSON(uuid), uuid);
+  });
+});
+
+describe("UuidLogicalType with any version and variant", () => {
+  const UUIDS = [
+    "00000000-0000-0000-0000-000000000000",
+    "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    ...Array.from(
+      "12345678",
+      (version) => `017f22e2-79b0-${version}cc3-98c4-dc0c0c07398f`,
+    ),
+    // The variants for NCS, Microsoft and the future.
+    "017f22e2-79b0-4cc3-08c4-dc0c0c07398f",
+    "017f22e2-79b0-4cc3-c8c4-dc0c0c07398f",
+    "017f22e2-79b0-4cc3-e8c4-dc0c0c07398f",
+  ];
+  const SCHEMAS = [
+    { type: "string", logicalType: "uuid" },
+    { type: "fixed", name: "Id", size: 16, logicalType: "uuid" },
+  ] as const;
+  /** Reads a record without its field, which has a default in the schema. */
+  const readDefault = (type: typeof SCHEMAS[number], value: unknown) => {
+    const record = createType({
+      type: "record",
+      name: "R",
+      fields: [{ name: "id", type, default: value }],
+    } as SchemaLike);
+    const { id } = record.fromSyncBuffer(
+      record.toSyncBuffer({} as never),
+    ) as { id: string };
+    assertEquals(record.cloneFromValue({}), { id });
+    return id;
+  };
+
+  it("writes and reads them", async () => {
+    for (const schema of SCHEMAS) {
+      const type = createType(schema);
+      for (const uuid of UUIDS) {
+        assert(type.isValid(uuid));
+        assertEquals(await type.fromBuffer(await type.toBuffer(uuid)), uuid);
+        assertEquals(type.fromSyncBuffer(type.toSyncBuffer(uuid)), uuid);
+      }
+    }
+  });
+
+  it("writes and reads them in a record, also as a default and in a union", async () => {
+    for (const id of SCHEMAS) {
+      for (const uuid of UUIDS) {
+        const reference = id.type === "fixed" ? id.name : id;
+        const type = createType({
+          type: "record",
+          name: "R",
+          fields: [
+            { name: "id", type: id },
+            { name: "parent", type: ["null", reference] },
+          ],
+        });
+        const branch = id.type === "fixed" ? id.name : id.type;
+        const value = { id: uuid, parent: { [branch]: uuid } };
+        assertEquals(await type.fromBuffer(await type.toBuffer(value)), value);
+        assertEquals(type.fromSyncBuffer(type.toSyncBuffer(value)), value);
+        assertEquals(readDefault(id, createType(id).defaultToJSON(uuid)), uuid);
+      }
+    }
+  });
+
+  it("writes and reads them in a union without wrappers", async () => {
+    for (const schema of SCHEMAS) {
+      const type = createType(["null", schema], { wrapUnions: "never" });
+      for (const value of [...UUIDS, null]) {
+        const buffer = await type.toBuffer(value);
+        assertEquals(type.toSyncBuffer(value), buffer);
+        assertEquals(await type.fromBuffer(buffer), value);
+        assertEquals(type.fromSyncBuffer(buffer), value);
+      }
+    }
+  });
+
+  it("keeps upper case in a string, but not in 16 bytes", async () => {
+    const uuid = UUIDS[8].toUpperCase();
+    for (
+      const [schema, expected] of [[SCHEMAS[0], uuid], [
+        SCHEMAS[1],
+        UUIDS[8],
+      ]] as const
+    ) {
+      const type = createType(schema);
+      assertEquals(await type.fromBuffer(await type.toBuffer(uuid)), expected);
+      assertEquals(type.fromSyncBuffer(type.toSyncBuffer(uuid)), expected);
+      assertEquals(readDefault(schema, type.defaultToJSON(uuid)), expected);
+      assertEquals(readDefault(schema, uuid), expected);
+    }
+  });
+
+  it("refuses every other form", () => {
+    for (const schema of SCHEMAS) {
+      const type = createType(schema);
+      for (
+        const value of [
+          UUIDS[8].replaceAll("-", ""),
+          `{${UUIDS[8]}}`,
+          `urn:uuid:${UUIDS[8]}`,
+          `${UUIDS[8]}\n`,
+          ` ${UUIDS[8]}`,
+          UUIDS[8].slice(1),
+          UUIDS[8].replace("0", "g"),
+          "017f22e279-b0-7cc3-98c4-dc0c0c07398f",
+          new Uint8Array(16),
+        ]
+      ) {
+        assert(!type.isValid(value));
+        assertThrows(() => type.toSyncBuffer(value));
+      }
+    }
   });
 });

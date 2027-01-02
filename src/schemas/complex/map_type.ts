@@ -51,6 +51,7 @@ export async function readMapInto<T>(
       count = -count;
       await tap.skipLong(); // skip block size
     }
+    tap.claimItems?.(count);
     for (let i = 0; i < count; i++) {
       const key = await tap.readString();
       const value = await readValue(tap);
@@ -265,12 +266,16 @@ export class MapType<T = unknown> extends BaseType<Map<string, T>> {
         break;
       }
       if (rawCount < 0n) {
+        // Only the size is needed to skip the block, so an unsafe count is not
+        // an error here. Rounding cannot bring it within a limit.
+        tap.claimItems?.(Number(-rawCount));
         const blockSize = await tap.readLong();
         const size = bigIntToSafeNumber(blockSize, "Map block size");
         await tap.skipFixed(size);
         continue;
       }
       const count = bigIntToSafeNumber(rawCount, "Map block length");
+      tap.claimItems?.(count);
       for (let i = 0; i < count; i++) {
         await tap.skipString();
         await this.#valuesType.skip(tap);

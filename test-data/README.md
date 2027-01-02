@@ -22,3 +22,6 @@ for convenience when running or validating the repository's test suites.
   Its records have one field `u`, a union of null and two decimals on fixed
   types, `a.b.Price` and `a.b.Tax`. The unscaled values are a `Price` of 5, a
   `Tax` of 7, and null.
+- `interop/files` is written by `deno task interop:golden`, with Apache's
+  libraries 1.12.2 for Java, C++ and Python. All have the values of
+  `packages/interop/golden.ts`.

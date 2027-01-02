@@ -93,7 +93,11 @@ export class BytesType extends PrimitiveType<Uint8Array> {
    * Creates a resolver for the writer type.
    */
   public override createResolver(writerType: Type): Resolver {
-    if (writerType.toJSON() === "string") {
+    // Only primitives are asked for their JSON, as that of a type that contains
+    // others can fail, such as for a default of NaN.
+    if (
+      writerType instanceof PrimitiveType && writerType.toJSON() === "string"
+    ) {
       // Bytes can promote from string. We use an anonymous class here to avoid a
       // cyclic dependency between this file and the string type file.
       return new class extends Resolver {
