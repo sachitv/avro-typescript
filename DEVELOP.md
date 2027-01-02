@@ -115,6 +115,11 @@ as `packages/interop` is, and not part of what is published.
   `deno task docs:install:browsers`.
 - `deno task docs:lint`: checks the format and the types.
 
+The footer and Markdown exports show the package version or release tag, branch,
+and commit recorded when the browser library was built. Local builds flag
+uncommitted changes. To include a name in a local build, set `DOCS_BUILD_AUTHOR`
+to the name you want displayed in the resulting pages.
+
 To add an example, write `packages/docs/examples/name.ts`, run
 `deno task docs:test:update`, and put `<Example name="name" />` in a page.
 Programs in `examples/server` only run in Deno, and not in a browser. A page
@@ -129,18 +134,14 @@ The first two programs in the README are those of the examples `quickstart` and
 ### Hosting
 
 CI builds and tests the site for every change, in `.github/workflows/docs.yml`.
-It also deploys it to Cloudflare once there is an account: `main` to the site,
-and each pull request to an address of its own, which is in the deployment that
-GitHub shows there. Pull requests from forks are not deployed. To set it up:
+When they pass on `main`, it also deploys the site to GitHub Pages, at
+<https://avro-typescript.sachit.me>. That needs no token. Pull requests are not
+deployed: use `deno task docs:build` and `deno task docs:preview` to see one.
 
-1. At Cloudflare, create an API token with the template "Edit Cloudflare
-   Workers".
-2. In the settings of the repository on GitHub, under "Secrets and variables"
-   and "Actions", add it as the secret `CLOUDFLARE_API_TOKEN`.
-3. Add the ID of the account as the variable `CLOUDFLARE_ACCOUNT_ID`.
-4. Run the workflow for `main` once, as previews need the site to be there.
-5. Add the address of the site as the variable `DOCS_SITE`, for the links in
-   `llms.txt` and the sitemap.
+To set it up, in the settings of the repository under "Pages", select "GitHub
+Actions" as the source and add the domain. Its DNS has a `CNAME` record for
+`avro-typescript` with the value `sachitv.github.io`. At Cloudflare, set it to
+"DNS only", as GitHub cannot renew its certificate behind the proxy.
 
 ## Git hooks
 

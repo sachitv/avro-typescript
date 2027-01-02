@@ -109,13 +109,6 @@
     "docs:test:site": "cd packages/docs && deno test -A test/site.test.ts",
     // Add --with-deps for what the browsers need from Ubuntu or Debian.
     "docs:install:browsers": "cd packages/docs && deno install --frozen && deno run -A npm:playwright install",
-    // Puts packages/docs/dist on Cloudflare. They need CLOUDFLARE_API_TOKEN and
-    // CLOUDFLARE_ACCOUNT_ID. The second is for a pull request: add --name=pr-1.
-    // Previews are not removed, as Cloudflare deletes the oldest beyond 100.
-    // `--no-lock` keeps wrangler, with a runtime of its own, out of the lock file.
-    // Otherwise each `deno install` for the site would download it.
-    "docs:deploy": "cd packages/docs && deno run -A --no-lock --node-modules-dir=none npm:wrangler@4.177.0 deploy",
-    "docs:deploy:preview": "cd packages/docs && deno run -A --no-lock --node-modules-dir=none npm:wrangler@4.177.0 preview --json",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.

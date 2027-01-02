@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     env:
-      # Preview guides link to the build being reviewed, not the live site.
-      DOCS_SITE: ${{ github.event_name != 'pull_request' && vars.DOCS_SITE || '' }}
+      # The guides of a pull request link to its own build, not the live site.
+      DOCS_SITE: ${{ github.event_name != 'pull_request' && 'https://avro-typescript.sachit.me' || '' }}
     permissions:
       contents: read
     steps:
@@ -44,47 +44,23 @@ jobs:
         run: deno task docs:test:site
         env:
           DOCS_BROWSERS: chromium,firefox,webkit
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
-          name: docs
           path: packages/docs/dist
 
-  # Skipped until the account is set, and for forks, which do not get secrets.
-  # DEVELOP.md says how to set it.
+  # GitHub Pages trusts the identity of this job, so there is no token to store.
   deploy:
     needs: docs
-    if: >-
-      vars.CLOUDFLARE_ACCOUNT_ID != '' &&
-      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main' ||
-      github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
-      contents: read
+      pages: write
+      id-token: write
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'docs-preview' || 'docs' }}
-      url: ${{ steps.preview.outputs.url || vars.DOCS_SITE }}
-    env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: "2.9.10"
-      - uses: actions/download-artifact@v8
-        with:
-          name: docs
-          path: packages/docs/dist
-      - name: Deploy the site
-        if: github.event_name != 'pull_request'
-        run: deno task docs:deploy
-      - name: Deploy the preview of this pull request
-        id: preview
-        if: github.event_name == 'pull_request'
-        run: |
-          set -o pipefail
-          deno task docs:deploy:preview --name "pr-$NUMBER" | tee preview.json
-          echo "url=$(jq -er '.preview.urls[0]' preview.json)" >> "$GITHUB_OUTPUT"
-        env:
-          NUMBER: ${{ github.event.pull_request.number }}
+      - uses: actions/deploy-pages@v5
+        id: deployment
