@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import process from "node:process";
 import { createInterface } from "node:readline";
+import { JAVA, JAVA_ARGUMENTS } from "./java.ts";
 import {
   type Implementation,
   ours,
@@ -40,17 +41,6 @@ const KINDS: Record<Transport, string> = {
   "TCP with Netty framing": "Netty",
 };
 const TRANSPORTS = Object.keys(KINDS) as Transport[];
-const { JAVA_HOME } = process.env;
-const JAVA = JAVA_HOME ? `${JAVA_HOME}/bin/java` : "java";
-const JAVA_ARGUMENTS = [
-  "-Dorg.slf4j.simpleLogger.defaultLogLevel=error",
-  // Without it, Java refuses the classes of its own handshake.
-  "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=org.apache.avro.ipc,java.lang",
-  "-cp",
-  "java/target/interop-1.jar:java/target/dependency/*",
-  "RpcPeer",
-];
-
 /** Starts RpcPeer.java. Its first line has the port, and says it is ready. */
 async function startPeer(
   kind: "serve" | "connect",
@@ -62,7 +52,7 @@ async function startPeer(
 ) {
   const peer = spawn(
     JAVA,
-    [...JAVA_ARGUMENTS, kind, KINDS[transport], String(port)],
+    [...JAVA_ARGUMENTS, "RpcPeer", kind, KINDS[transport], String(port)],
     { stdio: ["pipe", "pipe", "pipe"] },
   );
   let ended: Error | undefined;

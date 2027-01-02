@@ -1,0 +1,17 @@
+/*
+ * How to start the classes of java/, after Maven has built them.
+ */
+import process from "node:process";
+
+const { JAVA_HOME } = process.env;
+
+/** The program to start. */
+export const JAVA = JAVA_HOME ? `${JAVA_HOME}/bin/java` : "java";
+/** What comes before the name of the class. */
+export const JAVA_ARGUMENTS = [
+  "-Dorg.slf4j.simpleLogger.defaultLogLevel=error",
+  // Without it, Java refuses the classes of its own handshake.
+  "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=org.apache.avro.ipc,java.lang",
+  "-cp",
+  "java/target/interop-1.jar:java/target/dependency/*",
+];
