@@ -136,6 +136,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.10"
+      - run: deno task interop:install:cpp
       - name: Compare the data with Apache's library for C++
         run: deno task interop:cpp
 

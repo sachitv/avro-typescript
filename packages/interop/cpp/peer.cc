@@ -9,12 +9,17 @@
  * words cannot have spaces or be empty, the schema is hex too, and "-" is a
  * value of no bytes.
  */
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "Compiler.hh"
 #include "DataFile.hh"
@@ -72,16 +77,33 @@ static std::string copyValue(const avro::ValidSchema &schema, const Bytes &bytes
     return toHex(*avro::snapshot(*output));
 }
 
+/** A folder of its own for each file, as two of these programs can run at once. */
+struct Folder {
+    std::string path = (std::filesystem::temp_directory_path() / "avro-XXXXXX").string();
+    Folder() {
+        if (!mkdtemp(path.data())) {
+            throw std::runtime_error("cannot make " + path);
+        }
+    }
+    Folder(const Folder &) = delete;
+    Folder &operator=(const Folder &) = delete;
+    ~Folder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+};
+
 static std::string copyFile(const Bytes &bytes, const std::string &codecName) {
-    const char *from = "/tmp/from.avro";
-    const char *to = "/tmp/to.avro";
+    const Folder folder;
+    const auto from = folder.path + "/from.avro";
+    const auto to = folder.path + "/to.avro";
     std::ofstream(from, std::ios::binary)
         .write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
     auto codec = codecName == "deflate" ? avro::DEFLATE_CODEC : avro::NULL_CODEC;
     {
-        avro::DataFileReader<avro::GenericDatum> reader(from);
+        avro::DataFileReader<avro::GenericDatum> reader(from.c_str());
         auto schema = reader.dataSchema();
-        avro::DataFileWriter<avro::GenericDatum> writer(to, schema, 100, codec);
+        avro::DataFileWriter<avro::GenericDatum> writer(to.c_str(), schema, 100, codec);
         avro::GenericDatum value(schema);
         while (reader.read(value)) {
             writer.write(value);

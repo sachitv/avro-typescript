@@ -2,7 +2,7 @@
  * Lets Apache's libraries for C++ and Python read random data of this library,
  * and reads the files that they write.
  *
- *   deno task interop:cpp       needs Docker
+ *   deno task interop:cpp       after interop:install:cpp
  *   deno task interop:python    after interop:install:python
  *
  * They only see values and files. C++ is not reliable with another version of a
