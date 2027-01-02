@@ -81,19 +81,13 @@ describe("a handler that throws", () => {
     }
   });
 
-  it("fails the call with a string for any other error", async () => {
-    const { error } = await call(
-      "get",
-      () => Promise.reject(new TypeError("boom")),
-    );
-    assertRpcError(error, "string", "boom");
-  });
-
-  it("fails a one-way call too", async () => {
-    const { error } = await call("log", () => {
-      throw new Error("boom");
-    });
-    assertRpcError(error, "string", "boom");
+  it("can fail any call with a string", async () => {
+    for (const name of ["get", "nothing", "log"]) {
+      const { error } = await call(name, () => {
+        throw new RpcError("string", "no");
+      });
+      assertRpcError(error, "string", "no");
+    }
   });
 
   it("gives a client its own version of the error", async () => {

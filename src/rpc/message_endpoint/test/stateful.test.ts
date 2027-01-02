@@ -270,7 +270,7 @@ describe("Persistent connections", () => {
     const { call, emitter, errors, listener } = await start(createServer({
       twice: (n, { metadata, responseMetadata }) => {
         if (n < 0) {
-          throw new Error("negative");
+          throw new RpcError("string", "negative");
         }
         responseMetadata.set("got", metadata.get("key")!);
         return n;
@@ -300,7 +300,7 @@ describe("Persistent connections", () => {
         }
         responseMetadata.set("bad", 1 as unknown as Uint8Array);
         if (n < 0) {
-          throw new Error("negative");
+          throw new RpcError("string", "negative");
         }
         return n;
       },

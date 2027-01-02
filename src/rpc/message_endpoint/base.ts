@@ -8,6 +8,7 @@ import type {
   MessageTransportOptions,
   ProtocolLike,
 } from "../definitions/protocol_definitions.ts";
+import { toError } from "../protocol/error_payload.ts";
 
 /**
  * Abstract base class for message endpoints in Avro RPC.
@@ -42,15 +43,10 @@ export abstract class MessageEndpoint extends EventTarget {
   /**
    * Dispatches an error event with the given error.
    * Converts non-Error values to Error instances and uses ErrorEvent if available.
-   * @param err The error to dispatch.
+   * @param err The error to dispatch. It can be anything that a handler throws.
    */
   protected dispatchError(err: unknown): void {
-    let error: Error;
-    if (err instanceof Error) {
-      error = err;
-    } else {
-      error = new Error(String(err));
-    }
+    const error = toError(err);
     if (typeof ErrorEvent === "function") {
       this.dispatchEvent(new ErrorEvent("error", { error }));
     } else {

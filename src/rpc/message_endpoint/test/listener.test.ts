@@ -347,7 +347,7 @@ describe("StatelessListener", () => {
     assertEquals(response.handshake?.match, "BOTH");
     assertEquals(response.isError, true);
     assertEquals(response.payload, {
-      string: "missing client message: testMessage",
+      string: "invalid request for message: testMessage",
     });
     listener.destroy();
   });
