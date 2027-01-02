@@ -96,6 +96,8 @@ jobs:
         run: deno task npm:build
       - name: The same with the npm package in Node
         run: deno task interop:js:npm
+      - name: Run the programs in the migration guide
+        run: deno task interop:guide
 
   interop_java:
     runs-on: ubuntu-24.04-arm

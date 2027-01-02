@@ -349,6 +349,28 @@ resolver.fromBytes(bytes); // { id: 1n, active: true }
 It treats the array as the `fromBytes()` of a type does. For files, give
 `readerSchema` to the reader instead.
 
+#### Put `long` before `float` in a union
+
+If the other schema has a union, a value goes to the first branch that can read
+it, as the
+[specification](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
+says. A `float` can read a `long`, but large numbers lose digits:
+
+```typescript
+const count = createType("long");
+const data = new Uint8Array(count.toSyncBuffer(16777217n));
+
+const floatFirst = createType(["float", "long"]);
+floatFirst.createResolver(count).fromBytes(data); // { float: 16777216 }
+
+const longFirst = createType(["long", "float"]);
+longFirst.createResolver(count).fromBytes(data); // { long: 16777217n }
+```
+
+Apache's library for Java takes the branch of the same type, and so gives the
+`long` for both. This is only about reading with another schema. Without one,
+each value stays in the branch that it was written with.
+
 ## Reading Avro Files
 
 `AvroReader` exposes four factory helpers that cater to the most common data
@@ -1400,8 +1422,38 @@ sequenceDiagram
     Server-->>Client: Response 1
 ```
 
-The specification does not say how to do this over WebSockets, so this is made
-for two ends that use this library.
+The specification does not say how to do this over WebSockets, so there both
+ends have to use this library.
+
+#### Calling other libraries
+
+CI checks calls in both directions between this library and these:
+
+|              | HTTP | TCP, or another pair of streams | What to know                                                                                             |
+| ------------ | ---- | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| avsc 5       | yes  | `framing: "netty"`              | Not with `noPing`                                                                                        |
+| avro-js 1.12 | yes  | yes                             | With TCP, it reports an `orphan response` after a one-way message                                        |
+| Java 1.12    | yes  | yes, with `SocketServer`        | `framing: "netty"` for `NettyServer`. For its clients, do not turn off `exposeProtocol` of your listener |
+| Python 1.12  | yes  | none                            | Checked with recorded messages. The same for its clients                                                 |
+
+Over HTTP no `framing` is needed. Apache's library for C++ has no RPC.
+
+In Node, a socket becomes a pair of streams with `toWeb`. This calls an avsc
+server over TCP:
+
+```typescript ignore
+import net from "node:net";
+import { Readable, Writable } from "node:stream";
+
+const socket = net.connect(8080).setNoDelay(true);
+const emitter = catalog.createEmitter({
+  readable: Readable.toWeb(socket),
+  writable: Writable.toWeb(socket),
+}, { framing: "netty", requestTimeout: 10_000 });
+```
+
+[Moving RPC code from avsc](./MIGRATING_FROM_AVSC.md) has whole programs, and
+what is different.
 
 #### Time limits and stopping a call
 

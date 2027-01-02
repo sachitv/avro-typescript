@@ -43,6 +43,8 @@
     "interop:js": "cd packages/interop && deno install --frozen && deno run -A rpc_javascript.ts",
     // The same with the npm package, in Node. It needs `deno task npm:build`.
     "interop:js:npm": "cd packages/interop && deno install --frozen && node rpc_javascript.ts ../../npm/esm/mod.js",
+    // Runs the programs in MIGRATING_FROM_AVSC.md. It needs the same.
+    "interop:guide": "cd packages/interop && deno install --frozen && node migration_guide.ts",
     // Calls between this library and Apache's for Java. It needs a JDK and Maven.
     "interop:java": "cd packages/interop && mvn -B -ntp -q -f java/pom.xml package && deno run -A rpc_java.ts",
     // Random data, written and read by this library and by Apache's for Java.
