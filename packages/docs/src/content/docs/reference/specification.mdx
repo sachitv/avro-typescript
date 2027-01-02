@@ -3,9 +3,10 @@ title: Differences from the specification
 description: Where this library does something else than the text of the Avro specification, and why.
 ---
 
-This library follows the text of the
-[Avro specification 1.12](https://avro.apache.org/docs/1.12.0/specification/),
-except for what is on this page.
+This page describes differences in schema and value handling from the
+[Avro specification 1.12](https://avro.apache.org/docs/1.12.0/specification/).
+For other compatibility boundaries, see [container codecs](/files/writing/#codecs-of-your-own),
+[runtime requirements](/start/installation/), and [RPC interoperability](/rpc/other-libraries/).
 
 ## Named types are matched by their full name
 
@@ -40,6 +41,10 @@ The specification names RFC 4122, and this library also accepts the
 
 ## Where the specification says nothing
 
+- The reader tries a [matching logical branch](/schemas/evolution/#unions-with-types-that-can-be-promoted)
+  before plain branches of a union when the writer used a logical type.
+  [Incompatible logical types](/schemas/evolution/#changing-a-logical-type) do
+  not resolve even if their underlying types match.
 - [A default that is a record can leave out fields](/schemas/defaults/#defaults-that-leave-out-fields),
   as in Java.
 - [`NaN` comes after all other numbers](/schemas/numbers/#nan-and--0), as in Java.

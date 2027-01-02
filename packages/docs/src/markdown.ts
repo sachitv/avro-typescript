@@ -43,10 +43,16 @@ function fence(language: string, text: string): string {
 /** Turns a page into Markdown without components. */
 export function toMarkdown(page: Page, root: string): string {
   const body = (page.body ?? "")
-    .replace(/^import .*;\n+/gm, "")
+    // Only remove MDX component imports at the start. Programs can import
+    // modules inside their fenced code blocks.
+    .replace(
+      /^(?:\r?\n)*(?:import (?:Example|Diagram) from "[^"\r\n]+\.astro";\r?\n(?:\r?\n)*)+/,
+      "",
+    )
     .replace(/<Example\s+name="([^"]+)"[^>]*\/>/g, (_, name) => {
-      const { code, output } = getExample(name);
-      return `${fence("typescript", code)}\n\nOutput:\n\n${
+      const { code, output, runsInBrowser } = getExample(name);
+      const runtime = runsInBrowser ? "" : "**Deno only**\n\n";
+      return `${runtime}${fence("typescript", code)}\n\nOutput:\n\n${
         fence("text", output)
       }`;
     })

@@ -22,6 +22,9 @@ jobs:
   docs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    env:
+      # Preview guides link to the build being reviewed, not the live site.
+      DOCS_SITE: ${{ github.event_name != 'pull_request' && vars.DOCS_SITE || '' }}
     permissions:
       contents: read
     steps:
@@ -35,8 +38,6 @@ jobs:
         run: deno task docs:lint
       - name: Build the site
         run: deno task docs:build
-        env:
-          DOCS_SITE: ${{ vars.DOCS_SITE }}
       - name: Install the browsers
         run: deno task docs:install:browsers --with-deps chromium firefox webkit
       - name: Run each example in each browser, and check the site

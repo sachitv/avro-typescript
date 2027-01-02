@@ -20,11 +20,14 @@ A logical type gives another meaning to an ordinary type, such as a date to an
 | `local-timestamp-millis`                             | `long`            | `number`, milliseconds since 1970 in the local time         |
 | `local-timestamp-micros`, `local-timestamp-nanos`    | `long`            | `bigint`, since 1970 in the local time                      |
 | `decimal`                                            | `bytes`, `fixed`  | `bigint`, the digits without the point                      |
-| `uuid`                                               | `string`, `fixed` | `string`                                                    |
+| `uuid`                                               | `string`, `fixed` of 16 bytes | `string`                                         |
 | `duration`                                           | `fixed` of 12     | `{ months, days, millis }`                                  |
 
 A logical type that the library does not know, or that does not fit its type, is
 left out: the values are those of the ordinary type, as the specification says.
+For example, `uuid` on a `fixed` of another size yields `Uint8Array` values.
+See [Changing a logical type](/schemas/evolution/#changing-a-logical-type) for
+which logical types can read values written with another schema.
 
 ## `timestamp-millis` is a `Date`
 

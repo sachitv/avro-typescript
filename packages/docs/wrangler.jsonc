@@ -5,6 +5,7 @@
   // Each pull request gets an address of its own.
   "workers_dev": true,
   "preview_urls": true,
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "html_handling": "force-trailing-slash",

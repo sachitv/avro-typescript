@@ -1,4 +1,4 @@
-import { createType } from "@sachitv/avro-typescript";
+import { createType, ValidationError } from "@sachitv/avro-typescript";
 
 const event = createType({
   type: "record",
@@ -23,5 +23,13 @@ const value = {
 };
 
 console.log(event.isValid(value));
-console.log(event.isValid({ ...value, level: "MEDIUM" }));
+const invalid = { ...value, level: "MEDIUM" };
+console.log(event.isValid(invalid));
 console.log(event.fromSyncBuffer(event.toSyncBuffer(value)));
+
+try {
+  event.toSyncBuffer(invalid);
+} catch (error) {
+  if (!(error instanceof ValidationError)) throw error;
+  console.log(error.path.join("."), error.value);
+}

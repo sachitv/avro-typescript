@@ -45,8 +45,7 @@ console.log(user.fromBytes(bytes));
 
 The two options give plain JavaScript values. Without them, a `long` is a bigint
 and a value of a union is wrapped, such as `{ string: "ada@example.com" }`. See
-[Numbers](packages/docs/src/content/docs/schemas/numbers.mdx) and
-[Unions](packages/docs/src/content/docs/schemas/unions.mdx).
+[Numbers] and [Unions].
 
 ## Write and read a file
 
@@ -91,22 +90,29 @@ There is also `AvroReader.fromUrl`, `fromStream` and `fromBlob`.
 `deno task docs:dev` opens the site with the documentation. It has a playground
 with autocomplete, and its examples run in your browser with the library of your
 branch. The same pages are in
-[`packages/docs/src/content/docs`](packages/docs/src/content/docs), and their
-programs in [`packages/docs/examples`](packages/docs/examples):
+[`packages/docs/src/content/docs`](https://github.com/sachitv/avro-typescript/tree/main/packages/docs/src/content/docs),
+and their programs in
+[`packages/docs/examples`](https://github.com/sachitv/avro-typescript/tree/main/packages/docs/examples):
 
-- **Schemas and values**:
-  [types](packages/docs/src/content/docs/schemas/types.mdx),
-  [logical types](packages/docs/src/content/docs/schemas/logical-types.mdx) and
-  [changing a schema](packages/docs/src/content/docs/schemas/evolution.mdx)
-- **Files**: [reading](packages/docs/src/content/docs/files/reading.mdx) and
-  [writing](packages/docs/src/content/docs/files/writing.mdx)
-- **RPC**: [calls](packages/docs/src/content/docs/rpc/calls.mdx),
-  [HTTP](packages/docs/src/content/docs/rpc/http.mdx) and
-  [connections that stay open](packages/docs/src/content/docs/rpc/connections.mdx)
-- **Reference**:
-  [differences from the specification](packages/docs/src/content/docs/reference/specification.mdx)
-  and
-  [moving from avsc](packages/docs/src/content/docs/reference/moving-from-avsc.md)
+- **Schemas and values**: [types], [logical types], and [changing a schema]
+- **Files**: [reading] and [writing]
+- **RPC**: [calls], [HTTP], and [connections that stay open]
+- **Reference**: [differences from the specification], [moving from avsc], and
+  [benchmarks]
+
+[Numbers]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/numbers.mdx
+[Unions]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/unions.mdx
+[types]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/types.mdx
+[logical types]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/logical-types.mdx
+[changing a schema]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/schemas/evolution.mdx
+[reading]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/files/reading.mdx
+[writing]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/files/writing.mdx
+[calls]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/calls.mdx
+[HTTP]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/http.mdx
+[connections that stay open]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/rpc/connections.mdx
+[differences from the specification]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/specification.mdx
+[moving from avsc]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/moving-from-avsc.md
+[benchmarks]: https://github.com/sachitv/avro-typescript/blob/main/packages/docs/src/content/docs/reference/benchmarks.mdx
 
 [JSR](https://jsr.io/@sachitv/avro-typescript/doc) has every class, function and
 type. There are example projects for

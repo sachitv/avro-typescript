@@ -19,13 +19,13 @@ These changes can be read:
 - A field was added that has a default, or one was removed.
 - A number type became wider: `int` to `long`, `float` or `double`, `long` to
   `float` or `double`, and `float` to `double`.
-- `string` became `bytes`, or `bytes` became `string`.
+- `string` became `bytes`, or `bytes` became `string` if the bytes are valid UTF-8.
 - A type became a union that has it, or the other way around for values that fit.
 - A name changed, and the old one is in `aliases`.
 
 ## Unions with types that can be promoted
 
-In a union of the reader, the first type that matches is used, and by the
+In a union of the reader, the first type that matches normally wins. By the
 [specification](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
 a type matches those it can be promoted to. So an `int` is read into
 `["float", "int"]` as a `float`, although `int` is there as well. That also holds
@@ -37,6 +37,10 @@ Put the narrower type first to avoid that. If you cannot change the schema, turn
 on `preferSameType`, which uses the writer's own type if it is in the union. This
 is not what the specification says, but Avro's libraries for Java, C++ and C# do
 it too.
+
+For a logical writer type, the library tries the matching logical branch before
+any plain branch, even without `preferSameType`. The last result below chooses
+`date` over an earlier `long`, keeping the date as a number of days.
 
 <Example name="promoted_unions" />
 
@@ -67,5 +71,17 @@ from the specification:
   writer's type is refused rather than guessed, such as an `a.User` for
   `["b.User", "c.User"]`. That is also so if only one of them would fit, such as
   a `fixed` of the same size. When the writer's type is itself in a union, only
-  reading a value of that type is an error, unless no other type of the writer's
-  union can be read either.
+reading a value of that type is an error, unless no other type of the writer's
+union can be read either.
+
+## Changing a logical type
+
+A plain reader type can read the underlying value of a logical writer type. For
+example, a `long` reader gets the epoch milliseconds from a `timestamp-millis`
+writer as a `bigint`. A logical reader can also interpret a compatible plain
+writer value as its logical value, if that value is valid for the logical type.
+
+Two incompatible logical types do not resolve to each other just because they
+use the same underlying type. For example, changing `timestamp-millis` to
+`timestamp-micros` cannot convert units: read the old logical or underlying
+value and convert it explicitly.

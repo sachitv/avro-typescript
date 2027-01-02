@@ -10,11 +10,15 @@ import Example from "../../../components/Example.astro";
 - `AvroWriter.toStream(stream, options)` writes to a `WritableStream<Uint8Array>`.
   `close()` closes the stream, or aborts it if not everything was written.
 - `AvroWriter.toBuffer(buffer, options)` writes to an `IWritableBuffer`, which has
-  `appendBytes(data)` and `isValid()`.
+  `appendBytes(data)`, `isValid()` and `canAppendMore(size)`.
 
-`SyncAvroWriter` has the same methods. Its `toStream` takes an `ISyncChunkSink`,
-which cannot be aborted: if a write failed, `close()` throws and leaves the sink
-open, so close it yourself.
+`SyncAvroWriter` has the same method names. Its `toBuffer` takes an
+[`ISyncWritable`](/files/custom-storage/#single-values). Its `toStream` takes an
+`ISyncChunkSink`, which cannot be aborted: if a write failed, `close()` throws and
+leaves the sink open, so close it yourself.
+
+See [Sync and async APIs](/reference/sync-and-async/) for a runnable synchronous
+buffer round trip beside a streaming example.
 
 ## Options
 
@@ -24,7 +28,8 @@ open, so close it yourself.
 | `codec`                      | `"null"` (the default), `"deflate"`, or [one of your own](#codecs-of-your-own)                          |
 | `encoders`                   | The codecs of your own, by name                                                                         |
 | `metadata`                   | Keys and values for the header. Keys that start with `avro.` are reserved, and refused                  |
-| `blockSize`, `syncInterval`  | When a block is full and is written                                                                     |
+| `blockSize`                  | Target size of uncompressed record data per block, 64,000 bytes by default                              |
+| `syncMarker`                 | The 16 bytes separating blocks; generated at random by default                                         |
 | `onBlock`                    | Called after [each block](#find-blocks-again)                                                           |
 | `wrapUnions`, `longEncoding` | As for a [type](/schemas/types/)                                                                        |
 
@@ -53,6 +58,13 @@ Give an encoder to the writer and a decoder to the reader, by the same name.
 - The names `"null"` and `"deflate"` are taken. Only `SyncAvroReader` and
   `SyncAvroWriter` accept your own for `"deflate"`, which is how to use it without
   `await` in a browser.
+- The example uses the asynchronous `Encoder` and `Decoder`. A sync registry
+  needs `SyncEncoder` and `SyncDecoder`, which return `Uint8Array` directly.
+  `CompressionStream` and `DecompressionStream` cannot implement those sync
+  interfaces. Use a synchronous raw DEFLATE implementation for a browser
+  override.
+- Codecs such as `snappy` and `zstandard` are not built in. A reader needs a
+  matching decoder before it can read a file that specifies one of them.
 - A decoder is given a view of the input, which it must not modify. The view's
   `buffer` may hold more than the block.
 

@@ -21,7 +21,8 @@ messages.
 
 Client and server send each other the MD5 hash of their protocol, and the whole
 text if the other does not know it. Without a connection that stays open, every
-request and response begins with one. With such a connection, only the first do.
+request and response begins with one. On an open connection, the handshake is
+sent at the start and retried if necessary. After it succeeds, later calls omit it.
 
 <Example name="wire_handshake" />
 
@@ -41,23 +42,28 @@ before the parameters, and returns a tap that is at their position.
 
 <Example name="wire_request" />
 
-Responses have the same functions. The flag tells which type to read.
+Responses have the same functions. The flag tells which type to read, except
+when `envelope.handshake?.match === "NONE"`. In that case there are no metadata,
+error flag or payload bytes after the handshake. Retry with the client's protocol
+instead of reading from `bodyTap`.
 
 <Example name="wire_response" />
 
-- The metadata is always there, and can be empty.
+- For a call response, the metadata is present and can be empty.
 - Set `expectHandshake` to `true` where a handshake precedes every message, and to
   `false` where there is none. Without it, that is guessed from the data, which can
   be wrong.
 
 ## One-way messages
 
-They have no response, unless the request began with a handshake. This is the
-whole call when it did:
+A one-way message on a negotiated stateful connection has no response. On a
+per-call transport the client waits for the handshake response to confirm the
+request was accepted. This library's stateless listener also encodes a call
+response envelope; its emitter ignores that envelope for one-way calls.
 
 <Diagram
   name="one_way"
-  label="The client sends a handshake request and the one-way call. The server only answers the handshake."
+  label="On a stateless transport the client sends a handshake and one-way call together. The client checks the response handshake and ignores any call envelope."
 />
 
 ## Frames
@@ -72,6 +78,7 @@ highest first, and a frame of length zero ends the message.
 
 <Example name="wire_framing" />
 
-`frameSize` is the largest size of a chunk, and 8 KiB by default.
+`frameSize` is the largest size of a chunk. `frameMessage()` defaults to 8 KiB;
+the option on RPC emitters and listeners defaults to 2 KiB.
 `decodeFramedMessage` reads one message, and also returns the offset where the next
 one begins. The buffer has to contain the whole message.

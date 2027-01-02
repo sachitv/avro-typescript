@@ -99,7 +99,7 @@
     // .md page then links to a stylesheet that is not there, and has no style.
     "docs:build": "cd packages/docs && deno install --frozen && deno run -A build_library.ts && deno run -A npm:astro build --force",
     "docs:preview": "cd packages/docs && deno run -A npm:astro preview",
-    "docs:lint": "cd packages/docs && deno fmt --check && deno lint && deno check build_library.ts examples test src/playground/diagram.ts src/playground/format.ts src/playground/run.ts src/playground/worker.ts",
+    "docs:lint": "cd packages/docs && deno fmt --check && deno lint && deno check astro.config.ts build_library.ts examples test src/playground",
     // Runs each example in Deno, and compares what it logs.
     "docs:test": "cd packages/docs && deno install --frozen && deno test -A test/examples.test.ts",
     // Writes what they log. Review the diff after.
@@ -114,8 +114,8 @@
     // Previews are not removed, as Cloudflare deletes the oldest beyond 100.
     // `--no-lock` keeps wrangler, with a runtime of its own, out of the lock file.
     // Otherwise each `deno install` for the site would download it.
-    "docs:deploy": "cd packages/docs && deno run -A --no-lock npm:wrangler@4.177.0 deploy",
-    "docs:deploy:preview": "cd packages/docs && deno run -A --no-lock npm:wrangler@4.177.0 preview --json",
+    "docs:deploy": "cd packages/docs && deno run -A --no-lock --node-modules-dir=none npm:wrangler@4.177.0 deploy",
+    "docs:deploy:preview": "cd packages/docs && deno run -A --no-lock --node-modules-dir=none npm:wrangler@4.177.0 preview --json",
     "npm:build": "deno run -A scripts/build_npm.ts",
     "get-version": "deno run --allow-read scripts/get_version.ts",
     // Regenerates the container read golden results; review the diff after.

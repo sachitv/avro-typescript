@@ -14,13 +14,15 @@ export const GET: APIRoute = async ({ site }) => {
 
 > Reads and writes Apache Avro data, and calls services over Avro RPC, in Deno, Node.js, Bun and browsers. It has no dependencies. The package is \`@sachitv/avro-typescript\` on JSR.
 
-Every program in these pages runs in CI, and its output is checked. By default a \`long\` is a bigint, and a value of a union is wrapped in an object with the name of its type. \`createType(schema, { longEncoding: "number", wrapUnions: "auto" })\` gives plain values.
+Every program in these guides runs in CI. Browser examples also run through the playground's TypeScript compiler. A \`long\` defaults to a bigint; \`longEncoding: "number"\` requires safe integers. Unions are wrapped by default; \`wrapUnions: "auto"\` unwraps only unambiguous unions. Start with [For agents](${
+    getMarkdownUrl("reference/for-agents", root)
+  }) for an API and compatibility checklist.
 
 ${sections.join("\n\n")}
 
 ## Everything in one file
 
-- [All pages](${root}llms-full.txt): the same pages, one after another
+- [All guides](${root}llms-full.txt): the same guides, one after another
 
 ## Optional
 

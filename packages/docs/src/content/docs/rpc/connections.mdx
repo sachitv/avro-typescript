@@ -10,6 +10,12 @@ Pass `createEmitter` a connection instead of a function to use it for all calls.
 There is one handshake when it is created, and calls can overlap. The listener
 needs `mode: "stateful"`.
 
+## Try it in the browser
+
+Press **Run** to make two concurrent RPC calls without a server or a socket.
+`createInMemoryTransportPair()` gives the client and listener opposite ends of
+one connection. The fast call replies first even though it was sent second.
+
 <Example name="rpc_open_connection" />
 
 <Diagram
@@ -24,9 +30,9 @@ specification does not say how to do this, so both ends have to use this library
 
 <Example name="server/websocket" />
 
-A server that accepts a WebSocket but never answers keeps calls waiting, as there
-is no limit by default. Set one with `connectTimeoutMs`, as here, or with the
-`requestTimeout` of the emitter.
+`connectTimeoutMs` only limits the wait for the WebSocket to open. Once it is
+open, an unresponsive server can still leave calls waiting. Set the emitter's
+`requestTimeout` to bound the wait for an Avro handshake or response.
 
 ## TCP
 

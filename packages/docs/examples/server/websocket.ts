@@ -25,6 +25,7 @@ const emitter = catalog.createEmitter(
   createWebSocketDuplex(new WebSocket(`ws://localhost:${server.addr.port}`), {
     connectTimeoutMs: 10_000,
   }),
+  { requestTimeout: 10_000 },
 );
 const items = await Promise.all([
   catalog.emit("lookup", { sku: "ABC-123" }, emitter),

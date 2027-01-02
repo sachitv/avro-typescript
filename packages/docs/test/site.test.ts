@@ -21,6 +21,7 @@ const DIST = new URL("../dist/", import.meta.url).pathname;
 const CONTENT = new URL("../src/content/docs/", import.meta.url);
 /** As in astro.config.ts. */
 const BASE = (Deno.env.get("DOCS_BASE") ?? "").replace(/\/$/, "");
+const ORIGIN = new URL(Deno.env.get("DOCS_SITE") || "http://site").origin;
 const BROWSERS: Record<string, BrowserType> = { chromium, firefox, webkit };
 const NAMES = (Deno.env.get("DOCS_BROWSERS") ?? "chromium,firefox").split(",");
 
@@ -56,7 +57,7 @@ Deno.test("each link leads to a page, and to a heading in it", async () => {
     const address = `http://site${BASE}/${page.replace(/index\.html$/, "")}`;
     for (const [, link] of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
       const url = new URL(link.replaceAll("&amp;", "&"), address);
-      if (url.host !== "site") {
+      if (url.origin !== "http://site" && url.origin !== ORIGIN) {
         continue;
       }
       if (!`${url.pathname}/`.startsWith(`${BASE}/`)) {
@@ -86,12 +87,33 @@ Deno.test("the pages for agents have all programs, and working links", async () 
     assert(!/<(Example|Diagram)\b|^import .*\.astro/m.test(text), file);
     for (const [, link] of text.matchAll(/\]\(([^)\s#]*)[^)]*\)/g)) {
       const url = new URL(link || file, `http://site${BASE}/`);
-      if (url.host === "site" && link !== "") {
+      if (
+        (url.origin === "http://site" || url.origin === ORIGIN) && link !== ""
+      ) {
+        assert(url.pathname.startsWith(`${BASE}/`), `${file}: ${link}`);
         const path = url.pathname.slice(BASE.length + 1);
         assert(files.has(path) || path === "playground/", `${file}: ${link}`);
       }
     }
   }
+
+  const installation = await Deno.readTextFile(`${DIST}start/installation.md`);
+  assert(
+    installation.includes(
+      'import { createType } from "@sachitv/avro-typescript";',
+    ),
+  );
+  const migration = "reference/moving-from-avsc.md";
+  const original = await Deno.readTextFile(new URL(migration, CONTENT));
+  const exported = await Deno.readTextFile(DIST + migration);
+  for (const [program] of original.matchAll(/^```javascript\n[\s\S]*?^```/gm)) {
+    assert(exported.includes(program), `lost program text in ${migration}`);
+    assert(
+      full.includes(program),
+      `lost program text from ${migration} in llms-full.txt`,
+    );
+  }
+
   const used: string[] = [];
   for (const name of await listExamples()) {
     const code = await Deno.readTextFile(
@@ -280,7 +302,8 @@ for (const name of NAMES) {
       });
 
       await t.step("switching an example stops the previous run", async () => {
-        const code = 'console.log("Old run started"); await new Promise<void>(() => {});';
+        const code =
+          'console.log("Old run started"); await new Promise<void>(() => {});';
         const { page } = await open(
           browser,
           `${address}playground/#code=${btoa(code)}`,

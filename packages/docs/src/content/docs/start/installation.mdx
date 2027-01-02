@@ -19,8 +19,11 @@ import { createType } from "@sachitv/avro-typescript";
 ```
 
 - **Node.js** has to be version 22 or later.
-- **Browsers** have to support ES2022. For older ones, let your bundler compile
-  the library.
+- **Browsers** need ES2022 support or a bundler that transpiles the library for
+  them. They also need the web APIs used by your workload: for example, web
+  streams for streaming I/O, and `CompressionStream` and `DecompressionStream`
+  with `deflate-raw` support for the built-in asynchronous `deflate` codec.
+  Transpiling does not add those APIs.
 - **`deflate` without `await`** needs `node:zlib`, which browsers do not have.
   There, use `AvroReader` and `AvroWriter` rather than `SyncAvroReader` and
   `SyncAvroWriter`, or [pass a codec](/files/writing/#codecs-of-your-own).

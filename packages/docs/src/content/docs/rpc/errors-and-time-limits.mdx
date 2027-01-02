@@ -27,7 +27,8 @@ see.
   environment variables itself.
 - For a request or a response that does not fit its schema, a message that the
   server does not have, or a call that takes too long, the client gets a fixed
-  text that says so, without the details.
+  message in production. Development mode includes the underlying cause when
+  one is available.
 - A value in a wrapper does the same as an `RpcError`:
   `{ "org.example.NotFound": { sku } }`, or `{ string: "sold out" }`.
 
@@ -45,16 +46,19 @@ see.
 do so itself with the `signal` in its context, for example by passing it on to
 `fetch`.
 
-The last two also close the connection of the call, unless that is
-[used for other calls](/rpc/connections/). The server can still have handled the
-request.
+An emitter timeout or an aborted call abandons a per-call transport. On a
+[stateful connection](/rpc/connections/), the individual call fails and the
+connection stays open, even if no other calls are outstanding. The server may
+already have handled the request, and may still send a response.
 
 ## Limits of a server
 
 They are for each request, and not for the connection:
 
-- `requestTimeout`: receiving a request, handling it and sending the response can
-  each take that long.
+- `requestTimeout`: a stateless listener, including HTTP, shares one deadline
+  between receiving and handling a request. Sending the response has its own
+  deadline. A stateful listener has separate deadlines for receiving, handling,
+  and sending, and the receive timer starts once data arrives for a message.
 - `maxRequestSize`: 10 MiB by default.
 - A request can have at most a million values in array items that take no bytes,
   such as nulls. A few bytes can claim any number of those, so `maxRequestSize`

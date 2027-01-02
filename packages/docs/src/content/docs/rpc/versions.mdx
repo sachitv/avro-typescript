@@ -40,6 +40,10 @@ It also works over a connection, such as TCP, which it closes afterwards. For av
 or Java with Netty, add `framing: "netty"`. There is no time limit by default, so
 set `requestTimeout` for a server that may not answer.
 
+With standard framing, discovery closes the writable side before reading the
+response. For `Deno.TcpConn`, use the
+[half-close adapter for per-call transports](/rpc/http/#other-transports-for-one-call).
+
 Listeners send their protocol to clients that they do not know. With
 `exposeProtocol: false` they only do so after the client has sent its own. That
 stops `discoverProtocol`, and clients that need it in the first response: those of

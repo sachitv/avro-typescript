@@ -27,7 +27,13 @@ follow in blocks, and a block is read as a whole.
 | `SyncAvroReader.fromBuffer(bytes)`   | As above, without `await`                    | All of it |
 | `SyncAvroReader.fromStream(source)`  | [A source of your own](/files/custom-storage/) | One block    |
 
-All of them have the same methods for the header and the records.
+`getHeader()` returns `magic`, the `sync` marker, and `meta`, a map of metadata
+bytes. In that map, `avro.schema` is the writer schema as UTF-8 JSON and
+`avro.codec`, when present, names the codec. See the
+[writing example](/files/writing/) for reading those bytes as text.
+`iterRecords()` returns the same iterator each time, so opening it again does
+not rewind the file. The async reader returns a promise for the header and an
+async iterator for the records.
 
 - Bytes that you pass to `fromBuffer` are not copied, so they must not change while
   reading.
@@ -66,16 +72,16 @@ A closed reader returns no more records, so finish reading first.
 
 ## Errors
 
-A file that is damaged, or is not an Avro file, throws a subclass of
-`AvroContainerError`.
+Failure to parse the container structure throws a subclass of
+`AvroContainerError`. Decoding the values inside a block can produce other errors.
 
 <Example name="read_errors" />
 
 | Error                   | Meaning                                                                                                        |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `InvalidMagicError`     | It is not an Avro file                                                                                         |
-| `InvalidHeaderError`    | The header is damaged, or its schema is not valid. The original error is the `cause`                           |
-| `InvalidBlockError`     | A block has a negative count or length, or data left over after its last record                                |
+| `InvalidHeaderError`    | The header is malformed, too large, or has an invalid schema. Schema errors carry the original error as `cause` |
+| `InvalidBlockError`     | A block has an invalid count or length, exceeds `maxBlockBytes`, or has data left over after its last record     |
 | `SyncMismatchError`     | The marker after a block is not that of the file                                                               |
 | `UnsupportedCodecError` | There is no decoder for the codec                                                                              |
 | `TruncatedFileError`    | The file ends partway through its header or a block                                                            |
@@ -86,7 +92,8 @@ A file that is damaged, or is not an Avro file, throws a subclass of
   `ReadBufferError`, a `RangeError`, or what the decoder throws. An
   enum index that is out of range throws a plain `Error`.
 - **After an error,** the iterator of an `AvroReader` does not go on: its `next()`
-  throws the same error each time.
+  throws the same error each time. Close the reader in `finally` to cancel an
+  unfinished download or release the source even when a read fails.
 - **To skip a block with a wrong marker,** iterate an `AvroFileParser` or a
   `SyncAvroFileParser` again after a `SyncMismatchError`. It continues with the
   next block. That relies on the block's length being intact; the parser does not

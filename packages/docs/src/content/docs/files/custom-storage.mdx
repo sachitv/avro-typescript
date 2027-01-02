@@ -29,13 +29,21 @@ source, and close it yourself.
 
 A tap reads or writes values one after another, from or to a buffer.
 `IReadableBuffer` and `IWritableBuffer` are what to implement for your own.
+The example wraps `BlobReadableBuffer` so it can count reads without changing
+the results or the errors from the underlying buffer.
 
 <Example name="custom_buffer" />
 
-- `read()` throws if there are not enough bytes. What it returns can be a view, and
-  is not modified.
-- `IWritableBuffer` has `appendBytes()` and `isValid()`. `AvroWriter.toBuffer`
-  accepts one too.
+- `read(offset, size)` throws a `ReadBufferError` for an invalid range. For
+  example, `ReadableTap.isValid()` returns `false` for that error and propagates
+  other errors. A successful read may return a view; the caller must not modify it.
+- An `IWritableBuffer` has `appendBytes()`, `isValid()` and `canAppendMore(size)`.
+  `AvroWriter.toBuffer()` accepts one too. Throw a `WriteBufferError` when a
+  write exceeds capacity. Copy any input bytes you keep after `appendBytes()`
+  resolves, and await each append before starting the next.
+- `SyncAvroWriter.toBuffer()` takes an `ISyncWritable`: the same three methods
+  without promises, plus `appendBytesFrom(data, offset, length)`. Copy bytes
+  before returning if you need to retain them.
 
 For web streams, `StreamChunkSource` and `StreamChunkSink` wrap the stream, and
 `ChunkSourceBuffer` and `ChunkSinkBuffer` make a buffer of that for a tap.

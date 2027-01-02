@@ -37,8 +37,10 @@ export const SECTIONS = [
   {
     label: "Reference",
     pages: [
+      "reference/sync-and-async",
       "reference/specification",
       "reference/moving-from-avsc",
+      "reference/benchmarks",
       "reference/for-agents",
     ],
   },

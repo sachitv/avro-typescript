@@ -36,6 +36,9 @@ It is the JSON of the
 | `types`     | Named types that several messages use                          |
 | `messages`  | The messages, by name                                          |
 
+The library does not preserve the specification's protocol-level `doc` field.
+It does preserve `doc` on messages.
+
 And a message has:
 
 | Attribute  | What it is                                                                          |
@@ -59,8 +62,10 @@ server can choose different options.
 
 ## What is sent
 
-A call is a request and a response. Without a connection that stays open, both
-begin with a handshake, which tells client and server each other's protocol.
+A call is a request and a response. With a per-call transport, the call request
+and response each carry a handshake at the start of the same message. A `NONE`
+response carries only the handshake; the client then resends the request with
+its protocol.
 
 <Diagram
   name="two_way"

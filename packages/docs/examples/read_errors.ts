@@ -13,5 +13,6 @@ try {
   }
   console.log(error.name);
   console.log(error.message);
+} finally {
+  await reader.close();
 }
-await reader.close();

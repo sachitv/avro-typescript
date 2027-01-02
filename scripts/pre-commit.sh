@@ -19,11 +19,15 @@ echo "Running deno fmt on staged files..."
 # Format only the staged files. Benchmark files are excluded by the root Deno
 # config, so they must be checked without auto-discovered config.
 STAGED_BENCHMARK_TS_FILES=""
+STAGED_DOCS_TS_FILES=""
 STAGED_REPO_TS_FILES=""
 for file in $STAGED_TS_FILES; do
     case "$file" in
         packages/benchmarks/*)
             STAGED_BENCHMARK_TS_FILES="$STAGED_BENCHMARK_TS_FILES $file"
+            ;;
+        packages/docs/*)
+            STAGED_DOCS_TS_FILES="$STAGED_DOCS_TS_FILES $file"
             ;;
         *)
             STAGED_REPO_TS_FILES="$STAGED_REPO_TS_FILES $file"
@@ -36,6 +40,9 @@ if [ -n "$STAGED_REPO_TS_FILES" ]; then
 fi
 if [ -n "$STAGED_BENCHMARK_TS_FILES" ]; then
     echo "$STAGED_BENCHMARK_TS_FILES" | xargs deno fmt --no-config --permit-no-files
+fi
+if [ -n "$STAGED_DOCS_TS_FILES" ]; then
+    echo "$STAGED_DOCS_TS_FILES" | xargs deno fmt --config packages/docs/deno.jsonc --permit-no-files
 fi
 
 # Check if deno fmt made changes to staged files
@@ -58,6 +65,9 @@ if [ -n "$STAGED_REPO_TS_FILES" ]; then
 fi
 if [ -n "$STAGED_BENCHMARK_TS_FILES" ]; then
     echo "$STAGED_BENCHMARK_TS_FILES" | xargs deno lint --no-config --permit-no-files --rules-exclude=no-unversioned-import,ban-unused-ignore || LINT_STATUS=$?
+fi
+if [ -n "$STAGED_DOCS_TS_FILES" ]; then
+    echo "$STAGED_DOCS_TS_FILES" | xargs deno lint --config packages/docs/deno.jsonc --permit-no-files || LINT_STATUS=$?
 fi
 
 if [ "$LINT_STATUS" -ne 0 ]; then

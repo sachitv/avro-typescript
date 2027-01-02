@@ -41,7 +41,7 @@ const addBase: AstroIntegration = {
         }
         const html = await readFile(new URL(path, dir), "utf8");
         const result = html.replace(
-          /(<a\b[^>]*\bhref=")(\/[^"]*)/g,
+          /(<a\b[^>]*\bhref=")(\/(?!\/)[^"]*)/g,
           (match, start, link) =>
             link === base || link.startsWith(`${base}/`)
               ? match

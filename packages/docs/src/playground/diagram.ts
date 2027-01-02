@@ -9,14 +9,19 @@ let count = 0;
 
 class Diagram extends HTMLElement {
   #source = "";
+  #theme = new MutationObserver(() => void this.#draw());
 
   connectedCallback() {
-    this.#source = this.querySelector("pre")!.textContent!;
+    this.#source = this.querySelector("pre")?.textContent ?? this.#source;
     void this.#draw();
-    new MutationObserver(() => void this.#draw()).observe(
+    this.#theme.observe(
       document.documentElement,
       { attributeFilter: ["data-theme"] },
     );
+  }
+
+  disconnectedCallback() {
+    this.#theme.disconnect();
   }
 
   async #draw() {

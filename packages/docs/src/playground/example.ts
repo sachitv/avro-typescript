@@ -47,19 +47,25 @@ export class Example extends HTMLElement {
         { script: this.dataset.script!, mistakes: 0 };
       const lines: string[] = [];
       const { ok, status } = await run(script, this.dataset.base!, (text) => {
+        if (this.#running !== running) return;
         lines.push(text);
         output.textContent = lines.join("\n");
       }, running.signal);
+      if (this.#running !== running) return;
       output.textContent = lines.join("\n");
       const note = mistakes === 0
         ? ""
         : `, with ${mistakes} type error${mistakes === 1 ? "" : "s"}`;
       this.#setStatus(status + note, ok ? "ok" : "failed");
     } catch (error) {
-      this.#setStatus(String(error), "failed");
+      if (this.#running === running) {
+        this.#setStatus(String(error), "failed");
+      }
     } finally {
-      this.#running = undefined;
-      button.textContent = "Run";
+      if (this.#running === running) {
+        this.#running = undefined;
+        button.textContent = "Run";
+      }
     }
   }
 
@@ -88,6 +94,9 @@ export class Example extends HTMLElement {
 
   /** Goes back to the code of the page. */
   reset() {
+    this.#running?.abort();
+    this.#running = undefined;
+    this.#find(".run").textContent = "Run";
     this.#editor?.setCode(this.dataset.code!);
     this.#find(".output").textContent = this.#output;
     this.#setStatus("Output");
