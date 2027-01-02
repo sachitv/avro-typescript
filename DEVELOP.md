@@ -14,9 +14,8 @@
   **Dev Containers: Reopen in Container** (or **Open Folder in Container**) from
   the command palette.
 - Pick one of the available definitions to get a consistent environment:
-  - `deno-only` has Deno, and for the `interop` tasks also Node, Java, Maven and
-    Python. Only `interop:cpp` and `interop:golden` do not run there, as they
-    need Docker.
+  - `deno-only` has Deno, and for the `interop` tasks also Node, Java, Maven,
+    Python and clang 23.
   - `deno-and-tools` has the same, and coding agents. It mounts their
     credentials from your home folder, so these files have to exist.
 
@@ -51,10 +50,11 @@
   only that one. Differences that are known are in `EXPECTED_DIFFERENCES`, and
   in `LIBRARIES` for the next two.
 - `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
-  libraries for C++ and Python, but only values and files. The first needs
-  Docker. Before you run the second for the first time,
-  `deno task interop:install` installs what it needs, which the devcontainers
-  have already. `PYTHON` can have the path of another Python.
+  libraries for C++ and Python, but only values and files. The first compiles
+  with clang 23 as C++26, and keeps the library in `packages/interop/cpp/build`.
+  Before you run them for the first time, `deno task interop:install` installs
+  what they need, which the devcontainers have already. `PYTHON` can have the
+  path of another Python.
 - `deno task interop:fuzz`: reads damaged data in every way, which must all give
   the same value or an error.
 - `deno task interop:golden`: writes `test-data/interop/files` again, with all

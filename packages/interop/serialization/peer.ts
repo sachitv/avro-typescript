@@ -59,14 +59,8 @@ const PYTHON = process.env.PYTHON ??
 /** Apache's libraries. They need what DEVELOP.md says. */
 export const PEERS = {
   java: () => startPeer(JAVA, [...JAVA_ARGUMENTS, "SerializationPeer"]),
+  // With 4 GB of memory at most, for a wrong count in the data.
   cpp: () =>
-    startPeer("docker", [
-      "run",
-      "--rm",
-      "--interactive",
-      "--network=none",
-      "--memory=2g",
-      "avro-interop-cpp",
-    ]),
+    startPeer("bash", ["-c", "ulimit -v 4000000 && exec cpp/build/peer"]),
   python: () => startPeer(PYTHON, ["python/peer.py"]),
 };
