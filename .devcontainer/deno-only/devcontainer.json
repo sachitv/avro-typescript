@@ -2,7 +2,7 @@
   "name": "Deno Only",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   // What the `interop` tasks need. The versions are those of CI, which also has
-  // Node 24.
+  // Node 24. Keep them the same in deno-and-tools.
   "features": {
     "ghcr.io/devcontainers-community/features/deno:1": {
       "version": "2.9.10"

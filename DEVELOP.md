@@ -17,7 +17,7 @@
   - `deno-only` has Deno, and for the `interop` tasks also Node, Java, Maven and
     Python. Only `interop:cpp` and `interop:golden` do not run there, as they
     need Docker.
-  - `deno-and-tools` has Deno, Node and coding agents. It mounts their
+  - `deno-and-tools` has the same, and coding agents. It mounts their
     credentials from your home folder, so these files have to exist.
 
 ## Workflows
@@ -53,8 +53,8 @@
 - `deno task interop:cpp` and `deno task interop:python`: the same for Apache's
   libraries for C++ and Python, but only values and files. The first needs
   Docker. Before you run the second for the first time,
-  `deno task interop:install` installs what it needs, which `deno-only` has
-  already. `PYTHON` can have the path of another Python.
+  `deno task interop:install` installs what it needs, which the devcontainers
+  have already. `PYTHON` can have the path of another Python.
 - `deno task interop:fuzz`: reads damaged data in every way, which must all give
   the same value or an error.
 - `deno task interop:golden`: writes `test-data/interop/files` again, with all
@@ -76,8 +76,7 @@ Run the bundled `scripts/pre-commit.sh` before every commit by symlinking it
 into your local hook directory. From the repo root:
 
 ```bash
-chmod +x scripts/pre-commit.sh
-ln -sf ../../scripts/pre-commit.sh .git/hooks/pre-commit
+deno task setup-hooks
 ```
 
 The script still shares the fmt+lint pipeline defined in `scripts/`, but this

@@ -1,6 +1,6 @@
 {
   "name": "Deno and Tools",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers-community/features/deno:1": {
       "version": "2.9.10"
@@ -16,6 +16,17 @@
     },
     "ghcr.io/devcontainers/features/node:1": {
       "version": "22"
+    },
+    // For the `interop` tasks, as in deno-only.
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "25",
+      "jdkDistro": "tem",
+      "installMaven": true,
+      "mavenVersion": "3.9.16"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.15",
+      "installTools": false
     }
   },
   "mounts": [
