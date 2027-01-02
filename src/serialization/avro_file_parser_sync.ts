@@ -1,5 +1,9 @@
 import type { Resolver } from "../schemas/resolver.ts";
-import { RecordResolverCache } from "../schemas/complex/record_resolver_cache.ts";
+import {
+  createResolverCache,
+  type RecordResolverCache,
+  type ResolverOptions,
+} from "../schemas/complex/record_resolver_cache.ts";
 import type { Type } from "../schemas/type.ts";
 import { getValueOptions, type ValueOptions } from "../type/create_type.ts";
 import { MAGIC_BYTES } from "./avro_constants.ts";
@@ -40,15 +44,9 @@ import type { ISyncLockableChunkSource } from "./streams/streams_sync.ts";
  * Options for configuring the synchronous Avro file parser.
  */
 export interface SyncAvroFileParserOptions
-  extends ContainerLimits, ValueOptions {
+  extends ContainerLimits, ResolverOptions, ValueOptions {
   /** Optional reader schema used when resolving writer data to a different schema. */
   readerSchema?: unknown;
-  /**
-   * Match record, enum and fixed names between the writer's and the reader's
-   * schemas by their unqualified name, as the Avro specification says. Off by
-   * default, as this library compares full names.
-   */
-  ignoreNamespaces?: boolean;
   /**
    * Custom codec decoders. Cannot include "null" as it is built-in. One for
    * "deflate" is used instead of the built-in one.
@@ -73,7 +71,7 @@ export class SyncAvroFileParser {
   #maxBlockBytes: number;
   #maxItemsPerRecord: number | undefined;
   #readerSchema: unknown;
-  #ignoreNamespaces: boolean;
+  #resolverCache: RecordResolverCache | undefined;
   #valueOptions: ValueOptions;
   #resolver: Resolver | undefined;
   #decoders: SyncDecoderRegistry;
@@ -103,7 +101,7 @@ export class SyncAvroFileParser {
       ? undefined
       : checkLimit("maxItemsPerRecord", options.maxItemsPerRecord);
     this.#readerSchema = options?.readerSchema;
-    this.#ignoreNamespaces = options?.ignoreNamespaces ?? false;
+    this.#resolverCache = createResolverCache(options);
     this.#valueOptions = getValueOptions(options);
 
     this.#builtInDecoders = {
@@ -325,9 +323,7 @@ export class SyncAvroFileParser {
     const readerType = createReaderType(this.#readerSchema, this.#valueOptions);
     this.#resolver = readerType.createResolver(
       writerType,
-      this.#ignoreNamespaces
-        ? new RecordResolverCache({ ignoreNamespaces: true })
-        : undefined,
+      this.#resolverCache,
     );
     return this.#resolver;
   }

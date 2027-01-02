@@ -349,27 +349,38 @@ resolver.fromBytes(bytes); // { id: 1n, active: true }
 It treats the array as the `fromBytes()` of a type does. For files, give
 `readerSchema` to the reader instead.
 
-#### Put `long` before `float` in a union
+#### Unions with types that can be promoted
 
-If the other schema has a union, a value goes to the first branch that can read
-it, as the
+In a union of the reader, the first type that matches is used, and by the
 [specification](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution)
-says. A `float` can read a `long`, but large numbers lose digits:
+a type matches those it can be promoted to. So an `int` is read into
+`["float", "int"]` as a `float`, although `int` is there as well. That also
+holds if both schemas are the same: with `["double", "long"]`, a large `long`
+loses its last digits, and with `["string", "bytes"]`, bytes that are not UTF-8
+cannot be read.
+
+Put the narrower type first to avoid that. If you cannot change the schema, turn
+on `preferSameType`, which uses the writer's own type if it is in the union.
+This is not what the specification says, but Avro's libraries for Java, C++ and
+C# do it too:
 
 ```typescript
-const count = createType("long");
-const data = new Uint8Array(count.toSyncBuffer(16777217n));
+import { createType, RecordResolverCache } from "jsr:@sachitv/avro-typescript";
 
-const floatFirst = createType(["float", "long"]);
-floatFirst.createResolver(count).fromBytes(data); // { float: 16777216 }
+const writer = createType("int");
+const reader = createType(["float", "int"]);
+const bytes = new Uint8Array(writer.toSyncBuffer(1));
 
-const longFirst = createType(["long", "float"]);
-longFirst.createResolver(count).fromBytes(data); // { long: 16777217n }
+reader.createResolver(writer).fromBytes(bytes); // { float: 1 }
+reader.createResolver(
+  writer,
+  new RecordResolverCache({ preferSameType: true }),
+).fromBytes(bytes); // { int: 1 }
 ```
 
-Apache's library for Java takes the branch of the same type, and so gives the
-`long` for both. This is only about reading with another schema. Without one,
-each value stays in the branch that it was written with.
+This is only about reading with another schema. Without one, each value stays in
+the branch that it was written with. For files, `preferSameType` is an option of
+the reader. It does not apply to RPC.
 
 ## Reading Avro Files
 
@@ -419,6 +430,9 @@ await reader.close();
   `readerSchema` by their unqualified name, as the specification does (default:
   `false`). See
   [Named types are matched by their full name](#named-types-are-matched-by-their-full-name).
+- `preferSameType`: in a union of `readerSchema`, use the writer's own type
+  before types that it can be promoted to (default: `false`). See
+  [Unions with types that can be promoted](#unions-with-types-that-can-be-promoted).
 - `decoders`: register custom codec decoders (must not include built-in `"null"`
   or `"deflate"`). `SyncAvroReader` does accept a decoder for `"deflate"`, and
   uses it instead of its own. A decoder is given a view of the input, which it

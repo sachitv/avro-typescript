@@ -1721,3 +1721,148 @@ describe("UnionType.createResolver with ignoreNamespaces", () => {
     });
   });
 });
+
+describe("UnionType.createResolver with preferSameType", () => {
+  const on = () => new RecordResolverCache({ preferSameType: true });
+  /** Reads the value, sync and async, and checks that both give the same. */
+  const read = async (
+    writer: SchemaLike,
+    reader: SchemaLike,
+    value: unknown,
+    cache?: RecordResolverCache,
+  ) => {
+    const writerType = createType(writer);
+    const resolver = createType(reader).createResolver(writerType, cache);
+    const bytes = writerType.toSyncBuffer(value);
+    const result = resolver.readSync(new SyncReadableTap(bytes));
+    assertEquals(await resolver.read(new ReadableTap(bytes)), result);
+    return result;
+  };
+  const bytes = new TextEncoder().encode("a");
+
+  it("keeps the writer's own type after one it is promoted to", async () => {
+    for (
+      const [writer, reader, value, first, same] of [
+        ["int", ["long", "int"], 1, { long: 1n }, { int: 1 }],
+        ["int", ["float", "int"], 1, { float: 1 }, { int: 1 }],
+        ["int", ["double", "int"], 1, { double: 1 }, { int: 1 }],
+        ["long", ["float", "long"], 1n, { float: 1 }, { long: 1n }],
+        ["long", ["double", "long"], 1n, { double: 1 }, { long: 1n }],
+        ["float", ["double", "float"], 1, { double: 1 }, { float: 1 }],
+        ["string", ["bytes", "string"], "a", { bytes }, { string: "a" }],
+        ["bytes", ["string", "bytes"], bytes, { string: "a" }, { bytes }],
+      ] as [SchemaLike, SchemaLike, unknown, unknown, unknown][]
+    ) {
+      // By default, the first that matches, as the specification says.
+      assertEquals(await read(writer, reader, value), first);
+      assertEquals(
+        await read(writer, reader, value, new RecordResolverCache()),
+        first,
+      );
+      assertEquals(await read(writer, reader, value, on()), same);
+    }
+  });
+
+  it("uses the first promotion if the same type is not there", async () => {
+    assertEquals(
+      await read("int", ["string", "double", "long"], 1, on()),
+      { double: 1 },
+    );
+  });
+
+  it("does not change data that is read with the same union", async () => {
+    const large = { long: 9007199254740993n };
+    assertEquals(
+      await read(["double", "long"], ["double", "long"], large),
+      { double: 9007199254740992 },
+    );
+    assertEquals(
+      await read(["double", "long"], ["double", "long"], large, on()),
+      large,
+    );
+    const invalid = { bytes: new Uint8Array([0xff, 0xfe]) };
+    const union = ["string", "bytes"];
+    assertEquals(await read(union, union, invalid, on()), invalid);
+  });
+
+  it("applies inside records, arrays and maps", async () => {
+    const schema = (type: SchemaLike): SchemaLike => ({
+      type: "record",
+      name: "Row",
+      fields: [
+        { name: "one", type },
+        { name: "list", type: { type: "array", items: type } },
+        { name: "map", type: { type: "map", values: type } },
+      ],
+    });
+    assertEquals(
+      await read(schema("int"), schema(["float", "int"]), {
+        one: 1,
+        list: [2],
+        map: new Map([["a", 3]]),
+      }, on()),
+      {
+        one: { int: 1 },
+        list: [{ int: 2 }],
+        map: new Map([["a", { int: 3 }]]),
+      },
+    );
+  });
+
+  it("does not read plain data as a logical type", async () => {
+    const uuid: SchemaLike = { type: "string", logicalType: "uuid" };
+    assertEquals(
+      await read("string", ["bytes", uuid], "a", on()),
+      { bytes },
+    );
+  });
+
+  it("still tries the logical type of the data first", async () => {
+    const time: SchemaLike = { type: "int", logicalType: "time-millis" };
+    assertEquals(await read(time, ["long", time], 5, on()), { int: 5 });
+  });
+
+  it("reads a logical type as its own plain type", async () => {
+    const time: SchemaLike = { type: "int", logicalType: "time-millis" };
+    assertEquals(await read(time, ["long", "int"], 5), { long: 5n });
+    assertEquals(await read(time, ["long", "int"], 5, on()), { int: 5 });
+  });
+
+  it("takes a long for a long, whatever its values look like", () => {
+    const writer = createType("long");
+    const reader = createType(["double", "long"], { longEncoding: "number" });
+    assertEquals(
+      reader.createResolver(writer, on()).fromBytes(
+        new Uint8Array(writer.toSyncBuffer(7n)),
+      ),
+      { long: 7 },
+    );
+    const numbers = createType("long", { longEncoding: "number" });
+    assertEquals(
+      createType(["double", "long"]).createResolver(numbers, on()).fromBytes(
+        new Uint8Array(numbers.toSyncBuffer(7)),
+      ),
+      { long: 7n },
+    );
+  });
+
+  it("can be used with ignoreNamespaces", async () => {
+    const user = (name: string, type: SchemaLike): SchemaLike => ({
+      type: "record",
+      name,
+      fields: [{ name: "id", type }],
+    });
+    assertEquals(
+      await read(
+        user("a.User", "int"),
+        ["null", user("b.User", ["long", "int"])],
+        { id: 1 },
+        new RecordResolverCache({
+          ignoreNamespaces: true,
+          preferSameType: true,
+        }),
+      ),
+      { "b.User": { id: { int: 1 } } },
+    );
+  });
+});
