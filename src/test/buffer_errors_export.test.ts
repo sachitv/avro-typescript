@@ -1,10 +1,17 @@
-import { assertInstanceOf, assertRejects, assertThrows } from "@std/assert";
+import {
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import {
   AvroReader,
   AvroWriter,
   createType,
   InMemoryReadableBuffer,
   InMemoryWritableBuffer,
+  type IReadableBuffer,
   ReadableTap,
   ReadBufferError,
   SyncAvroReader,
@@ -12,6 +19,7 @@ import {
   SyncReadableTap,
   WriteBufferError,
 } from "../mod.ts";
+import * as noCodegen from "../mod_no_codegen.ts";
 
 /** A file whose only record says that it is longer than its block. */
 async function makeDamagedFile(): Promise<Uint8Array> {
@@ -72,4 +80,35 @@ Deno.test("a caller can catch WriteBufferError by its class", async () => {
     () => new SyncInMemoryWritableBuffer(new ArrayBuffer(4)).appendBytes(data),
     WriteBufferError,
   );
+});
+
+Deno.test("both entry points export the same classes", () => {
+  assertStrictEquals(noCodegen.ReadBufferError, ReadBufferError);
+  assertStrictEquals(noCodegen.WriteBufferError, WriteBufferError);
+});
+
+/** A buffer of a caller's own, which throws the error that is exported. */
+class CustomBuffer implements IReadableBuffer {
+  #data = new Uint8Array([6, 97, 98, 99]);
+
+  read(offset: number, size: number): Promise<Uint8Array> {
+    const { length } = this.#data;
+    return offset + size > length
+      ? Promise.reject(
+        new ReadBufferError("past the end", offset, size, length),
+      )
+      : Promise.resolve(this.#data.subarray(offset, offset + size));
+  }
+
+  canReadMore(offset: number): Promise<boolean> {
+    return Promise.resolve(offset < this.#data.length);
+  }
+}
+
+Deno.test("a tap knows the error from a caller's own buffer", async () => {
+  const tap = new ReadableTap(new CustomBuffer());
+  assertEquals(await tap.readString(), "abc");
+  assertEquals(await tap.isValid(), true);
+  await assertRejects(() => tap.readString(), ReadBufferError, "past the end");
+  assertEquals(await new ReadableTap(new CustomBuffer(), 5).isValid(), false);
 });
